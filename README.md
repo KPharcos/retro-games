@@ -147,7 +147,7 @@ The tests need Node 18+ and nothing else:
 node tests/test-bricklash.mjs && node tests/test-gapwing.mjs && node tests/test-minefield.mjs && node tests/test-molebop.mjs && node tests/test-pairflip.mjs && node tests/test-rallyline.mjs && node tests/test-snake.mjs && node tests/test-stackfall.mjs && node tests/test-twofold.mjs
 ```
 
-`tests/harness.mjs` loads a game's inline `<script>` into `node:vm` with a stub DOM, so the tests can drive game state and key presses directly.
+`tests/harness.mjs` loads a game's inline `<script>` into `node:vm` with a stub DOM, so the tests can drive game state and key presses directly. GitHub Actions (`.github/workflows/test.yml`) runs every `tests/test-*.mjs` on pushes to `main` and on pull requests.
 
 ## Adding a game
 

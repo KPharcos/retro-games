@@ -46,7 +46,7 @@ deferred:
 
 **Problem:** The repo has no two-paddle ball duel. The user wants one in a single HTML file on an 800x500 canvas: left paddle on W/S, right paddle a beatable AI that follows the ball's y at up to 4 px per frame, serve from centre at a random angle in -30..30°, ball speed +5% per paddle hit, bounce angle set by the hit position, first to 7 wins, score at the top and "Space to serve". Stretch: a 2-player local mode toggle and an AI difficulty slider.
 
-**Approach:** Add `rallyline.html`, an original paddle duel in the repo's canvas game shape (copy `bricklash.html`'s structure), plus `test-rallyline.mjs` on `harness.mjs`. The user said "Pong"; the game ships under the original name Rallyline with its own palette, since the repo builds originals in a genre, not copies of a named game (same call as Bricklash).
+**Approach:** Add `rallyline.html`, an original paddle duel in the repo's canvas game shape (copy `bricklash.html`'s structure), plus `tests/test-rallyline.mjs` on `tests/harness.mjs`. The user said "Pong"; the game ships under the original name Rallyline with its own palette, since the repo builds originals in a genre, not copies of a named game (same call as Bricklash).
 
 ## Boundaries & Constraints
 
@@ -64,7 +64,7 @@ deferred:
 - Stretch controls in the page: a "2 players" checkbox (`#two`) and an "AI speed" range (`#ai`, 2..8, step 1, value 4), read through one `document.addEventListener('input', …)`. Mode and AI speed apply at once, no match reset; the range is disabled in 2-player mode. Space on the focused checkbox toggles it and does not serve; a checkbox changed by mouse loses focus so Space serves next.
 - Space always gets `preventDefault`; arrows get it only in 2-player mode (so the range stays keyboard-adjustable in 1-player mode).
 
-**Never:** the name "Pong" or Atari-style branding; touch or pointer paddle control, sound, pause, saved scores, a speed cap or ball spin; a dependency or build step; edits to `harness.mjs` or other games.
+**Never:** the name "Pong" or Atari-style branding; touch or pointer paddle control, sound, pause, saved scores, a speed cap or ball spin; a dependency or build step; edits to `tests/harness.mjs` or other games.
 
 ## I/O & Edge-Case Matrix
 
@@ -88,15 +88,15 @@ deferred:
 ## Code Map
 
 - `bricklash.html` -- template: page CSS, `#status`, `setText`, `step`/`frame` accumulator and 100 ms cap, `onKey` with `String(e.code)`, `onKeyUp`, bare `onblur =` global, read-only `render()`.
-- `harness.mjs` `load(file, globals)` -- stub `document`; `addEventListener` keeps the last listener per type (`listeners.input`, `listeners.keyup` available); stub elements accept any property set. Stub Math via `globals: { Math: Object.create(Math) }`.
-- `test-bricklash.mjs` -- test style: markup asserts, `run(...)`, `key()`, `near()`, spreading vm arrays before `deepEqual`, render-is-read-only, status text, rAF wiring.
+- `tests/harness.mjs` `load(file, globals)` -- stub `document`; `addEventListener` keeps the last listener per type (`listeners.input`, `listeners.keyup` available); stub elements accept any property set. Stub Math via `globals: { Math: Object.create(Math) }`.
+- `tests/test-bricklash.mjs` -- test style: markup asserts, `run(...)`, `key()`, `near()`, spreading vm arrays before `deepEqual`, render-is-read-only, status text, rAF wiring.
 - `README.md` (table, play links, open-file list, controls sections, test command), `CLAUDE.md` (game count, list, test command), `docs/CODEBASE_MAP.md` (summary count, diagram, tree, sections, test notes, navigation, test command) -- add Rallyline between Pairflip and Snake.
 
 ## Tasks & Acceptance
 
 **Execution:**
 - `rallyline.html` -- the game per the contract -- new feature.
-- `test-rallyline.mjs` -- node:vm self-check of every I/O matrix row, canvas size, one script, no "pong", render() read-only, status text, rAF wiring, input handler for `#two`/`#ai` -- repo rule: new logic leaves a test.
+- `tests/test-rallyline.mjs` -- node:vm self-check of every I/O matrix row, canvas size, one script, no "pong", render() read-only, status text, rAF wiring, input handler for `#two`/`#ai` -- repo rule: new logic leaves a test.
 - `README.md` -- table row, play link, file list, controls section, test command -- docs list every game.
 - `CLAUDE.md` -- nine games, Rallyline in list and test command -- agent context.
 - `docs/CODEBASE_MAP.md` -- Rallyline entries where other games are listed, test command -- keeps the map current.
@@ -223,7 +223,7 @@ At speed 5 and 60°, vy ≈ 4.33 px/tick, already faster than the default AI's 4
 ## Verification
 
 **Commands:**
-- `node test-bricklash.mjs && node test-gapwing.mjs && node test-minefield.mjs && node test-molebop.mjs && node test-pairflip.mjs && node test-rallyline.mjs && node test-snake.mjs && node test-stackfall.mjs && node test-twofold.mjs` -- expected: all pass, exit 0.
+- `node tests/test-bricklash.mjs && node tests/test-gapwing.mjs && node tests/test-minefield.mjs && node tests/test-molebop.mjs && node tests/test-pairflip.mjs && node tests/test-rallyline.mjs && node tests/test-snake.mjs && node tests/test-stackfall.mjs && node tests/test-twofold.mjs` -- expected: all pass, exit 0.
 
 **Manual checks (if no CLI):**
 - Headless Chrome screenshot of the serve screen shows paddles, ball, centre line, score and "Space to serve".
@@ -236,7 +236,7 @@ Status: done
 
 **Files changed:**
 - `rallyline.html` -- the game.
-- `test-rallyline.mjs` -- node:vm self-check of every I/O matrix row plus the review-pass cases.
+- `tests/test-rallyline.mjs` -- node:vm self-check of every I/O matrix row plus the review-pass cases.
 - `README.md` -- table row, play link, file list, controls section, test command.
 - `CLAUDE.md` -- nine games, test command.
 - `docs/CODEBASE_MAP.md` -- Rallyline entries and section (totals not re-mapped; deferred).
@@ -246,7 +246,7 @@ Status: done
 
 **Follow-up review recommendation:** true -- this first pass patched 2 medium entries (high 0, medium 2, low 6 entries). Unverified risk: the collision now uses the crossing y and runs before the wall bounce, which was checked only in node:vm, and the Chrome checks were not re-run after the patches.
 
-**Verification:** `node test-bricklash.mjs && node test-gapwing.mjs && node test-minefield.mjs && node test-molebop.mjs && node test-pairflip.mjs && node test-rallyline.mjs && node test-snake.mjs && node test-stackfall.mjs && node test-twofold.mjs` -- all nine pass. The implementer broke four rules on purpose (step guard, jitter snap, crossing y, flush y) and each made the suite fail. Before the patches, a headless Chrome screenshot of the serve screen showed the paddles, ball, centre line, 0-0 and "Space to serve", and real Chrome checks via DevTools showed that Space on the checkbox and a mouse click on it behave as specified.
+**Verification:** `node tests/test-bricklash.mjs && node tests/test-gapwing.mjs && node tests/test-minefield.mjs && node tests/test-molebop.mjs && node tests/test-pairflip.mjs && node tests/test-rallyline.mjs && node tests/test-snake.mjs && node tests/test-stackfall.mjs && node tests/test-twofold.mjs` -- all nine pass. The implementer broke four rules on purpose (step guard, jitter snap, crossing y, flush y) and each made the suite fail. Before the patches, a headless Chrome screenshot of the serve screen showed the paddles, ball, centre line, 0-0 and "Space to serve", and real Chrome checks via DevTools showed that Space on the checkbox and a mouse click on it behave as specified.
 
 **Residual risks:** Space on the focused checkbox not checked in Firefox or Safari; real-browser play not re-checked after the collision patch; Gapwing keeps the same 60 Hz jitter (other games out of scope); `docs/CODEBASE_MAP.md` totals stale (deferred).
 
@@ -256,10 +256,10 @@ Status: done
 
 **Patched:** 8 entries (high 0, medium 1, low 7).
 - `rallyline.html`: the crossing y is mirrored off the wall before the overlap test and the bounce angle (medium).
-- `test-rallyline.mjs`: ball above a paddle; paddle, ball and centre-dash drawing; in-play scores and their positions; a held key through a restart; paddles staying after a point; the aria-live, autocomplete and checkbox-repeat guards. Top and bottom wall cases cover the fix.
+- `tests/test-rallyline.mjs`: ball above a paddle; paddle, ball and centre-dash drawing; in-play scores and their positions; a held key through a restart; paddles staying after a point; the aria-live, autocomplete and checkbox-repeat guards. Top and bottom wall cases cover the fix.
 - `README.md`: speeds are stated per 1/60 s step, not per frame.
 
-**Files changed:** `rallyline.html`, `test-rallyline.mjs`, `README.md`, `docs/CODEBASE_MAP.md` (one clause on the mirrored y), and this spec.
+**Files changed:** `rallyline.html`, `tests/test-rallyline.mjs`, `README.md`, `docs/CODEBASE_MAP.md` (one clause on the mirrored y), and this spec.
 
 **Deferred:** two new `docs/CODEBASE_MAP.md` entries (element-id gotcha; input listener missing from the diagram note and Conventions). The earlier totals and status-line entry is carried.
 
@@ -279,7 +279,7 @@ Status: done
 
 **Patched:** 9 rows (low 9). Entries: walls (rows 1, 23); right-paddle bounds (14, 15, 21); right-paddle motion in serve (22, 29); same-tick paddle move (13); checkbox toggle during play (30).
 - `rallyline.html`: a wall bounce reflects with the overshoot kept, clamped to the court.
-- `test-rallyline.mjs`: asserts for those cases; wall expectations now [7, 3, 4] and [493, 3, -4].
+- `tests/test-rallyline.mjs`: asserts for those cases; wall expectations now [7, 3, 4] and [493, 3, -4].
 - `docs/CODEBASE_MAP.md`: the Logic row says walls reflect. Agent-context edit that routing would defer; kept so the map does not describe the old clamp.
 
 **Deferred (new):** the Rallyline gotcha in `docs/CODEBASE_MAP.md` (readControls() also runs on the Space toggle).

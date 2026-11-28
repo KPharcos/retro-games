@@ -11,7 +11,7 @@ context: ['{project-root}/CLAUDE.md']
 warnings: ['oversized']
 deferred:
   - summary: >-
-      docs/CODEBASE_MAP.md does not cover Molebop: it still says five games, has no molebop.html / test-molebop.mjs sections, and its test command and DOM-game notes leave Molebop out.
+      docs/CODEBASE_MAP.md does not cover Molebop: it still says five games, has no molebop.html / tests/test-molebop.mjs sections, and its test command and DOM-game notes leave Molebop out.
     evidence: |-
       Review pass 1 (blind-hunter, verification-gap). CODEBASE_MAP is an agent-context doc linked from CLAUDE.md, so the fix is deferred; a cartographer re-map refreshes it, as after Minefield.
     location: >-
@@ -25,7 +25,7 @@ deferred:
 
 **Problem:** The repo has no reflex/whack game. The user wants one in a single HTML file: a 3x3 field of holes, a mole up in a random hole for 700-1200 ms, +1 for a mole and -1 (floor 0) for an empty hole, a 30 s round with a visible countdown, faster spawns in the last 10 s, an end screen with score and a `localStorage` best, and a Start button. Stretch: a golden mole worth 5 and a bomb mole that ends the round.
 
-**Approach:** Add `molebop.html` under the original name "Molebop" (the rules are the generic genre; no existing product's name or look), plus `test-molebop.mjs` driving it through `harness.mjs`. It is a DOM game with a clock, like `minefield.html`: nine `<button>` holes, `step(dt)` and a rAF loop run the timers, and `render()` runs from the loop only when what it shows changes.
+**Approach:** Add `molebop.html` under the original name "Molebop" (the rules are the generic genre; no existing product's name or look), plus `tests/test-molebop.mjs` driving it through `tests/harness.mjs`. It is a DOM game with a clock, like `minefield.html`: nine `<button>` holes, `step(dt)` and a rAF loop run the timers, and `render()` runs from the loop only when what it shows changes.
 
 ## Boundaries & Constraints
 
@@ -53,16 +53,16 @@ deferred:
 
 - `minefield.html` -- closest shape: DOM buttons + rAF clock; copy `setText`, `$`, change-only `render()`, `frame` with 100 ms cap and render-on-change, `pointerdown` + keyboard click (`e.detail === 0`) handling, page styling conventions (`.box` score boxes, header).
 - `twofold.html:192-222` -- best-score pattern: `BEST_KEY`, try/catch load, save when beaten.
-- `harness.mjs` -- `load(file, globals)`; pass `document`, `Math`, `localStorage`, `requestAnimationFrame` stubs through `globals`.
-- `test-minefield.mjs:430-485` -- `makeDoc()` DOM stub (persistent ids, `createElement`, `appendChild`, attribute/text write counters) and `stubMath` for `Math.random`; reuse its approach.
-- `test-twofold.mjs:455-480` -- `memStorage` / junk / throwing `localStorage` tests to mirror.
+- `tests/harness.mjs` -- `load(file, globals)`; pass `document`, `Math`, `localStorage`, `requestAnimationFrame` stubs through `globals`.
+- `tests/test-minefield.mjs:430-485` -- `makeDoc()` DOM stub (persistent ids, `createElement`, `appendChild`, attribute/text write counters) and `stubMath` for `Math.random`; reuse its approach.
+- `tests/test-twofold.mjs:455-480` -- `memStorage` / junk / throwing `localStorage` tests to mirror.
 - `README.md`, `CLAUDE.md` -- game table, play links, test command, "Currently five" list: add Molebop.
 
 ## Tasks & Acceptance
 
 **Execution:**
 - `molebop.html` -- build the game per the contract: header (title, Score, Time, Best boxes), 3x3 `#field` of hole buttons with a mole child each (CSS slide-up transition), an overlay `#panel` with message text and `#start` button, `aria-live="polite"` `#status` for round-end text, hint line; keys: Space/Enter start, Digit1-9 whack holes in reading order, Numpad1-9 in numpad layout (Numpad7 = top-left); modified/repeat keys ignored -- the deliverable.
-- `test-molebop.mjs` -- assert the I/O matrix, spawn timing (500 ms first pop, 800/450 ms intervals, switch at 10 s left), up-time bounds (rand 0 → 700 ms, rand→1 → <1200 ms), kind rolls, countdown text, render reuse/change-only writes, rAF cap, keys, storage cases, page constraints (one script, no canvas/setInterval/audio/src=) -- the repo's self-check.
+- `tests/test-molebop.mjs` -- assert the I/O matrix, spawn timing (500 ms first pop, 800/450 ms intervals, switch at 10 s left), up-time bounds (rand 0 → 700 ms, rand→1 → <1200 ms), kind rolls, countdown text, render reuse/change-only writes, rAF cap, keys, storage cases, page constraints (one script, no canvas/setInterval/audio/src=) -- the repo's self-check.
 - `README.md`, `CLAUDE.md` -- add Molebop to game lists, controls section, play link and test command -- keep docs in step.
 
 **Acceptance Criteria:**
@@ -190,8 +190,8 @@ deferred:
 ## Verification
 
 **Commands:**
-- `node test-molebop.mjs` -- expected: prints `all molebop tests passed`, exit 0.
-- `node test-gapwing.mjs && node test-snake.mjs && node test-stackfall.mjs && node test-twofold.mjs && node test-minefield.mjs && node test-molebop.mjs` -- expected: all pass.
+- `node tests/test-molebop.mjs` -- expected: prints `all molebop tests passed`, exit 0.
+- `node tests/test-gapwing.mjs && node tests/test-snake.mjs && node tests/test-stackfall.mjs && node tests/test-twofold.mjs && node tests/test-minefield.mjs && node tests/test-molebop.mjs` -- expected: all pass.
 
 **Manual checks (if no CLI):**
 - Open `molebop.html`: moles slide up/down, golden ★ and bomb ✸ are distinct, countdown ticks, end panel shows score and best.
@@ -204,7 +204,7 @@ Status: done
 
 **Files changed:**
 - `molebop.html` -- the game.
-- `test-molebop.mjs` -- node:vm self-check for every rule and edge case in the spec.
+- `tests/test-molebop.mjs` -- node:vm self-check for every rule and edge case in the spec.
 - `README.md` -- Molebop row, play link, controls section, browser-compat line, test command.
 - `CLAUDE.md` -- six games, Molebop in the stack and DOM-with-clock notes, test command.
 - `_bmad-output/implementation-artifacts/spec-molebop-whack-game.md` -- this spec.
@@ -213,7 +213,7 @@ Status: done
 
 **Follow-up review recommendation:** false — patched by verdict: high 0, medium 1, low 7 (rows; 4 low fixes).
 
-**Verification:** `node test-gapwing.mjs && node test-snake.mjs && node test-stackfall.mjs && node test-twofold.mjs && node test-minefield.mjs && node test-molebop.mjs` -- all pass. Headless Chrome screenshots: ready panel with Start, and a mid-round field showing a mole, a ★ golden mole and a ✸ bomb, render as intended.
+**Verification:** `node tests/test-gapwing.mjs && node tests/test-snake.mjs && node tests/test-stackfall.mjs && node tests/test-twofold.mjs && node tests/test-minefield.mjs && node tests/test-molebop.mjs` -- all pass. Headless Chrome screenshots: ready panel with Start, and a mid-round field showing a mole, a ★ golden mole and a ✸ bomb, render as intended.
 
 **Residual risks:** Real taps, the slide animation and reload persistence were not exercised in a browser. docs/CODEBASE_MAP.md does not cover Molebop yet (deferred).
 
@@ -239,7 +239,7 @@ Status: done
 
 **Files changed (this pass):**
 - `molebop.html` -- `flex-wrap: wrap` on `header`; shortcut comment above the frame cap.
-- `test-molebop.mjs` -- deleted the vacuous `20400` clause; corrected the hits comment and added a press-then-click check; added the round-end clamp checks; added a mole-still-up check in `idle`.
+- `tests/test-molebop.mjs` -- deleted the vacuous `20400` clause; corrected the hits comment and added a press-then-click check; added the round-end clamp checks; added a mole-still-up check in `idle`.
 - `_bmad-output/implementation-artifacts/spec-molebop-whack-game.md` -- this spec.
 
 **Review findings:** 44 total (blind-hunter 18, edge-case 12, verification-gap 4, intent-alignment 10). Patched 7 rows (medium 3, low 4); row 4 carried from pass 2 (no new action). Deferred: none new (row 1 carried). Rejected 35: spec edits (rows 2, 3, 5, 6, 18, 44); carried from earlier passes (3, 9, 11, 13, 19, 20, 24–30, 32, 33, 35–40, 42, 43); polish or no reachable defect (8, 12, 14, 21, 22, 41); AZERTY claim false (10). Full reasons are in the triage log above.
@@ -247,7 +247,7 @@ Status: done
 **Follow-up review recommendation:** false. No high patched; medium patched 3 (header, clamp), low patched 4.
 
 **Verification performed:**
-- `node test-gapwing.mjs && node test-snake.mjs && node test-stackfall.mjs && node test-twofold.mjs && node test-minefield.mjs && node test-molebop.mjs` -- all pass.
+- `node tests/test-gapwing.mjs && node tests/test-snake.mjs && node tests/test-stackfall.mjs && node tests/test-twofold.mjs && node tests/test-minefield.mjs && node tests/test-molebop.mjs` -- all pass.
 - Scratch mutant, clamp removed: the new round-end check fails.
 - Scratch mutant, whack phase guard removed: the new ready-phase `idle` check fails.
 - Headless Chrome, 360×640: header before the fix has Best clipped and a sideways scrollbar; after the fix Best wraps to its own row with no scroll.

@@ -46,7 +46,7 @@ deferred:
 
 **Problem:** The repo has Snake and Stackfall but no one-button arcade game. The user wants a Flappy-style game: a bird flaps through gaps in scrolling pipes, in one HTML file on a 400x600 canvas, with original simple-shape art.
 
-**Approach:** Add `gapwing.html` (original name and art) in the repo's shared testable shape, plus `test-gapwing.mjs` using `harness.mjs`. Physics are per frame at a fixed 60 Hz step so the per-frame numbers hold at any display refresh rate.
+**Approach:** Add `gapwing.html` (original name and art) in the repo's shared testable shape, plus `tests/test-gapwing.mjs` using `tests/harness.mjs`. Physics are per frame at a fixed 60 Hz step so the per-frame numbers hold at any display refresh rate.
 
 ## Boundaries & Constraints
 
@@ -65,7 +65,7 @@ deferred:
 **Never:**
 - The name "Flappy Bird", its sprites, colours, sounds or look.
 - Dependencies, external files, `setInterval`, high-score storage, sound, menus.
-- Editing `harness.mjs` or other games.
+- Editing `tests/harness.mjs` or other games.
 
 ## I/O & Edge-Case Matrix
 
@@ -90,8 +90,8 @@ deferred:
 ## Code Map
 
 - `snake.html` -- template for the shape: constants at top, `reset`/`step`/`render`, `onKey`, capped rAF `frame`, `setText` + `aria-live` `#status` line, canvas `role="img"`.
-- `harness.mjs` -- `load(file, globals)`; `run(code)` reads top-level `let`s; `key(code, repeat)` fires keydown; `listeners[type]` holds the last `document` listener per type (so `listeners.pointerdown` is callable). Stub `getElementById` returns no `addEventListener`, so input must bind to `document`. `fillText` calls collect into `texts`.
-- `test-snake.mjs` -- style reference for the new test.
+- `tests/harness.mjs` -- `load(file, globals)`; `run(code)` reads top-level `let`s; `key(code, repeat)` fires keydown; `listeners[type]` holds the last `document` listener per type (so `listeners.pointerdown` is callable). Stub `getElementById` returns no `addEventListener`, so input must bind to `document`. `fillText` calls collect into `texts`.
+- `tests/test-snake.mjs` -- style reference for the new test.
 - `README.md` -- games table, controls sections, test command; add Gapwing.
 - `CLAUDE.md`, `docs/CODEBASE_MAP.md` -- list the games and test command; add Gapwing.
 
@@ -99,8 +99,8 @@ deferred:
 
 **Execution:**
 - `gapwing.html` -- create the game per the intent contract -- the feature.
-- `test-gapwing.mjs` -- assert every I/O matrix row via `harness.mjs` -- repo convention, guards the rules.
-- `README.md`, `CLAUDE.md`, `docs/CODEBASE_MAP.md` -- add the game, its controls and `node test-gapwing.mjs` to the test command -- keep docs true.
+- `tests/test-gapwing.mjs` -- assert every I/O matrix row via `tests/harness.mjs` -- repo convention, guards the rules.
+- `README.md`, `CLAUDE.md`, `docs/CODEBASE_MAP.md` -- add the game, its controls and `node tests/test-gapwing.mjs` to the test command -- keep docs true.
 
 **Acceptance Criteria:**
 - Given the page opens, when nothing is pressed, then the ready screen shows the bird and a "tap or Space" hint and nothing moves.
@@ -218,7 +218,7 @@ deferred:
 - **Summary:** Gapwing is built and reviewed. The second follow-up pass changed only tests, one CSS line in `gapwing.html`, one comment, and README wording. Game rules did not change.
 - **Files changed in this pass:**
   - `gapwing.html` -- body `min-height: 100vh`; frame() cap comment reworded.
-  - `test-gapwing.mjs` -- canvas size assert, cleared-pillar hitbox, render() state snapshot, rAF wiring, per-pillar gap, non-Space keys, dt-cap range, comments.
+  - `tests/test-gapwing.mjs` -- canvas size assert, cleared-pillar hitbox, render() state snapshot, rAF wiring, per-pillar gap, non-Space keys, dt-cap range, comments.
   - `README.md` -- pass definition and the open-ceiling note.
   - `_bmad-output/implementation-artifacts/spec-gapwing-flappy-game.md` -- this record.
 - **Review findings, follow-up 2:** 44 findings, 0 high, 0 medium, 39 low, 5 false.
@@ -226,7 +226,7 @@ deferred:
   - Deferred: 8 rows. One is new (CLAUDE.md shape section omits pointer input); the rest are carried CODEBASE_MAP items already in `deferred`.
   - Rejected: 18 rows (13 low, 5 false). Reasons are in the triage log.
 - **Follow-up review recommended:** false. No high was patched, so the work has converged.
-- **Verification:** `node test.mjs && node test-snake.mjs && node test-gapwing.mjs` all pass after the patches. I re-ran three new asserts against mutants (cleared-pillar hitbox, 117 ms frame cap, missing rAF re-queue); each mutant fails the suite. The implementer reported eight more mutant checks on the other new asserts.
+- **Verification:** `node test.mjs && node tests/test-snake.mjs && node tests/test-gapwing.mjs` all pass after the patches. I re-ran three new asserts against mutants (cleared-pillar hitbox, 117 ms frame cap, missing rAF re-queue); each mutant fails the suite. The implementer reported eight more mutant checks on the other new asserts.
 - **Open design question for the user:** the bird can fly above the top of the screen, and a pillar there can kill it while it is off-canvas. The spec keeps the top open and the README now says so. Decide whether to clamp the bird at the top instead; that changes spec-settled behaviour.
 - **Residual risks:**
   - `snake.html` has the same `height: 100vh` body rule and clips on short viewports. Not changed here.
@@ -243,7 +243,7 @@ Frame accumulator, as in Snake: `acc += dt; while (acc >= FRAME) { acc -= FRAME;
 ## Verification
 
 **Commands:**
-- `node test.mjs && node test-snake.mjs && node test-gapwing.mjs` -- expected: all three print their pass line, exit 0.
+- `node test.mjs && node tests/test-snake.mjs && node tests/test-gapwing.mjs` -- expected: all three print their pass line, exit 0.
 
 **Manual checks (if no CLI):**
 - Open `gapwing.html`: flap with Space, click and touch; pipes arrive every 1.5 s; score counts; ground and pipes end the run; restart works only after half a second.

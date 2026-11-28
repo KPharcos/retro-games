@@ -7,6 +7,7 @@ Standalone retro browser games, one self-contained HTML file each. Currently nin
 **Stack**:
 - Game code: vanilla JS, Canvas 2D (Twofold: DOM + CSS transitions; Minefield, Molebop and Pairflip: DOM grid of buttons), inline CSS.
 - No build and no dependencies. Node is used only for tests: `node tests/test-bricklash.mjs && node tests/test-gapwing.mjs && node tests/test-minefield.mjs && node tests/test-molebop.mjs && node tests/test-pairflip.mjs && node tests/test-rallyline.mjs && node tests/test-snake.mjs && node tests/test-stackfall.mjs && node tests/test-twofold.mjs`.
+- CI: `.github/workflows/test.yml` runs every `tests/test-*.mjs` on Node 24 for pushes to `main` and pull requests.
 - Agent tooling: BMAD v6.12.4 with the core, bmm, gds, cis, tea, bmb and bmad-loop modules.
 
 **Structure**:

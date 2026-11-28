@@ -25,11 +25,11 @@ deferred:
       docs/CODEBASE_MAP.md
     severity: low
   - summary: >-
-      test-gapwing.mjs looks up the canvas through the shared harness stub, which returns an element for any id, so a rename of the canvas id in gapwing.html would not fail the suite.
+      tests/test-gapwing.mjs looks up the canvas through the shared harness stub, which returns an element for any id, so a rename of the canvas id in gapwing.html would not fail the suite.
     evidence: |-
-      Follow-up 2 verification review on snake.html; the same stub pattern is used in test-gapwing.mjs. Out of this change's scope, so deferred; the fix edits a test file not in this change.
+      Follow-up 2 verification review on snake.html; the same stub pattern is used in tests/test-gapwing.mjs. Out of this change's scope, so deferred; the fix edits a test file not in this change.
     location: >-
-      test-gapwing.mjs
+      tests/test-gapwing.mjs
     severity: low
 ---
 
@@ -39,7 +39,7 @@ deferred:
 
 **Problem:** The repo now holds only Gapwing. The user wants Snake back as a fresh build: one HTML file, canvas, vanilla JS, a 20x20 grid with growth, speed-up, death, a localStorage high score, a wrap-around toggle and pause.
 
-**Approach:** Add `snake.html` in the repo's shared testable shape, plus `test-snake.mjs` driving it through `harness.mjs`. Movement runs on a tick accumulator in `step(dt)` at `speed` ticks per second.
+**Approach:** Add `snake.html` in the repo's shared testable shape, plus `tests/test-snake.mjs` driving it through `tests/harness.mjs`. Movement runs on a tick accumulator in `step(dt)` at `speed` ticks per second.
 
 ## Boundaries & Constraints
 
@@ -59,7 +59,7 @@ deferred:
 
 **Never:**
 - Dependencies, external files, `setInterval`, sound, menus, touch controls.
-- Editing `harness.mjs` or `gapwing.html`.
+- Editing `tests/harness.mjs` or `gapwing.html`.
 
 ## I/O & Edge-Case Matrix
 
@@ -88,8 +88,8 @@ deferred:
 ## Code Map
 
 - `gapwing.html` -- template for the shape: constants at top, `reset`/`step`/`render`, `onKey`, capped rAF `frame`, `setText` (writes only on change) for an `aria-live` `#status` line, canvas `role="img"`, `min-height: 100vh` body.
-- `harness.mjs` -- `load(file, globals)`; `run(code)` reaches top-level `let`s; `key(code, repeat)` fires keydown; `texts` collects `fillText` strings. Pass a `localStorage` stub through `globals` (spread after the defaults). Stub `getElementById` returns a fresh element per call.
-- `test-gapwing.mjs` -- style reference for the new test.
+- `tests/harness.mjs` -- `load(file, globals)`; `run(code)` reaches top-level `let`s; `key(code, repeat)` fires keydown; `texts` collects `fillText` strings. Pass a `localStorage` stub through `globals` (spread after the defaults). Stub `getElementById` returns a fresh element per call.
+- `tests/test-gapwing.mjs` -- style reference for the new test.
 - `README.md` -- games table, Play links, controls, test command; add Snake.
 - `CLAUDE.md`, `docs/CODEBASE_MAP.md` -- list the games and test command; add Snake.
 
@@ -97,8 +97,8 @@ deferred:
 
 **Execution:**
 - `snake.html` -- create the game per the intent contract -- the feature.
-- `test-snake.mjs` -- assert every I/O matrix row via `harness.mjs`, with a `localStorage` stub -- repo convention, guards the rules.
-- `README.md`, `CLAUDE.md`, `docs/CODEBASE_MAP.md` -- add the game, its controls and `node test-snake.mjs` to the test command -- keep docs true.
+- `tests/test-snake.mjs` -- assert every I/O matrix row via `tests/harness.mjs`, with a `localStorage` stub -- repo convention, guards the rules.
+- `README.md`, `CLAUDE.md`, `docs/CODEBASE_MAP.md` -- add the game, its controls and `node tests/test-snake.mjs` to the test command -- keep docs true.
 
 **Acceptance Criteria:**
 - Given the page opens, when nothing is pressed, then the snake moves right at 8 ticks/s and the score and high score are shown.
@@ -183,7 +183,7 @@ deferred:
   - `[false]` `[reject]` T is ignored on the game-over screen (intent probe) — matches the spec: other game input is ignored while over; no defect.
   - `[low]` `[patch]` A keydown without `code` throws in onKey (intent probe) — grouped with the blind-hunter and edge-case rows; patched as there.
   - `[low]` `[reject]` carried — modifier keys steer; a stored '-5' gives a negative high (intent probe). Same as the pass-1 rows.
-  - `[low]` `[defer]` Docs claim test-snake.mjs covers every spec matrix row, while the eat-plus-tail state is unreachable (intent) — fix edits CODEBASE_MAP; added to the new `deferred` entry.
+  - `[low]` `[defer]` Docs claim tests/test-snake.mjs covers every spec matrix row, while the eat-plus-tail state is unreachable (intent) — fix edits CODEBASE_MAP; added to the new `deferred` entry.
   - `[false]` `[reject]` Scope: docs edited beyond the two named files, spec edit not in the diff, `Score: N` drawn twice (intent) — docs and spec are repo conventions, the diff excludes the spec on purpose, and the test counts the two draws deliberately; no defect.
 
 ### 2026-11-21 — Review pass (follow-up 2)
@@ -231,7 +231,7 @@ deferred:
   - `[low]` `[reject]` carried — board drawing geometry not observed (verification). Same as the pass-2 row: a recording canvas stub is more than a direct correction.
   - `[low]` `[patch]` 'Wrap' not asserted absent when wrap is off (verification) — patched.
   - `[low]` `[defer]` carried — CODEBASE_MAP says test-snake covers every matrix row (verification). Already in `deferred`.
-  - `[low]` `[defer]` test-gapwing.mjs has the same canvas-id blind spot (verification) — pre-existing, outside this change; new `deferred` item.
+  - `[low]` `[defer]` tests/test-gapwing.mjs has the same canvas-id blind spot (verification) — pre-existing, outside this change; new `deferred` item.
   - `[low]` `[reject]` carried — steering: last key wins within a tick, and a turn may be dropped (intent). Same as the turn-buffer row.
   - `[low]` `[reject]` carried — steering while paused is accepted and applies on resume (intent). Same as the pass-2 row; harmless.
   - `[low]` `[reject]` carried — Space held restarts. The intent names repeat-ignore only for P and T, so restart on repeat is the literal reading (intent). Same as the pass-2 row.
@@ -256,10 +256,10 @@ deferred:
 
 ## Auto Run Result
 
-- **Summary:** Built Snake as `snake.html` in the shared shape, with `test-snake.mjs`. It covers the full intent and both stretch goals (T wrap toggle, P pause), plus a full-board win. Three follow-up passes hardened the HUD, storage re-read, key guards, wrap rules and tests, and clarified the README.
+- **Summary:** Built Snake as `snake.html` in the shared shape, with `tests/test-snake.mjs`. It covers the full intent and both stretch goals (T wrap toggle, P pause), plus a full-board win. Three follow-up passes hardened the HUD, storage re-read, key guards, wrap rules and tests, and clarified the README.
 - **Files changed (whole change):**
   - `snake.html` -- the game. Latest pass: `Object.hasOwn` key lookup, `end()` re-reads the stored high before comparing, HUD `High:` uses `Math.max(high, score)`, hint wording, `String(e.code)` guard.
-  - `test-snake.mjs` -- every I/O matrix row, storage blocked or missing, dt cap, rAF wiring, render purity, status text, and the follow-up tests (wrap rules, canvas-id check, `Wrap` label, tick-driven storage, inherited keys, cross-tab record).
+  - `tests/test-snake.mjs` -- every I/O matrix row, storage blocked or missing, dt cap, rAF wiring, render purity, status text, and the follow-up tests (wrap rules, canvas-id check, `Wrap` label, tick-driven storage, inherited keys, cross-tab record).
   - `README.md` -- games table (optional wrap, keyboard only), Play link, controls and tail rule, test command.
   - `CLAUDE.md`, `docs/CODEBASE_MAP.md` -- games list, test command, Snake section.
 - **Review findings, follow-up 2:** 64 findings: 0 high, 0 medium, 56 low, 8 false.
@@ -268,7 +268,7 @@ deferred:
   - Rejected: 33 low and the 8 false. Most are carried from earlier passes; reasons are in the triage log.
 - **Follow-up review recommended:** false. No high was patched and no medium was patched, so the work has converged.
 - **Verification:**
-  - `node test-gapwing.mjs && node test-snake.mjs` pass.
+  - `node tests/test-gapwing.mjs && node tests/test-snake.mjs` pass.
   - The implementer checked 13 mutants of the new asserts, one per item. I re-ran three (re-read removed, key guard reverted, `Wrap` always drawn); each is caught.
 - **Residual risks:**
   - Not played in a real browser.
@@ -287,7 +287,7 @@ Same timing model as Gapwing's `step`: `acc += dt; while (!gameOver && acc >= 10
 ## Verification
 
 **Commands:**
-- `node test-gapwing.mjs && node test-snake.mjs` -- expected: both print their pass line, exit 0.
+- `node tests/test-gapwing.mjs && node tests/test-snake.mjs` -- expected: both print their pass line, exit 0.
 
 **Manual checks (if no CLI):**
 - Open `snake.html`: steer with arrows and WASD, eat, die on wall and body, restart with Space, toggle T and P, reload to see the high score kept.

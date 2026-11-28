@@ -130,6 +130,7 @@ retro-games/
 ├── .claude/skills/     # same 90 skills (claude-code target)
 ├── .qwen/skills/       # same 90 skills (qwen target)
 ├── .github/agents/     # 18 Copilot agent pointers -> .agents/skills
+├── .github/workflows/test.yml # CI: runs every tests/test-*.mjs on Node 24 (push to main, pull requests)
 └── .opencode/commands/ # OpenCode command pointers (@skills/<name>)
 ```
 
@@ -450,7 +451,7 @@ sequenceDiagram
 - **Change Snake speed, scoring or rules:** the constants are at the top of `snake.html`; `tick()` does one move (collision, growth, speed-up), `end()` saves the high score. Then update `tests/test-snake.mjs`.
 - **Change Stackfall shapes, speed, scoring or lock delay:** the constants and `level()`/`interval()` are at the top of `stackfall.html`; `step()` owns gravity and the lock timer, `lock()` clears rows and scores. Then update `tests/test-stackfall.mjs`.
 - **Change Twofold rules:** the pure functions (`track`, `slide`, `addTile`, `canMove`) are at the top of `twofold.html`; `move()` wires them to state. Then update `tests/test-twofold.mjs`.
-- **Run the tests:** `node tests/test-bricklash.mjs && node tests/test-gapwing.mjs && node tests/test-minefield.mjs && node tests/test-molebop.mjs && node tests/test-pairflip.mjs && node tests/test-rallyline.mjs && node tests/test-snake.mjs && node tests/test-stackfall.mjs && node tests/test-twofold.mjs`. Nothing in the repo drives the games in a real browser.
+- **Run the tests:** `node tests/test-bricklash.mjs && node tests/test-gapwing.mjs && node tests/test-minefield.mjs && node tests/test-molebop.mjs && node tests/test-pairflip.mjs && node tests/test-rallyline.mjs && node tests/test-snake.mjs && node tests/test-stackfall.mjs && node tests/test-twofold.mjs`. CI (`.github/workflows/test.yml`) runs the same suites by globbing `tests/test-*.mjs`. Nothing in the repo drives the games in a real browser.
 - **Customize a BMAD agent or workflow:** use `_bmad/custom/<skill>.toml` (team) or `.user.toml` (personal). The `bmad-customize` skill helps with this.
 - **Change BMAD output paths:** set `[core].output_folder` and `[modules.<mod>].*_artifacts` in `_bmad/custom/config.toml`.
 - **Add or remove BMAD modules:** `npx bmad-method@6.12.4 install --directory . --modules bmm,gds,cis,tea,bmb,bmad-loop --tools claude-code,opencode,qwen --set gds.primary_platform=other --action update --yes`. Leaving a module out of `--modules` does not delete its skill directories; remove those by hand.
