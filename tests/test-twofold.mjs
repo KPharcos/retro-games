@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { load } from './harness.mjs';
 
-const html = readFileSync(new URL('./twofold.html', import.meta.url), 'utf8');
+const html = readFileSync(new URL('../twofold.html', import.meta.url), 'utf8');
 
 // Page: one bare <script>, DOM grid (no canvas, rAF or setInterval), grid role + label, aria-live status, own name
 assert.equal(html.match(/<script/g).length, 1);
@@ -52,7 +52,7 @@ const memStorage = (s) => ({ getItem: (k) => s[k] ?? null, setItem: (k, v) => { 
 
 function game(globals = {}) {
   const d = makeDoc();
-  const g = load('./twofold.html', { document: d.document, Math: stubMath, ...globals });
+  const g = load('../twofold.html', { document: d.document, Math: stubMath, ...globals });
   const json = (expr) => JSON.parse(g.run(`JSON.stringify(${expr})`)); // arrays cross the vm boundary badly
   // put a board in place with fresh tile ids, as if it came from play
   const setBoard = (b) => g.run(`board = ${JSON.stringify(b)}; ids = board.map(r => r.map(v => v ? ++nextId : 0));

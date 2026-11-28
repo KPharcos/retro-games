@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { load } from './harness.mjs';
 
-const html = readFileSync(new URL('./snake.html', import.meta.url), 'utf8');
-const { run, key, listeners, texts } = load('./snake.html');
+const html = readFileSync(new URL('../snake.html', import.meta.url), 'utf8');
+const { run, key, listeners, texts } = load('../snake.html');
 const json = (expr) => JSON.parse(run(`JSON.stringify(${expr})`)); // arrays cross the vm boundary badly
 const head = () => json('snake[0]');
 const rendered = () => { texts.length = 0; run('render()'); return texts; };
@@ -88,7 +88,7 @@ assert.ok(!json('snake').some(c => c.x === f.x && c.y === f.y), 'food on snake')
 // Food is a uniform pick over empty cells: Math.random extremes give the first and last empty cell
 let rnd = 0;
 const stubMath = Object.assign(Object.create(Math), { random: () => rnd }); // spread would be empty: Math's props are non-enumerable
-const m = load('./snake.html', { Math: stubMath });
+const m = load('../snake.html', { Math: stubMath });
 m.run('reset()');
 assert.equal(m.run('JSON.stringify(food)'), '{"x":0,"y":0}');
 rnd = 0.999999;
@@ -231,7 +231,7 @@ assert.deepEqual([run('over'), head()], [false, { x: 12, y: 10 }]);
 
 // rAF wiring: bootstraps once, each frame() re-queues
 const calls = [];
-const r = load('./snake.html', { requestAnimationFrame: (cb) => calls.push(cb) });
+const r = load('../snake.html', { requestAnimationFrame: (cb) => calls.push(cb) });
 assert.equal(calls.length, 1);
 r.run('frame(0)');
 assert.equal(calls.length, 2);
@@ -251,7 +251,7 @@ assert.notEqual(before, before2);
 const store = { snakeHighScore: '30' };
 const memStorage = (s) => ({ getItem: (k) => s[k] ?? null, setItem: (k, v) => { s[k] = String(v); } });
 const storage = memStorage(store);
-const h = load('./snake.html', { localStorage: storage });
+const h = load('../snake.html', { localStorage: storage });
 assert.equal(h.run('high'), 30);
 h.texts.length = 0; h.run('render()');
 assert.ok(h.texts.includes('High: 30'));
@@ -272,21 +272,21 @@ h.run(`reset(); score = 3960; snake = ${JSON.stringify(path.slice(0, 399).revers
 assert.deepEqual([h.run('won'), h.run('high'), store.snakeHighScore], [true, 3970, '3970']);
 // another tab raised the record after this tab loaded: end() re-reads it, so a lower run doesn't overwrite it
 const store2 = {};
-const o = load('./snake.html', { localStorage: memStorage(store2) });
+const o = load('../snake.html', { localStorage: memStorage(store2) });
 store2.snakeHighScore = '50';
 o.run('reset(); score = 40; end(false)');
 assert.deepEqual([store2.snakeHighScore, o.run('high')], ['50', 50]);
 // a death through tick() saves too, not only end() called directly
 const store3 = {};
-const w = load('./snake.html', { localStorage: memStorage(store3) });
+const w = load('../snake.html', { localStorage: memStorage(store3) });
 w.run('reset(); score = 40; food = { x: 0, y: 0 }; snake = [{ x: 19, y: 5 }]; tick()');
 assert.deepEqual([w.run('over'), store3.snakeHighScore], [true, '40']);
 // garbage in storage reads as 0
-assert.equal(load('./snake.html', { localStorage: { getItem: () => 'junk', setItem() {} } }).run('high'), 0);
+assert.equal(load('../snake.html', { localStorage: { getItem: () => 'junk', setItem() {} } }).run('high'), 0);
 
 // Blocked storage: getItem/setItem throw; game plays normally with high 0
 const boom = () => { throw new Error('SecurityError'); };
-const b = load('./snake.html', { localStorage: { getItem: boom, setItem: boom } });
+const b = load('../snake.html', { localStorage: { getItem: boom, setItem: boom } });
 assert.equal(b.run('high'), 0);
 b.run('reset(); food = { x: 0, y: 0 }; step(125)');
 assert.equal(b.run('JSON.stringify(snake[0])'), '{"x":11,"y":10}');
@@ -298,7 +298,7 @@ assert.equal(run('typeof high'), 'number');
 // #status (aria-live) follows the state; this stub keeps one element per id so the text sticks
 const els = {}, docListeners = {}, writes = {};
 const ctxStub = new Proxy({}, { get: () => () => {}, set: () => true });
-const g = load('./snake.html', { document: {
+const g = load('../snake.html', { document: {
   getElementById: (id) => (els[id] ??= (() => {
     let text = '';
     writes[id] = 0;
@@ -323,7 +323,7 @@ assert.equal(els.status.textContent, 'You win! Score: 80. Press Space to restart
 
 // every id the script looks up exists in the markup
 const looked = new Set();
-const idCheck = load('./snake.html', { document: {
+const idCheck = load('../snake.html', { document: {
   getElementById: (id) => {
     assert.ok(html.includes(`id="${id}"`), `no element with id="${id}"`);
     looked.add(id);

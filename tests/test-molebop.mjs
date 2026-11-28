@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { load } from './harness.mjs';
 
-const html = readFileSync(new URL('./molebop.html', import.meta.url), 'utf8');
+const html = readFileSync(new URL('../molebop.html', import.meta.url), 'utf8');
 
 // Page: one bare <script>, DOM buttons (no canvas, setInterval, sound or assets), aria-live status, Start button
 assert.equal(html.match(/<script/g).length, 1);
@@ -54,7 +54,7 @@ const memStorage = (s) => ({ getItem: (k) => s[k] ?? null, setItem: (k, v) => { 
 
 function game(globals = {}) {
   const d = makeDoc(), rafs = [];
-  const g = load('./molebop.html', { document: d.document, Math: stubMath, requestAnimationFrame: (fn) => rafs.push(fn), ...globals });
+  const g = load('../molebop.html', { document: d.document, Math: stubMath, requestAnimationFrame: (fn) => rafs.push(fn), ...globals });
   d.document.getElementById('start'); // the script never looks it up; clicks read only its id
   const json = (expr) => JSON.parse(g.run(`JSON.stringify(${expr})`));
   const hole = (i) => g.run(`holeEls[${i}]`);

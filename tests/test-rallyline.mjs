@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { load } from './harness.mjs';
 
-const html = readFileSync(new URL('./rallyline.html', import.meta.url), 'utf8');
+const html = readFileSync(new URL('../rallyline.html', import.meta.url), 'utf8');
 const near = (a, b, msg) => assert.ok(Math.abs(a - b) < 1e-9, `${msg}: ${a} vs ${b}`);
 const DEG = Math.PI / 180;
 
@@ -41,7 +41,7 @@ function makeDoc() {
     },
     addEventListener: (type, fn) => { listeners[type] = fn; },
   };
-  const g = load('./rallyline.html', { document: doc, Math: stubMath });
+  const g = load('../rallyline.html', { document: doc, Math: stubMath });
   const key = (code, more = {}) => {
     let prevented = false;
     listeners.keydown({ code, repeat: false, preventDefault: () => { prevented = true; }, ...more });
@@ -425,7 +425,7 @@ assert.equal(writes.status, w + 1);
 
 // rAF wiring: bootstraps once, each frame() re-queues; default harness stub loads too
 const calls = [];
-const f = load('./rallyline.html', { requestAnimationFrame: (cb) => calls.push(cb) });
+const f = load('../rallyline.html', { requestAnimationFrame: (cb) => calls.push(cb) });
 assert.equal(calls.length, 1);
 f.run('frame(0)');
 assert.equal(calls.length, 2);

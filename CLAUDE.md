@@ -2,15 +2,15 @@
 
 ## Codebase Overview
 
-Standalone retro browser games, one self-contained HTML file each. Currently nine: `bricklash.html` (an original brick-breaker on a 120 Hz fixed step), `gapwing.html` (an original one-button flyer), `minefield.html` (a mine-sweeping puzzle, DOM-based with a rAF timer), `molebop.html` (an original whack-the-mole game, DOM-based with a rAF clock), `pairflip.html` (an original memory pairs game, DOM-based with a rAF clock), `rallyline.html` (an original paddle-and-ball duel on a 60 Hz fixed step), `snake.html` (classic grid snake), `stackfall.html` (an original falling-blocks puzzle) and `twofold.html` (an original sliding-merge number puzzle, DOM-based). `harness.mjs` runs a game's inline script in `node:vm` with a stub DOM, and `test-bricklash.mjs` / `test-gapwing.mjs` / `test-minefield.mjs` / `test-molebop.mjs` / `test-pairflip.mjs` / `test-rallyline.mjs` / `test-snake.mjs` / `test-stackfall.mjs` / `test-twofold.mjs` assert the rules. Specs from BMAD workflows live in `_bmad-output/implementation-artifacts/`.
+Standalone retro browser games, one self-contained HTML file each. Currently nine: `bricklash.html` (an original brick-breaker on a 120 Hz fixed step), `gapwing.html` (an original one-button flyer), `minefield.html` (a mine-sweeping puzzle, DOM-based with a rAF timer), `molebop.html` (an original whack-the-mole game, DOM-based with a rAF clock), `pairflip.html` (an original memory pairs game, DOM-based with a rAF clock), `rallyline.html` (an original paddle-and-ball duel on a 60 Hz fixed step), `snake.html` (classic grid snake), `stackfall.html` (an original falling-blocks puzzle) and `twofold.html` (an original sliding-merge number puzzle, DOM-based). `tests/harness.mjs` runs a game's inline script in `node:vm` with a stub DOM, and `tests/test-bricklash.mjs` / `test-gapwing.mjs` / `test-minefield.mjs` / `test-molebop.mjs` / `test-pairflip.mjs` / `test-rallyline.mjs` / `test-snake.mjs` / `test-stackfall.mjs` / `test-twofold.mjs` assert the rules. Specs from BMAD workflows live in `_bmad-output/implementation-artifacts/`.
 
 **Stack**:
 - Game code: vanilla JS, Canvas 2D (Twofold: DOM + CSS transitions; Minefield, Molebop and Pairflip: DOM grid of buttons), inline CSS.
-- No build and no dependencies. Node is used only for tests: `node test-bricklash.mjs && node test-gapwing.mjs && node test-minefield.mjs && node test-molebop.mjs && node test-pairflip.mjs && node test-rallyline.mjs && node test-snake.mjs && node test-stackfall.mjs && node test-twofold.mjs`.
+- No build and no dependencies. Node is used only for tests: `node tests/test-bricklash.mjs && node tests/test-gapwing.mjs && node tests/test-minefield.mjs && node tests/test-molebop.mjs && node tests/test-pairflip.mjs && node tests/test-rallyline.mjs && node tests/test-snake.mjs && node tests/test-stackfall.mjs && node tests/test-twofold.mjs`.
 - Agent tooling: BMAD v6.12.4 with the core, bmm, gds, cis, tea, bmb and bmad-loop modules.
 
 **Structure**:
-- Games, the harness and the tests are at the root.
+- Games are at the root; the harness and the tests are in `tests/`.
 - BMAD config and scripts are in `_bmad/`.
 - The vendored skills in `.agents/`, `.claude/` and `.qwen/` are identical copies. Don't hand-edit them; customize through `_bmad/custom/`.
 
@@ -21,7 +21,7 @@ New games follow the shared shape:
 - `onKey(e)` on `e.code` via `document.addEventListener`;
 - pointer input, if any, via `document.addEventListener('pointerdown', …)`;
 - a rAF `frame` loop;
-- a `test-<name>.mjs` that uses `load()` from `harness.mjs`.
+- a `tests/test-<name>.mjs` that uses `load()` from `tests/harness.mjs`.
 
 Keep games in alphabetical order by name wherever they are listed: the lists and test command in this file, the README (game table, play links, controls sections, test command) and `docs/CODEBASE_MAP.md` (diagram nodes, tree, module sections, test notes, gotchas, navigation). Insert a new game in its alphabetical place, never at the end.
 

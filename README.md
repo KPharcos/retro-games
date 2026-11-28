@@ -144,10 +144,10 @@ Twofold needs a browser from about 2022 or later (it uses CSS `scale` in keyfram
 The tests need Node 18+ and nothing else:
 
 ```sh
-node test-bricklash.mjs && node test-gapwing.mjs && node test-minefield.mjs && node test-molebop.mjs && node test-pairflip.mjs && node test-rallyline.mjs && node test-snake.mjs && node test-stackfall.mjs && node test-twofold.mjs
+node tests/test-bricklash.mjs && node tests/test-gapwing.mjs && node tests/test-minefield.mjs && node tests/test-molebop.mjs && node tests/test-pairflip.mjs && node tests/test-rallyline.mjs && node tests/test-snake.mjs && node tests/test-stackfall.mjs && node tests/test-twofold.mjs
 ```
 
-`harness.mjs` loads a game's inline `<script>` into `node:vm` with a stub DOM, so the tests can drive game state and key presses directly.
+`tests/harness.mjs` loads a game's inline `<script>` into `node:vm` with a stub DOM, so the tests can drive game state and key presses directly.
 
 ## Adding a game
 
@@ -161,7 +161,7 @@ Copy the shape of `gapwing.html`:
 
 A turn-based DOM game like `twofold.html` may skip `step(dt)` and the loop: its moves update state and call `render()` directly, and CSS does the animation.
 
-Then add a `test-<name>.mjs` that calls `load('./<name>.html')` from `harness.mjs`. Wherever games are listed (this README, `CLAUDE.md`, the codebase map), add the new one in alphabetical order. See [docs/CODEBASE_MAP.md](docs/CODEBASE_MAP.md) for the full layout.
+Then add a `tests/test-<name>.mjs` that calls `load('../<name>.html')` from `tests/harness.mjs`. Wherever games are listed (this README, `CLAUDE.md`, the codebase map), add the new one in alphabetical order. See [docs/CODEBASE_MAP.md](docs/CODEBASE_MAP.md) for the full layout.
 
 ## AI tooling (optional)
 

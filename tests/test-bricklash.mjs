@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { load } from './harness.mjs';
 
-const html = readFileSync(new URL('./bricklash.html', import.meta.url), 'utf8');
-const { run, key, listeners, texts } = load('./bricklash.html');
+const html = readFileSync(new URL('../bricklash.html', import.meta.url), 'utf8');
+const { run, key, listeners, texts } = load('../bricklash.html');
 const near = (a, b, msg) => assert.ok(Math.abs(a - b) < 1e-9, `${msg}: ${a} vs ${b}`);
 const ball = (i = 0) => [...run(`[balls[${i}].x, balls[${i}].y, balls[${i}].vx, balls[${i}].vy]`)]; // spread: vm arrays fail deepEqual across realms
 // Playing with one ball and the full wall; keeps the wall alive so no level clear fires by accident.
@@ -94,7 +94,7 @@ run('keyL = false; paddleX = 400; keyR = true; tick(); keyR = false');
 assert.equal(run('paddleX'), 400);
 let rect = { left: 0, width: 480 };
 const pd = {}, pctx = new Proxy({}, { get: () => () => {}, set: () => true });
-const p = load('./bricklash.html', { document: {
+const p = load('../bricklash.html', { document: {
   getElementById: () => ({ getContext: () => pctx, getBoundingClientRect: () => rect, textContent: '' }),
   addEventListener: (type, fn) => { pd[type] = fn; },
 } });
@@ -223,7 +223,7 @@ assert.ok([364, 367].includes(ball()[1]), `dt cap: y ${ball()[1]}`);
 // Capsule drops: 1/8 chance, then 50/50 wide or multi, at the brick centre
 let rq = [];
 const stubMath = Object.assign(Object.create(Math), { random: () => rq.shift() ?? 0.99 }); // spread would be empty: Math's props are non-enumerable
-const m = load('./bricklash.html', { Math: stubMath });
+const m = load('../bricklash.html', { Math: stubMath });
 for (const [rolls, type] of [[[0.1, 0.3], 'wide'], [[0.124, 0.7], 'multi'], [[0.125], null]]) {
   m.run('reset(); state = "playing"; balls = [{ x: 168, y: 208, vx: 0, vy: -360 }]');
   rq = rolls;
@@ -300,7 +300,7 @@ assert.deepEqual([run('keyL'), run('keyR')], [false, false]);
 
 // rAF wiring: bootstraps once, each frame() re-queues
 const calls = [];
-const f = load('./bricklash.html', { requestAnimationFrame: (cb) => calls.push(cb) });
+const f = load('../bricklash.html', { requestAnimationFrame: (cb) => calls.push(cb) });
 assert.equal(calls.length, 1);
 f.run('frame(0)');
 assert.equal(calls.length, 2);
@@ -315,7 +315,7 @@ assert.equal(snap(), before, 'render() changed state');
 
 // #status (aria-live) is written only when its text changes
 const els = {}, writes = {}, docL = {};
-const g = load('./bricklash.html', { document: {
+const g = load('../bricklash.html', { document: {
   getElementById: (id) => (els[id] ??= (() => {
     let text = '';
     writes[id] = 0;
