@@ -16,6 +16,13 @@ assert.match(html, /<button id="start">Start<\/button>/);
 assert.match(html, /<input type="checkbox" id="strict" checked autocomplete="off">/);
 assert.match(html, /requestAnimationFrame\(frame\)/);
 assert.match(html, /#panel\[hidden\] \{ display: none; \}/); // the panel's display: flex would beat `hidden`
+// the board's width is also capped by the viewport height, so all pads fit on a landscape phone
+assert.match(html, /#game-container \{ width: min\(400px, 94vw, max\(220px, calc\(100vh - 190px\)\)\);/);
+// colour per position (p0-p3 are top left, top right, bottom left, bottom right): coral, teal, violet, amber
+for (const [p, c] of [['p0', '#ff7f6b'], ['p1', '#2ec4b6'], ['p2', '#9b6dff'], ['p3', '#ffb627']]) assert.ok(html.includes(`.${p} { --c: ${c}; }`), p);
+// lit look: the colour layer sits behind the digit and goes full strength when lit
+assert.match(html, /isolation: isolate;/);
+assert.match(html, /\.pad\.lit::before \{ opacity: 1; filter: brightness\(1\.25\); \}/);
 
 // DOM stub: one persistent element per id (every id must exist in the markup); `w.n` counts every DOM write
 function makeDoc() {
@@ -36,7 +43,9 @@ function makeDoc() {
       setAttribute(k, v) { attrs[k] = String(v); w.n++; },
       getAttribute(k) { return attrs[k] ?? null; },
       appendChild(c) { this.children.push(c); return c; },
-      focus() { f.el = this; },
+      // a browser won't focus #start inside the hidden panel, or a pad inside the inert board
+      focus() { if ((this === els.start && els.panel?.hidden) || (els.pads?.children.includes(this) && els.pads.inert)) return; f.el = this; },
+      blur() { if (f.el === this) f.el = null; },
     };
   };
   const document = {
@@ -57,14 +66,15 @@ let rq = [], rdef = 0;
 const stubMath = Object.assign(Object.create(Math), { random: () => (rq.length ? rq.shift() : rdef) });
 const memStorage = (s) => ({ getItem: (k) => s[k] ?? null, setItem: (k, v) => { s[k] = String(v); } });
 
-// AudioContext stub: every finished tone lands in `tones` as {hz, type, ms, env}; `ctxs` holds each context made; starts suspended
+// AudioContext stub: every finished tone lands in `tones` as {hz, type, ms, env, to (the gain's output)}; `ctxs` holds each context made; starts suspended
 let tones = [], ctxs = [];
 class FakeAudio {
   constructor() { this.currentTime = 2; this.destination = { dest: true }; this.resumes = 0; this.state = 'suspended'; ctxs.push(this); }
   resume() { this.resumes++; this.state = 'running'; return Promise.resolve(); }
   createGain() {
     const env = [];
-    return { env, gain: { setValueAtTime: (v, t) => env.push(['set', v, t]), linearRampToValueAtTime: (v, t) => env.push(['ramp', v, t]) }, connect: (d) => d };
+    const g = { env, gain: { setValueAtTime: (v, t) => env.push(['set', v, t]), linearRampToValueAtTime: (v, t) => env.push(['ramp', v, t]) }, connect: (d) => { g.to = d; return d; } };
+    return g;
   }
   createOscillator() {
     const ctx = this;
@@ -72,7 +82,7 @@ class FakeAudio {
       type: 'sine', frequency: { value: 0 },
       connect: (g) => { o.g = g; return g; },
       start: (t) => { o.t0 = t; },
-      stop: (t) => tones.push({ hz: o.frequency.value, type: o.type, ms: Math.round((t - o.t0) * 1000), env: o.g.env, t0: o.t0 - ctx.currentTime }),
+      stop: (t) => tones.push({ hz: o.frequency.value, type: o.type, ms: Math.round((t - o.t0) * 1000), env: o.g.env, to: o.g.to, t0: o.t0 - ctx.currentTime }),
     };
     return o;
   }
@@ -82,7 +92,7 @@ const hzs = () => tones.map(t => t.hz);
 function game(globals = {}) {
   const d = makeDoc(), rafs = [];
   const g = load('../echopad.html', { document: d.document, Math: stubMath, requestAnimationFrame: (fn) => rafs.push(fn), AudioContext: FakeAudio, ...globals });
-  d.document.getElementById('start'); d.document.getElementById('strict'); // the script never looks these up; events read only their ids
+  d.document.getElementById('start'); d.document.getElementById('strict'); // so tests reach them as d.els.*; the script looks up `start` only to focus it
   d.els.strict.checked = true;
   const json = (expr) => JSON.parse(g.run(`JSON.stringify(${expr})`));
   const pad = (i) => g.run(`padEls[${i}]`);
@@ -147,6 +157,29 @@ assert.deepEqual([g.run('phase'), g.prevented()], ['ready', 1], 'repeat prevente
 // Space on the focused Strict checkbox toggles it natively and does not start
 g.key('Space', { target: g.els.strict });
 assert.deepEqual([g.run('phase'), g.prevented()], ['ready', 1]);
+// Space / Enter on a focused #start moves focus to pad 1 (the panel hides #start); other focus is left alone
+for (const code of ['Enter', 'Space']) {
+  g = fresh();
+  g.els.start.focus();
+  g.key(code);
+  assert.equal(g.f.el, g.pad(0), code);
+}
+// a mouse click on Start moves no focus: a focused pad would let a stray Space press it
+g = fresh();
+g.els.start.focus();
+g.click(g.els.start);
+assert.deepEqual([g.run('phase'), g.f.el === g.els.start], ['show', true]);
+g = fresh();
+g.els.strict.focus();
+g.key('Enter');
+assert.deepEqual([g.run('phase'), g.f.el === g.els.strict], ['show', true]);
+// a mouse click on Strict (box or label: detail 1) takes focus off it so Space starts; a keyboard toggle (detail 0) keeps it
+g = fresh();
+g.els.strict.focus();
+g.click(g.els.strict, 0);
+assert.equal(g.f.el, g.els.strict);
+g.click(g.els.strict, 1);
+assert.equal(g.f.el, null);
 // random pad per Math.random value
 for (const [r, p] of [[0, 0], [0.2499, 0], [0.25, 1], [0.5, 2], [0.75, 3], [0.9999, 3]]) {
   g = fresh(); rq = [r]; g.key('Enter');
@@ -186,6 +219,9 @@ g.key('Enter');
 g.run('step(800)');
 const env = tones[0].env;
 assert.deepEqual(env[0], ['set', 0, 2]);
+assert.ok(env[1][0] === 'ramp' && env[1][1] > 0 && env[1][2] > 2 && env[1][2] <= 2.02, 'audible attack'); // ramps up just after the start
+assert.deepEqual(env[2].slice(0, 2), ['set', env[1][1]]); // holds the peak until the release
+assert.equal(tones[0].to, ctxs[0].destination, 'gain not connected to the speakers');
 assert.deepEqual(env.at(-1), ['ramp', 0, 2.6]);
 assert.ok(env.at(-2)[2] < 2.6 && env.at(-2)[2] >= 2.55, 'short release');
 assert.equal(tones[0].t0, 0);
@@ -458,7 +494,13 @@ for (let k = 9; k < 14; k++) g.rafs[k](6800 + (k - 8) * 100); // up to 1300: sti
 assert.deepEqual([g.w.n, g.run('timer')], [n, 1300]);
 g.rafs[14](7400); // 1400: dark, input
 assert.deepEqual([g.pad(0).className, g.run('phase'), g.text('status')], ['pad p0', 'input', 'Round 1: your turn']);
+assert.deepEqual([g.els.panel.hidden, g.els.pads.inert], [true, false], 'board locked during input');
 assert.equal(g.rafs.length, 16); // each of the 15 frames queued the next
+// short frames step by their real interval
+g = fresh();
+g.key('Enter');
+g.rafs[0](1000); g.rafs[1](1016); g.rafs[2](1032);
+assert.equal(g.run('timer'), 32);
 
 // the press flash ends through frame during input: the pad loses `lit` and the DOM is written
 g = fresh();
@@ -485,8 +527,9 @@ ctxs[0].state = 'suspended';
 g.key('Digit1');
 assert.deepEqual([ctxs[0].resumes, ctxs[0].state, tones.at(-1).hz], [2, 'running', 330]);
 ctxs[0].state = 'interrupted';
-ctxs[0].resume = () => Promise.reject(new Error('InvalidStateError'));
+let rejected = 0;
+ctxs[0].resume = () => (rejected++, Promise.reject(new Error('InvalidStateError')));
 g.key('Digit1'); // a rejected resume is swallowed and the round still completes
-assert.equal(g.run('seq.length'), 4);
+assert.deepEqual([rejected, g.run('seq.length')], [1, 4]);
 
 console.log('all echopad tests passed');

@@ -16,7 +16,7 @@
             font-family: Arial, sans-serif;
             user-select: none;
         }
-        #game-container { width: min(400px, 94vw); padding: 12px 0; }
+        #game-container { width: min(400px, 94vw, max(220px, calc(100vh - 190px))); padding: 12px 0; } /* height cap: whole board on screen on landscape phones */
         header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
         h1 { margin: 0 auto 0 0; font-size: 30px; letter-spacing: 2px; color: #ffb627; }
         .box { background: #2c2a44; border-radius: 6px; padding: 4px 10px; text-align: center; min-width: 54px; }
@@ -57,8 +57,8 @@
         .pad:focus-visible { outline: 3px solid #ecebf5; outline-offset: 3px; }
         .p0 { --c: #ff7f6b; }
         .p1 { --c: #2ec4b6; }
-        .p2 { --c: #ffb627; }
-        .p3 { --c: #9b6dff; }
+        .p2 { --c: #9b6dff; }
+        .p3 { --c: #ffb627; }
         #panel {
             position: absolute; inset: 0;
             display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
@@ -178,7 +178,7 @@ function press(i) {
   }
   const padFocused = padEls.includes(document.activeElement);
   render();
-  if (phase === 'over' && padFocused) $('start').focus?.(); // the pads just went inert; keep keyboard focus on the page
+  if (phase === 'over' && padFocused) $('start').focus(); // the pads just went inert; keep keyboard focus on the page
 }
 
 function step(dt) {
@@ -208,7 +208,10 @@ function onKey(e) {
   if (e.code === 'Space' && e.target?.id === 'strict') return; // native toggle
   if (startKey && (phase === 'ready' || phase === 'over')) {
     e.preventDefault(); // no scroll, and no second start from a focused button's click
+    const onStart = document.activeElement === $('start');
     start();
+    // keys only: the panel just hid #start. After a mouse click, a focused pad would let a stray Space press it unseen
+    if (onStart && phase === 'show') padEls[0].focus();
     return;
   }
   const d = /^(Digit|Numpad)([1-4])$/.exec(e.code);
@@ -275,6 +278,7 @@ document.addEventListener('click', (e) => {
   const t = e.target, i = padEls.indexOf(t);
   if (t?.id === 'start') start();
   else if (i >= 0 && e.detail === 0) press(i); // keyboard click (Enter / Space on a focused pad); pointer presses acted on pointerdown
+  else if (t?.id === 'strict' && e.detail !== 0) t.blur(); // mouse toggle (box or label): free Space to start again
 });
 document.addEventListener('change', (e) => { if (e.target?.id === 'strict') strict = e.target.checked; });
 reset();

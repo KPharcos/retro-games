@@ -5,10 +5,24 @@ created: '2026-11-28'
 status: 'done'
 baseline_revision: 'de9c7f4a9f6ca3ffa8c87f7a53be919e059b583d'
 review_loop_iteration: 0
-followup_review_recommended: true
+followup_review_recommended: false
 context: ['{project-root}/CLAUDE.md', '{project-root}/docs/CODEBASE_MAP.md']
 warnings: ['oversized']
-deferred: []
+deferred:
+  - summary: >-
+      On touch screens the resume in press() runs from pointerdown, which grants no user activation, so a browser may refuse to resume an interrupted audio context and the game stays silent until the next Start.
+    evidence: |-
+      MDN lists pointerup and touchend, not a touch pointerdown, as activation-triggering. Whether resume() needs activation here is unknown. Settle on a real iOS device: interrupt audio mid-game, tap a pad, listen.
+    location: >-
+      echopad.html:158 (press)
+    severity: medium (unverified)
+  - summary: >-
+      A screen reader in Firefox or Safari might send a pointerdown plus a detail-0 click for one activation, which would press a pad twice.
+    evidence: |-
+      Chromium sends accessibility clicks with detail 1 (event_dispatcher.cc, simulated_event_util.cc), so it presses once there. Settle by activating a pad with a screen reader in Firefox and Safari, or by reading how those engines build the click.
+    location: >-
+      echopad.html:273 (pointerdown and click listeners)
+    severity: high (unverified)
 ---
 
 <intent-contract>
@@ -107,6 +121,49 @@ deferred: []
   - `[low]` `[reject]` (edge-case-hunter) Space in show/input with focus on body can scroll a short viewport — the page fits one screen at the supported widths; the fix adds a branch.
   - `[low]` `[patch]` (edge-case-hunter) focus drops to body when a focused pad goes inert — same fix as the blind-hunter focus row.
 
+### 2026-11-28 — Review pass (follow-up)
+- verdicts: 39 findings — high 0, medium 5, low 27, false 4, maybe-false 3
+- findings:
+  - `[low]` `[reject]` (intent-alignment) the 500 ms end lock ignores Start, though the matrix starts a game whenever phase is `over` — real. The lock is the first pass's medium fix and matches Molebop; the only fix that keeps it is editing the matrix row in this spec, and removing it brings the skipped end screen back. Left for the owner to settle.
+  - `[low]` `[reject]` (intent-alignment) stored `-5`, `2.5`, `Infinity` or `0x10` do not read as best 0 — carried: only reachable by hand-editing storage; the fix adds a guard.
+  - `[low]` `[reject]` (intent-alignment) a repeated press of the same pad within 250 ms stays lit with no gap — carried: the tone replays on each press; a re-blink needs new state.
+  - `[low]` `[patch]` (intent-alignment) amber bottom left and violet bottom right sit near the classic game's yellow and blue — the literal ban was met, but the bottom pads read close to it; `.p2` and `.p3` swapped so no position shares a hue family; colour per position pinned in the test and checked in Chrome.
+  - `[false]` `[reject]` (intent-alignment) the 80 ms CSS fade leaves a 150 ms gap fully dark for only about 70 ms — sampled in Chrome 158 at the fast tempo: between two lights of one pad the colour layer reaches its dim floor (opacity 0.4) and stays there 83-100 ms, so the gap reads.
+  - `[false]` `[reject]` (intent-alignment) "Simon" appears in a test file — it is the `/simon/i` check that enforces the ban; the game page does not use the name.
+  - `[false]` `[reject]` (intent-alignment) behaviour added beyond the intent (resume on press, focus moves, `inert`, `preventDefault`, pad digits, hint line, tone trim, `autocomplete`, browser note) — a list with no bad outcome claimed; the end lock has its own row.
+  - `[false]` `[reject]` (intent-alignment) the intent lives in the browser while the tests use stubs — carried: no bad outcome claimed. This pass also ran a real headless Chrome check.
+  - `[medium]` `[patch]` (verification-gap) nothing checks the panel is hidden and the pads are not inert during `input` — assertion added after the frame that opens `input`.
+  - `[medium]` `[patch]` (verification-gap) every rAF test frame is at least 100 ms, so `step(100)` or `last ??= t` pass — 16 ms frames added, `timer` must be 32.
+  - `[medium]` `[patch]` (verification-gap) tone checks cannot tell an audible tone from a silent one — now assert the attack rises above 0, the hold equals the peak and the gain connects to `destination`.
+  - `[low]` `[patch]` (verification-gap) the focus-to-Start test accepts focusing a hidden button — stub `focus()` now refuses `#start` while the panel is hidden and a pad while the pads are inert.
+  - `[low]` `[patch]` (verification-gap) resume of an `interrupted` context is not asserted — the test now requires exactly one `resume()` call.
+  - `[maybe-false]` `[defer]` (blind-hunter) a touch `pointerdown` gives no user activation, so the resume in `press()` may be refused on touch — MDN confirms touch activation comes at `pointerup`/`touchend`; whether a browser needs it to resume an interrupted context is unknown. Settle on a real iOS device: interrupt audio mid-game, tap a pad, listen. If true: medium (unverified).
+  - `[low]` `[reject]` (blind-hunter) if the context drops during playback, tones queue and play together on resume, and taps during `show` cannot resume — reproduced in Chrome: the suspended clock stayed put and all four tones were scheduled at the same time. It needs the context to drop while the tab stays visible (a hidden tab stops rAF, so nothing queues); the effect is one short burst; the fix adds a guard and a second resume path.
+  - `[low]` `[patch]` (blind-hunter) Start from a focused `#start` drops focus to body, and the next Tab skips the pads — reproduced in Chrome (Tab landed on `#strict`). The first pass's focus finding named this half too, but its log row covered only game over. Space/Enter on a focused Start now moves focus to pad 1. A first version also moved focus after a mouse click; a Chrome check showed a stray Space then pressed pad 1 and ended the game, so the move now sits on the key path only.
+  - `[medium]` `[patch]` (blind-hunter) the board's size ignores viewport height — measured in Chrome: board bottom at 462 px on 844x390 and 667x340 screens; width is now also capped by height, and the whole board is on screen at both (bottom 324 px).
+  - `[low]` `[reject]` (blind-hunter) a scroll or pinch that starts on a pad counts as a press — real by the code; the matrix fixes pointer presses on `pointerdown`, so judging on release contradicts it, `touch-action: none` alone would not stop the press, and the board now fits without scrolling.
+  - `[low]` `[reject]` (blind-hunter) rounds repeated with Strict off still raise best — real; the matrix sets `best = max(best, round)`, so changing it means editing this spec. A product choice for the owner.
+  - `[low]` `[reject]` (blind-hunter) no turn cue on the board, no mistake cue, and game over does not name the expected pad — the turn is shown and announced in `#status`; the mistake cue is carried from the first pass; naming the expected pad is a new feature.
+  - `[low]` `[patch]` (blind-hunter) after a mouse click on Strict, focus stays there and Space flips it back instead of starting — reproduced in Chrome for the box and the label; a click with non-zero `detail` now blurs `#strict`.
+  - `[low]` `[patch]` (blind-hunter) removing the lit-state CSS does not fail the tests — `.pad.lit::before` and `isolation: isolate` are now asserted.
+  - `[low]` `[patch]` (blind-hunter) the stub's `focus()` accepts hidden elements, so a wrong focus order passes — same fix as the verification-gap focus row.
+  - `[low]` `[patch]` (blind-hunter) a test comment is wrong and `.focus?.()` has a needless `?.` — both fixed.
+  - `[low]` `[patch]` (blind-hunter) the map's "Other events" convention leaves out `change` — added, with Echopad's `#strict` listener.
+  - `[low]` `[patch]` (blind-hunter) two edited map lines break alphabetical order — reordered.
+  - `[low]` `[patch]` (blind-hunter) the map header has a made-up `last_mapped` and a low `total_tokens` — `last_mapped` set to the real UTC time; the token estimate is carried from the first pass and unchanged.
+  - `[low]` `[reject]` (edge-case-hunter) a context suspended during playback queues tones that play together — same claim and reason as the blind-hunter suspended-playback row.
+  - `[maybe-false]` `[defer]` (edge-case-hunter) a touch press may not resume suspended audio — same as the blind-hunter touch row. If true: medium (unverified).
+  - `[maybe-false]` `[defer]` (edge-case-hunter) a screen reader sending `pointerdown` plus a `detail` 0 click would press a pad twice — not so in Chromium: `event_dispatcher.cc` and `simulated_event_util.cc` (read by web fetch) send accessibility clicks as `pointerdown` with the left button and a `click` with `detail` 1, so one press. Firefox and Safari were not checked. If true there: high (unverified).
+  - `[low]` `[reject]` (edge-case-hunter) a swipe starting on a pad counts as a press — same claim and reason as the blind-hunter scroll row.
+  - `[low]` `[reject]` (edge-case-hunter) macOS Ctrl+click on a pad counts as a press — only the button is checked; a Ctrl+click mid-game is unlikely and the fix adds a condition.
+  - `[medium]` `[patch]` (edge-case-hunter) the board overflows a short viewport — same fix as the blind-hunter height row.
+  - `[low]` `[reject]` (edge-case-hunter) a stored negative, fractional or `Infinity` best shows as is — carried.
+  - `[low]` `[reject]` (edge-case-hunter) another tab's higher best can be overwritten — carried: needs two tabs playing at once; the fix adds a re-read path.
+  - `[low]` `[patch]` (edge-case-hunter) focus drops when Start hides the panel — same fix as the blind-hunter Start focus row.
+  - `[low]` `[reject]` (edge-case-hunter) Space in show/input with focus on body can scroll the page — carried. The first pass's reason ("fits one screen") did not hold for height; the board now fits on the short screens measured, though the lines under it still need a scroll there.
+  - `[low]` `[reject]` (edge-case-hunter) a wrong press within 250 ms leaves the previous pad lit during the buzz — carried from the first pass's lingering-lit row.
+  - `[low]` `[reject]` (edge-case-hunter) the same pad pressed twice within the flash shows no second blink — carried.
+
 ## Design Notes
 
 Playback is computed from one timer, not queued events, so `step(dt)` stays testable: `t = timer - LEAD; k = floor(t / (ON+GAP))`; lit is `seq[k]` while `t - k*(ON+GAP) < ON`; a tone fires once when `k` passes `played`. Input opens at `t >= n*(ON+GAP) - GAP`. The 100 ms dt cap is below every ON and GAP, so no item can be skipped.
@@ -134,9 +191,9 @@ Pad tones: 1 → 330 Hz, 2 → 392 Hz, 3 → 494 Hz, 4 → 587 Hz (sine); error 
 - `_bmad-output/implementation-artifacts/spec-echopad-memory-game.md` -- this spec.
 
 **Review findings:** 31 findings (high 0, medium 2, low 22, false 7).
-- Patched: 17 rows in 12 entries. Medium: 2 (end lock; flash-through-frame test). Low: 10 entries (focus to Start at game over, tone length on a late frame, position labels, digits on pads, resume on press, `retry` reset test, error-tone comparison, render-test cleanup, tests for the patched paths, map status).
+- Patched: 15 rows in 12 entries (first written as 17; corrected in the follow-up pass). Medium: 2 (end lock; flash-through-frame test). Low: 10 entries (focus to Start at game over, tone length on a late frame, position labels, digits on pads, resume on press, `retry` reset test, error-tone comparison, render-test cleanup, tests for the patched paths, map status).
 - Deferred: none.
-- Rejected: 7 false (intent readings the spec settles: best = rounds fully repeated, lead-in, single speed step, strict default on, original branding, repo files, stub-level tests) and 7 low: physical numpad layout and Shift+digit on AZERTY (the fix edits this spec); no restart in Strict off (Strict on + a miss ends it; a restart is new surface); no visual mistake cue (tone and status cover it); estimated map token count; hand-edited storage values; two-tab best race; no re-blink on a same-pad repeat within 250 ms (tone replays); Space scroll on a short viewport. Reasons are in the triage log.
+- Rejected: 7 false (intent readings the spec settles: best = rounds fully repeated, lead-in, single speed step, strict default on, original branding, repo files, stub-level tests) and 9 low rows (first written as 7; corrected in the follow-up pass): physical numpad layout and Shift+digit on AZERTY (the fix edits this spec); no restart in Strict off (Strict on + a miss ends it; a restart is new surface); no visual mistake cue (tone and status cover it); estimated map token count; hand-edited storage values; two-tab best race; no re-blink on a same-pad repeat within 250 ms (tone replays); Space scroll on a short viewport. Reasons are in the triage log.
 
 **Follow-up review recommended: true.** Two medium entries were patched on this first pass. The unverified risk: the end lock and focus-to-Start changes alter how game over and restart behave, and were only checked through the stub. The same goes for autoplay and resume.
 
@@ -144,3 +201,38 @@ Pad tones: 1 → 330 Hz, 2 → 392 Hz, 3 → 494 Hz, 4 → 587 Hz (sine); error 
 
 **Residual risks:** the tones and playback feel have not been heard in a real browser. AudioContext autoplay and iOS resume are tested only through the stub. The white digit on the lit amber pad has the weakest contrast.
 
+### Follow-up review pass (2026-11-28)
+
+**Summary:** A second review of the same change. Fixed: the board overflowing short screens, focus loss on keyboard Start, the Strict checkbox keeping focus after a mouse click, two pad colours sitting near the classic layout, five test gaps and some doc slips. The notes above describe the first pass.
+
+**Files changed:**
+- `echopad.html` -- height cap on the board; bottom pad colours swapped; focus to pad 1 on keyboard Start; blur Strict on a mouse click; needless `?.` removed.
+- `tests/test-echopad.mjs` -- covers the above and the five test gaps; stricter focus and gain stubs.
+- `README.md`, `docs/CODEBASE_MAP.md` -- Echopad wording, event convention, ordering and `last_mapped`.
+- This spec -- triage log, deferred items, results.
+
+**Review findings:** 39 findings (high 0, medium 5, low 27, false 4, maybe-false 3). One row each is in the triage log.
+- Patched: 17 rows in 14 entries. Medium: 4 entries (board height; panel/inert during `input`; short frames; audible tone). Low: 10 entries (pad colours; focus stub; interrupted resume; focus on Start; Strict blur; lit CSS; comment and `?.`; `change` convention; map ordering; `last_mapped`).
+- Deferred: 2 items from 3 rows (touch resume, medium unverified; screen-reader double press outside Chromium, high unverified).
+- Rejected: 19 rows.
+  - False (4): short dark gap (dim floor held 83-100 ms when sampled); "Simon" in the test (it is the ban check); list of added behaviour (no bad outcome claimed); stub-only tests (carried).
+  - End lock against the Start row (1): keeping it needs a spec edit; removing it brings back the skipped end screen.
+  - Junk stored best (2, carried): only by hand-editing storage.
+  - No second blink on a same-pad repeat (2, carried): the tone replays.
+  - Queued tones after a mid-playback suspend (2): rare, one short burst, fix adds a guard and a resume path.
+  - Scroll or swipe from a pad (2): the matrix fixes presses on `pointerdown`.
+  - Strict-off rounds count for best (1): the matrix says so.
+  - Turn, mistake and expected-pad cues (1): `#status` shows the turn; the rest is carried or new.
+  - macOS Ctrl+click (1): unlikely; fix adds a condition.
+  - Two-tab best, Space scroll, lingering lit pad (3, carried): reasons in the log.
+
+**Follow-up review recommended: false.** This was a follow-up pass and patched no high. Patched entries: high 0, medium 4, low 10.
+
+**Verification:**
+- `for t in tests/test-*.mjs; do node "$t" || break; done` passes all 10 suites.
+- A throwaway script (not committed) drove headless Chrome 158 over the DevTools protocol with real mouse and key events, and passed on the final code: sound context running after a click with the gesture-required autoplay policy; one press per click, Enter or Space; the end lock; focus behaviour for Start, game over and Strict; a Strict-off replay; best surviving a reload; the board on screen at 844x390, 667x340, 390x740, 320x568 and 1280x800; no uncaught errors. Lit and dark times measured about 600/200 ms in round 5 and 400/150 ms in round 6, within about one frame.
+- The implementer reports that the review's test mutants now fail the suite; this was not re-run separately.
+
+**Review process notes:** the spec was left out of this pass's review diff (the first pass included it, against the review step's rule). The blind hunter still opened the spec from the repo and quoted the earlier triage log, so it was not blind; its findings were checked on their own. Reviewers ran in the background because the agent tool had no blocking mode; all four reported before triage.
+
+**Residual risks:** nobody has heard the tones. Safari and Firefox behaviour was not run in this pass's checks (the implementer took a Firefox layout screenshot). On a landscape phone the pads fit, but the Strict line, status and hint still need a scroll. The two deferred items are open.
