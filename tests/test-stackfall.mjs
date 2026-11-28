@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { load } from './harness.mjs';
 
-const html = readFileSync(new URL('./stackfall.html', import.meta.url), 'utf8');
-const { run, key, listeners, texts } = load('./stackfall.html');
+const html = readFileSync(new URL('../stackfall.html', import.meta.url), 'utf8');
+const { run, key, listeners, texts } = load('../stackfall.html');
 const json = (expr) => JSON.parse(run(`JSON.stringify(${expr})`)); // arrays cross the vm boundary badly
 const rendered = () => { texts.length = 0; run('render()'); return texts; };
 const pos = () => json('[piece.x, piece.y]');
@@ -41,7 +41,7 @@ assert.equal(seq.slice(0, 7).sort().join(''), all);
 assert.equal(seq.slice(7).sort().join(''), all);
 // order comes from Math.random
 let rnd = 0;
-const m = load('./stackfall.html', { Math: Object.assign(Object.create(Math), { random: () => rnd }) }); // spread would be empty
+const m = load('../stackfall.html', { Math: Object.assign(Object.create(Math), { random: () => rnd }) }); // spread would be empty
 const order = () => { m.run('reset()'); const s = [m.run('piece.k')]; for (let i = 1; i < 14; i++) { m.run('spawnNext()'); s.push(m.run('piece.k')); } return s.join(''); };
 const o0 = order();
 assert.equal(o0.slice(0, 7), 'ILJZSTO', 'Fisher-Yates with random 0');
@@ -295,7 +295,7 @@ const rec = new Proxy({}, {
   get: (_, p) => (p === 'fillRect' || p === 'strokeRect' ? (...a) => draws.push([p, p === 'fillRect' ? style.fillStyle : style.strokeStyle, ...a]) : () => {}),
   set: (_, p, v) => { style[p] = v; return true; },
 });
-const gh = load('./stackfall.html', { document: { getElementById: () => ({ getContext: () => rec, textContent: '' }), addEventListener() {} } });
+const gh = load('../stackfall.html', { document: { getElementById: () => ({ getContext: () => rec, textContent: '' }), addEventListener() {} } });
 const drawn = (code) => { draws = []; gh.run(code); return draws; };
 const sortRows = (rows) => rows.map(r => JSON.stringify(r)).sort();
 
@@ -375,7 +375,7 @@ assert.equal(run('lockTimer'), 100, 'cap not 100 ms');
 
 // rAF wiring: bootstraps once, each frame() re-queues
 const calls = [];
-const r = load('./stackfall.html', { requestAnimationFrame: (cb) => calls.push(cb) });
+const r = load('../stackfall.html', { requestAnimationFrame: (cb) => calls.push(cb) });
 assert.equal(calls.length, 1);
 r.run('frame(1000)'); // very first frame only renders: no dt from load time
 assert.equal(calls.length, 2);
@@ -391,7 +391,7 @@ assert.equal(snap(), before, 'render() changed state while over');
 // #status (aria-live): level, then game over; written only when the text changes
 const els = {}, docListeners = {}, writes = {};
 const ctxStub = new Proxy({}, { get: () => () => {}, set: () => true });
-const g = load('./stackfall.html', { document: {
+const g = load('../stackfall.html', { document: {
   getElementById: (id) => (els[id] ??= (() => {
     let text = '';
     writes[id] = 0;
@@ -410,7 +410,7 @@ assert.deepEqual([els.status.textContent, writes.status], ['Level 1.', 4]);
 
 // every id the script looks up exists in the markup
 const looked = new Set();
-const idCheck = load('./stackfall.html', { document: {
+const idCheck = load('../stackfall.html', { document: {
   getElementById: (id) => {
     assert.ok(html.includes(`id="${id}"`), `no element with id="${id}"`);
     looked.add(id);

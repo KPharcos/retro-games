@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { load } from './harness.mjs';
 
-const html = readFileSync(new URL('./pairflip.html', import.meta.url), 'utf8');
+const html = readFileSync(new URL('../pairflip.html', import.meta.url), 'utf8');
 
 // Page: one bare <script>, DOM buttons (no canvas, timers, sound, assets, saved scores or emoji), 3D flip, reduced motion
 assert.equal(html.match(/<script/g).length, 1);
@@ -59,7 +59,7 @@ const stubMath = Object.assign(Object.create(Math), { random: () => rand() }); /
 
 function game() {
   const d = makeDoc(), rafs = [];
-  const g = load('./pairflip.html', { document: d.document, Math: stubMath, requestAnimationFrame: (fn) => rafs.push(fn) });
+  const g = load('../pairflip.html', { document: d.document, Math: stubMath, requestAnimationFrame: (fn) => rafs.push(fn) });
   const json = (expr) => JSON.parse(g.run(`JSON.stringify(${expr})`)); // arrays cross the vm boundary badly
   const cards = () => d.els.board.children;
   const click = (target) => d.listeners.click({ target });

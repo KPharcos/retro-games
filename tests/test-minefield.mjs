@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { load } from './harness.mjs';
 
-const html = readFileSync(new URL('./minefield.html', import.meta.url), 'utf8');
+const html = readFileSync(new URL('../minefield.html', import.meta.url), 'utf8');
 
 // Page: one bare <script>, DOM grid of buttons (no canvas, setInterval, sound or assets), grid role + label, aria-live status
 assert.equal(html.match(/<script/g).length, 1);
@@ -50,7 +50,7 @@ const stubMath = Object.assign(Object.create(Math), { random: () => rnd }); // s
 
 function game() {
   const d = makeDoc(), rafs = [];
-  const g = load('./minefield.html', { document: d.document, Math: stubMath, requestAnimationFrame: (fn) => rafs.push(fn) });
+  const g = load('../minefield.html', { document: d.document, Math: stubMath, requestAnimationFrame: (fn) => rafs.push(fn) });
   const json = (expr) => JSON.parse(g.run(`JSON.stringify(${expr})`)); // arrays cross the vm boundary badly
   const cell = (i) => g.run(`cellEls[${i}]`);
   const cells = () => d.els.board.children;

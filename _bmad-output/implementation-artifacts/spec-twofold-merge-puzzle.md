@@ -39,7 +39,7 @@ deferred:
 
 **Problem:** The repo has no sliding-merge number puzzle. The user wants one in a single HTML file with a DOM grid and CSS transitions: a 4x4 board, two starting tiles, arrow keys and swipe, full slides with single merges, spawn only on a changed board, win at 2048 with continue, loss when stuck, and game logic as pure, unit-testable functions. Stretch: one-step undo and a best score in localStorage.
 
-**Approach:** Add `twofold.html` under an original name and palette (not the look of any existing game), plus `test-twofold.mjs` driving it through `harness.mjs`. Game rules live in pure functions that take a board and return a new one; a thin DOM layer renders state and handles input.
+**Approach:** Add `twofold.html` under an original name and palette (not the look of any existing game), plus `tests/test-twofold.mjs` driving it through `tests/harness.mjs`. Game rules live in pure functions that take a board and return a new one; a thin DOM layer renders state and handles input.
 
 ## Boundaries & Constraints
 
@@ -60,7 +60,7 @@ deferred:
 
 **Never:**
 - The name "2048", its exact tile palette or its layout; external assets; dependencies; `setInterval`; sound; canvas.
-- Editing `harness.mjs` or the other games.
+- Editing `tests/harness.mjs` or the other games.
 
 ## I/O & Edge-Case Matrix
 
@@ -88,16 +88,16 @@ deferred:
 
 - `snake.html` -- nearest template for the shell: top-level `let` state, `reset()`, `onKey` with `Object.hasOwn` lookups and `String(e.code)` guards, `setText` for an `aria-live` `#status`, `localStorage` high score in try/catch, `min-height: 100vh` body.
 - `gapwing.html` -- `pointerdown` on `document` with `e.button === 0` (pattern for swipe start).
-- `harness.mjs` -- `load(file, globals)`; `run(code)` reaches top-level functions and `let`s; default `getElementById` returns `{getContext, textContent}` only, so DOM rendering needs a `document` stub passed in `globals` (with `createElement`, `appendChild`, `style`, `classList` as used). Pass `Math` as `Object.assign(Object.create(Math), { random })` if needed.
-- `test-snake.mjs`, `test-stackfall.mjs` -- style references, including persistent-element `document` stubs and storage stubs (`memStorage`).
+- `tests/harness.mjs` -- `load(file, globals)`; `run(code)` reaches top-level functions and `let`s; default `getElementById` returns `{getContext, textContent}` only, so DOM rendering needs a `document` stub passed in `globals` (with `createElement`, `appendChild`, `style`, `classList` as used). Pass `Math` as `Object.assign(Object.create(Math), { random })` if needed.
+- `tests/test-snake.mjs`, `tests/test-stackfall.mjs` -- style references, including persistent-element `document` stubs and storage stubs (`memStorage`).
 - `README.md`, `CLAUDE.md`, `docs/CODEBASE_MAP.md` -- list games and the test command; add Twofold and note it is DOM-based (no canvas, no rAF loop).
 
 ## Tasks & Acceptance
 
 **Execution:**
 - `twofold.html` -- create the game per the intent contract -- the feature.
-- `test-twofold.mjs` -- assert every I/O matrix row; test the pure functions directly through `run()` -- repo convention, guards the rules.
-- `README.md`, `CLAUDE.md`, `docs/CODEBASE_MAP.md` -- add the game, controls and `node test-twofold.mjs` to the test command; in CLAUDE.md note that DOM games may skip the canvas/rAF parts of the shared shape -- keep docs true.
+- `tests/test-twofold.mjs` -- assert every I/O matrix row; test the pure functions directly through `run()` -- repo convention, guards the rules.
+- `README.md`, `CLAUDE.md`, `docs/CODEBASE_MAP.md` -- add the game, controls and `node tests/test-twofold.mjs` to the test command; in CLAUDE.md note that DOM games may skip the canvas/rAF parts of the shared shape -- keep docs true.
 
 **Acceptance Criteria:**
 - Given the page opens, when nothing is pressed, then a 4x4 board with two tiles, the score and the best score are shown.
@@ -229,7 +229,7 @@ deferred:
 - **Summary:** Built Twofold as `twofold.html`: pure board functions, a DOM grid whose tiles keep their elements so CSS transitions animate, arrow keys and swipe, win at 2048 with Continue, game over, one-step undo and a saved best score. Two follow-up passes fixed undo after Continue, stale and cancelled swipes, keyboard focus after Continue or Undo hides, the swipe length rule, the tile-16 contrast, and added tests that catch each of those bugs.
 - **Files changed (whole change):**
   - `twofold.html` -- the game. Latest pass: Continue keys (Enter, NumpadEnter, C) with one guard for keys and click, focus moved off a hidden control, pending swipe cleared by any handled key.
-  - `test-twofold.mjs` -- pure functions through `run()`, every I/O matrix row, tile identity and positions, canMove per direction, a seeded invariant loop, swipe edge cases, reset and undo state, focus rules, status text.
+  - `tests/test-twofold.mjs` -- pure functions through `run()`, every I/O matrix row, tile identity and positions, canMove per direction, a seeded invariant loop, swipe edge cases, reset and undo state, focus rules, status text.
   - `README.md` -- games table, controls, browser baseline, the win message and undo wording, and the note that the current run is not saved.
   - `CLAUDE.md`, `docs/CODEBASE_MAP.md` -- game list, test command, DOM-game note, Twofold section.
 - **Review findings, follow-up 2:** 46 findings: 0 high, 0 medium, 44 low, 2 false.
@@ -257,7 +257,7 @@ The shared shape's `step(dt)`/rAF loop is dropped on purpose: Twofold is turn-ba
 ## Verification
 
 **Commands:**
-- `node test-gapwing.mjs && node test-snake.mjs && node test-stackfall.mjs && node test-twofold.mjs` -- expected: all four print their pass line, exit 0.
+- `node tests/test-gapwing.mjs && node tests/test-snake.mjs && node tests/test-stackfall.mjs && node tests/test-twofold.mjs` -- expected: all four print their pass line, exit 0.
 
 **Manual checks (if no CLI):**
 - Open `twofold.html`: slide with arrows and swipe, see tiles animate, merge, win and continue, lose, undo, reload and see best kept.

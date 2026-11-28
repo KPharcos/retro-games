@@ -32,7 +32,7 @@ deferred:
 
 **Problem:** The repo has no mine-sweeping puzzle. The user wants one in a single HTML file: three difficulties (9x9/10, 16x16/40, 30x16/99), a safe first click, left-click reveal with an iterative flood fill for zeros, right-click flag cycling, chording, a mine counter, a timer, a reset button without a smiley, a win when every safe cell is revealed, and a Board model kept separate from rendering. Stretch: long-press to flag on touch.
 
-**Approach:** Add `minefield.html` under the name "Minefield" with an original look (no smiley, not the look of any existing product), plus `test-minefield.mjs` driving it through `harness.mjs`. The board model is plain functions over a plain object; a turn-based DOM layer renders it and handles input, like `twofold.html`.
+**Approach:** Add `minefield.html` under the name "Minefield" with an original look (no smiley, not the look of any existing product), plus `tests/test-minefield.mjs` driving it through `tests/harness.mjs`. The board model is plain functions over a plain object; a turn-based DOM layer renders it and handles input, like `twofold.html`.
 
 ## Boundaries & Constraints
 
@@ -54,7 +54,7 @@ deferred:
 **Never:**
 - A smiley or face on the reset button; the look of any existing product; external assets; dependencies; `setInterval`; sound; canvas.
 - Recursion in the flood fill.
-- Editing `harness.mjs` or the other games.
+- Editing `tests/harness.mjs` or the other games.
 
 ## I/O & Edge-Case Matrix
 
@@ -83,16 +83,16 @@ deferred:
 
 - `twofold.html` -- nearest template for a turn-based DOM game: pure model functions at the top, shell state in top-level `let`s, `render()` writing the DOM via `setText`, click delegation on `document` by target (harness stub elements have no `addEventListener`), pointer handlers on `document`, `role="grid"` board, `aria-live` status.
 - `snake.html` -- rAF `frame(t)` with `step(Math.min(t - last, 100))`, for the timer.
-- `harness.mjs` -- `load(file, globals)`; the default `document` stub lacks `createElement`, so tests pass a `document` (see `makeDoc()` in `test-twofold.mjs`), a `Math` built with `Object.create(Math)` to pin `random`, and a recording `requestAnimationFrame` if needed.
-- `test-twofold.mjs` -- style reference for the new test.
+- `tests/harness.mjs` -- `load(file, globals)`; the default `document` stub lacks `createElement`, so tests pass a `document` (see `makeDoc()` in `tests/test-twofold.mjs`), a `Math` built with `Object.create(Math)` to pin `random`, and a recording `requestAnimationFrame` if needed.
+- `tests/test-twofold.mjs` -- style reference for the new test.
 - `README.md`, `CLAUDE.md`, `docs/CODEBASE_MAP.md` -- list the games and the test command; add Minefield.
 
 ## Tasks & Acceptance
 
 **Execution:**
 - `minefield.html` -- create the game per the intent contract -- the feature.
-- `test-minefield.mjs` -- assert every I/O matrix row; test the model functions directly through `run()`, including a large flood fill -- repo convention, guards the rules.
-- `README.md`, `CLAUDE.md`, `docs/CODEBASE_MAP.md` -- add the game, its controls and `node test-minefield.mjs` to the test command -- keep docs true.
+- `tests/test-minefield.mjs` -- assert every I/O matrix row; test the model functions directly through `run()`, including a large flood fill -- repo convention, guards the rules.
+- `README.md`, `CLAUDE.md`, `docs/CODEBASE_MAP.md` -- add the game, its controls and `node tests/test-minefield.mjs` to the test command -- keep docs true.
 
 **Acceptance Criteria:**
 - Given the page opens, when nothing is clicked, then an Easy 9x9 board, mine counter 10, timer 0 and the New game button are shown.
@@ -241,7 +241,7 @@ deferred:
 - **Summary:** Built Minefield as `minefield.html`: a DOM-free board model (`newBoard`, `placeMines`, `reveal` with an iterative BFS flood, `cycleMark`, `chord`, `status`) under a DOM grid of cell buttons, with three difficulties, a safe first click that opens an area, flag and question marks, chording, a mine counter, a rAF-driven timer, a plain New game button, and long press to mark on touch. Three review passes fixed marking (contextmenu, Ctrl+click on every platform, early, slipped and double-fired long presses, and keyboard menu keys after a touch), a swallowed chord click, keyboard clicks dropped after a menu event, the win message, contrast, per-frame rendering, difficulty button state and many test gaps.
 - **Files changed (whole change):**
   - `minefield.html` -- the game.
-  - `test-minefield.mjs` -- the model directly through `run()`, every I/O matrix row, input paths (contextmenu, Ctrl+click, long press, keyboard, a second pointer), rendering and labels, the N and F keys, chord with open neighbours, the first-click flag ring.
+  - `tests/test-minefield.mjs` -- the model directly through `run()`, every I/O matrix row, input paths (contextmenu, Ctrl+click, long press, keyboard, a second pointer), rendering and labels, the N and F keys, chord with open neighbours, the first-click flag ring.
   - `README.md` -- games table, controls (Enter, Space, F, N), rules, phone and browser notes, test command.
   - `CLAUDE.md`, `docs/CODEBASE_MAP.md` -- game list, test command, Minefield section.
 - **Review findings, follow-up 2:** 49 findings: 0 high, 0 medium, 47 low, 2 false.
@@ -265,7 +265,7 @@ Flood fill: `const queue = [i]; while (queue.length) { const j = queue.shift(); 
 ## Verification
 
 **Commands:**
-- `node test-gapwing.mjs && node test-snake.mjs && node test-stackfall.mjs && node test-twofold.mjs && node test-minefield.mjs` -- expected: all five print their pass line, exit 0.
+- `node tests/test-gapwing.mjs && node tests/test-snake.mjs && node tests/test-stackfall.mjs && node tests/test-twofold.mjs && node tests/test-minefield.mjs` -- expected: all five print their pass line, exit 0.
 
 **Manual checks (if no CLI):**
 - Open `minefield.html`: play each difficulty, flood fill, flag and question marks, chord, lose and win, reset, and long-press on a phone.

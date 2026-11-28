@@ -11,7 +11,7 @@ context: ['{project-root}/CLAUDE.md']
 warnings: ['oversized']
 deferred:
   - summary: >-
-      docs/CODEBASE_MAP.md does not cover Pairflip: it still says six games and has no pairflip.html / test-pairflip.mjs entries or per-game section.
+      docs/CODEBASE_MAP.md does not cover Pairflip: it still says six games and has no pairflip.html / tests/test-pairflip.mjs entries or per-game section.
     evidence: |-
       Review pass 1 (blind-hunter). CODEBASE_MAP is an agent-context doc linked from CLAUDE.md, so the fix is deferred; a cartographer re-map refreshes it, as after Minefield and Molebop.
     location: >-
@@ -32,7 +32,7 @@ deferred:
 
 **Problem:** The repo has no memory/pairs game. The user wants one in a single HTML file, DOM + CSS (no canvas): a 4x4 grid of 8 pairs with letter faces, click to flip, a match stays open, a mismatch flips back after 800 ms, clicks blocked while two cards are face-up, a moves counter and a timer, a win screen, a Fisher-Yates shuffle and a Restart button. Stretch: a 6x6 hard mode and a CSS 3D flip animation.
 
-**Approach:** Add `pairflip.html` under the original name "Pairflip" (generic genre rules, no existing product's name or look), plus `test-pairflip.mjs` driving it through `harness.mjs`. It is a DOM game with a clock, like `minefield.html`: one `<button>` per card, `step(dt)` and a rAF loop run the timer and the 800 ms flip-back, and `render()` runs from the loop only when what it shows changes. Both stretch goals are in scope.
+**Approach:** Add `pairflip.html` under the original name "Pairflip" (generic genre rules, no existing product's name or look), plus `tests/test-pairflip.mjs` driving it through `tests/harness.mjs`. It is a DOM game with a clock, like `minefield.html`: one `<button>` per card, `step(dt)` and a rAF loop run the timer and the 800 ms flip-back, and `render()` runs from the loop only when what it shows changes. Both stretch goals are in scope.
 
 ## Boundaries & Constraints
 
@@ -59,8 +59,8 @@ deferred:
 ## Code Map
 
 - `minefield.html` -- pattern to copy: level buttons with `aria-pressed`, `cellEls` reuse in `render()`, `setText()`, `frame()` rendering only when the shown second changes, document `click` listener dispatching by `cellEls.indexOf(target)` / button id, `KeyN` guard on `repeat`/modifiers.
-- `harness.mjs` -- `load(file, globals)`; pass `document`, `Math` and `requestAnimationFrame` stubs via `globals`.
-- `test-minefield.mjs:18-60` -- `makeDoc()` stub DOM (persistent element per id, `createElement`/`appendChild`, attribute tracking) and `stubMath`; copy the trimmed parts needed.
+- `tests/harness.mjs` -- `load(file, globals)`; pass `document`, `Math` and `requestAnimationFrame` stubs via `globals`.
+- `tests/test-minefield.mjs:18-60` -- `makeDoc()` stub DOM (persistent element per id, `createElement`/`appendChild`, attribute tracking) and `stubMath`; copy the trimmed parts needed.
 - `README.md:5-18,98-107` -- games table, play links, open-file line, per-game controls section, test command.
 - `CLAUDE.md` -- game count/list, stack line, DOM-with-clock note, test command.
 
@@ -68,14 +68,14 @@ deferred:
 
 **Execution:**
 - `pairflip.html` -- the game: header (title, Moves, Time `m:ss`), mode buttons `normal`/`hard` + `restart`, `#board` CSS grid of card buttons (3D flip via `transform: rotateY(180deg)` on `.up`, faces from `::before`/`::after` with `backface-visibility: hidden`, letter from `data-face`), `#win` panel (hidden until won) with text and a Play again button, aria-live status.
-- `test-pairflip.mjs` -- node:vm self-check covering every I/O matrix row, the Fisher-Yates order for a fixed `Math.random`, each letter appearing exactly twice, button reuse across moves, and page rules (one script, no canvas/timers/emoji).
-- `README.md`, `CLAUDE.md` -- add Pairflip to the lists, a controls section, and `node test-pairflip.mjs` to the test command.
+- `tests/test-pairflip.mjs` -- node:vm self-check covering every I/O matrix row, the Fisher-Yates order for a fixed `Math.random`, each letter appearing exactly twice, button reuse across moves, and page rules (one script, no canvas/timers/emoji).
+- `README.md`, `CLAUDE.md` -- add Pairflip to the lists, a controls section, and `node tests/test-pairflip.mjs` to the test command.
 
 **Acceptance Criteria:**
 - Given the page opens, when it loads, then a 4x4 grid of 16 face-down cards shows with Moves 0 and Time 0:00.
 - Given a board with a pair face-up after a mismatch, when the clock advances 800 ms through `frame`, then both cards render face-down without any click.
 - Given all pairs matched, when the last match lands, then the win panel is visible with the move count and time and the Play again button starts a new game.
-- Given `node test-gapwing.mjs && ... && node test-pairflip.mjs`, when run, then every suite passes.
+- Given `node tests/test-gapwing.mjs && ... && node tests/test-pairflip.mjs`, when run, then every suite passes.
 
 ## Spec Change Log
 
@@ -129,7 +129,7 @@ deferred:
   - `[low]` `[reject]` the 800 ms hold is counted from the frame boundary before the click, so it can end one frame early or late (intent-alignment) — a headless run flipped back at 805 ms; fixing it needs a click timestamp for a 16 ms error.
   - `[low]` `[reject]` carried: letters live in `data-face` and face-down cards hold one (intent-alignment) — same claim as pass 1's `data-face` row; the pass-2 `data-face` patch also stops unflipped cards from carrying the new deck's letters.
   - `[low]` `[patch]` stub does not model `inert` or the focus loss on KeyR (intent-alignment) — KeyR part grouped with the R-key row (test added); the `inert` modelling is rejected: the `won()` guard in `flip()` is what the test proves and the stub cannot block clicks.
-  - `[false]` `[reject]` the test replaces `document` so `harness.mjs`'s `listeners`/`key` helpers go unused (intent-alignment) — `load(file, globals)` is designed for this and `test-minefield.mjs` does the same.
+  - `[false]` `[reject]` the test replaces `document` so `tests/harness.mjs`'s `listeners`/`key` helpers go unused (intent-alignment) — `load(file, globals)` is designed for this and `tests/test-minefield.mjs` does the same.
   - `[low]` `[defer]` carried: `docs/CODEBASE_MAP.md` still lacks Pairflip; spec outside the diff; docs beyond the contract (intent-alignment) — map row already in `deferred`; spec is committed with the change; docs follow the repo convention.
   - `[false]` `[reject]` "Never" list checked by substring and regex on the source (intent-alignment) — a source scan is the only way to check that `setTimeout`, canvas and emoji are absent.
   - `[low]` `[patch]` new deck flash on reset (edge-case-hunter) — same root cause and fix as the first row.
@@ -181,8 +181,8 @@ function shuffle(a, rand) { // Fisher-Yates, in place
 ## Verification
 
 **Commands:**
-- `node test-pairflip.mjs` -- expected: prints `all pairflip tests passed`, exit 0.
-- `node test-gapwing.mjs && node test-snake.mjs && node test-stackfall.mjs && node test-twofold.mjs && node test-minefield.mjs && node test-molebop.mjs && node test-pairflip.mjs` -- expected: all pass.
+- `node tests/test-pairflip.mjs` -- expected: prints `all pairflip tests passed`, exit 0.
+- `node tests/test-gapwing.mjs && node tests/test-snake.mjs && node tests/test-stackfall.mjs && node tests/test-twofold.mjs && node tests/test-minefield.mjs && node tests/test-molebop.mjs && node tests/test-pairflip.mjs` -- expected: all pass.
 
 **Manual checks (if no CLI):**
 - Open `pairflip.html`: cards flip in 3D, mismatches turn back after ~0.8 s, Hard shows 6x6, win panel appears.
@@ -195,7 +195,7 @@ Status: done
 
 **Files changed:**
 - `pairflip.html` -- the game.
-- `test-pairflip.mjs` -- node:vm self-check for every I/O matrix row plus rAF re-arm, quiet frames, focus/inert and status notes.
+- `tests/test-pairflip.mjs` -- node:vm self-check for every I/O matrix row plus rAF re-arm, quiet frames, focus/inert and status notes.
 - `README.md` -- Pairflip row, play link, controls section, browser-compat line, test command.
 - `CLAUDE.md` -- seven games, Pairflip in the stack and DOM-with-clock notes, test command.
 - `_bmad-output/implementation-artifacts/spec-pairflip-memory-game.md` -- this spec.
@@ -204,7 +204,7 @@ Status: done
 
 **Follow-up review recommendation:** true — first pass patched 3 medium entries (high 0, medium 3, low 5 entries). Unverified risk: the `#status` announcements and `inert`/focus moves were never run with a real screen reader, and the live 800 ms flip-back and timer were not observed in a browser (headless Chrome's rAF stalled under virtual time).
 
-**Verification:** `node test-gapwing.mjs && node test-snake.mjs && node test-stackfall.mjs && node test-twofold.mjs && node test-minefield.mjs && node test-molebop.mjs && node test-pairflip.mjs` -- all pass. Headless Chrome (google-chrome-stable): screenshots of Normal mid-play, the win panel and Hard 6x6 render correctly; a scripted win leaves focus on `#again` with the board inert, and Play again focuses the first card with the board live.
+**Verification:** `node tests/test-gapwing.mjs && node tests/test-snake.mjs && node tests/test-stackfall.mjs && node tests/test-twofold.mjs && node tests/test-minefield.mjs && node tests/test-molebop.mjs && node tests/test-pairflip.mjs` -- all pass. Headless Chrome (google-chrome-stable): screenshots of Normal mid-play, the win panel and Hard 6x6 render correctly; a scripted win leaves focus on `#again` with the board inert, and Play again focuses the first card with the board live.
 
 **Residual risks:** Safari `preserve-3d` on `<button>` pseudo-elements not checked; screen-reader output not heard; `docs/CODEBASE_MAP.md` still lacks Pairflip (deferred).
 
@@ -218,7 +218,7 @@ Status: done
 - `pairflip.html`: repeated Space / Enter / NumpadEnter keydowns are `preventDefault`ed (copied from Molebop), so a held Enter cannot dismiss the win panel.
 - `pairflip.html`: the card hover ring is inside `@media (hover: hover)`, so touch screens keep no sticky ring.
 - `README.md`: the Pairflip browser line names `inert` and its fallback.
-- `test-pairflip.mjs`: per-write counters pin every render write guard, including the aria-live `#status`; new asserts for the `data-face` rule, `restart()` focus, held keys and the hover media query. Ten mutants (the guards, the `data-face` rule, the focus lines, the `preventDefault` line, the hover wrapper) each make the suite fail.
+- `tests/test-pairflip.mjs`: per-write counters pin every render write guard, including the aria-live `#status`; new asserts for the `data-face` rule, `restart()` focus, held keys and the hover media query. Ten mutants (the guards, the `data-face` rule, the focus lines, the `preventDefault` line, the hover wrapper) each make the suite fail.
 
 **Rejected (pass 2):** Hard 6x6 taller than a landscape phone; 3D flip, Enter/Space and `data-face` claims carried from pass 1; missing click / dt tests; click-only input vs CLAUDE.md (false); active mode button restarts (false); 800 ms counted from the frame boundary; `inert` not modelled in the stub; unused harness helpers (false); source scans for the "Never" list (false). The CODEBASE_MAP row stays deferred (carried).
 
@@ -235,7 +235,7 @@ Status: done
 **Patched:**
 - `README.md`: Tab / Shift+Tab row in the Pairflip controls; a `:focus-visible` sentence (available across browsers since March 2022) in the browser note.
 - `pairflip.html`: matched cards get `tabindex` -1 (others 0), so they leave the Tab order; a mode click focuses its button (Safari does not focus clicked buttons).
-- `test-pairflip.mjs`: `'@import'` and `'url('` added to the page-rules banned list; tests for `tabindex` and mode-click focus.
+- `tests/test-pairflip.mjs`: `'@import'` and `'url('` added to the page-rules banned list; tests for `tabindex` and mode-click focus.
 
 **Deferred (new):** Safari unverified for the 3D flip (medium, unverified). Firefox headless screenshot is fine.
 

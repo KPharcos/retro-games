@@ -32,7 +32,7 @@ deferred:
 
 **Problem:** The repo has no paddle-and-ball brick-breaker. The user wants one in a single HTML file on a 480x640 canvas: paddle at the bottom (mouse or arrow keys), Space launches the ball, 6 rows x 10 bricks with one color per row and top rows worth more, paddle bounce angle set by the hit point (edge = steeper), 3 lives, all bricks gone = next level with a faster ball, a fixed-timestep rAF + delta-time loop and a HUD with score, lives and level. Stretch: power-ups dropping from bricks (wide paddle, multi-ball).
 
-**Approach:** Add `bricklash.html`, an original brick-breaker in the repo's canvas game shape (copy `gapwing.html`'s structure), plus `test-bricklash.mjs` on `harness.mjs`. The user said "Breakout"; the game ships under the original name Bricklash with its own palette, since the repo builds originals in a genre, not copies of a named game.
+**Approach:** Add `bricklash.html`, an original brick-breaker in the repo's canvas game shape (copy `gapwing.html`'s structure), plus `tests/test-bricklash.mjs` on `tests/harness.mjs`. The user said "Breakout"; the game ships under the original name Bricklash with its own palette, since the repo builds originals in a genre, not copies of a named game.
 
 ## Boundaries & Constraints
 
@@ -50,7 +50,7 @@ deferred:
 - Power-ups: a broken brick drops a capsule with probability 1/8 (`Math.random() < 0.125`), type wide or multi (50/50, second `Math.random()`), falling 150 px/s from the brick centre. Catch = capsule overlaps the paddle. Wide: paddle width 120 for 10 s (catching again restarts the 10 s). Multi: two new balls at the first ball's position, at -45° and +45° from vertical, upward, current speed.
 - `#status` aria-live text changes only when the state text changes (gapwing's `setText`).
 
-**Never:** the name "Breakout" or Atari-style branding in the game; pause, sound, saved high score, extra power-up types, bricks needing more than one hit; a dependency or build step; edits to `harness.mjs` or other games.
+**Never:** the name "Breakout" or Atari-style branding in the game; pause, sound, saved high score, extra power-up types, bricks needing more than one hit; a dependency or build step; edits to `tests/harness.mjs` or other games.
 
 ## I/O & Edge-Case Matrix
 
@@ -74,15 +74,15 @@ deferred:
 
 - `gapwing.html` -- template: fixed-step accumulator (`step`, `FRAME`), `frame()` dt cap, `setText`, `#status`, keydown + pointerdown wiring, HUD text via `fillText`.
 - `stackfall.html` `onKey` -- `String(e.code)`, preventDefault on Space and arrows, `e.repeat` handling.
-- `harness.mjs` `load(file, globals)` -- stub `document` (`getElementById` returns `{ getContext, textContent }`, `addEventListener` keeps the last listener per type); `listeners.keyup`, `listeners.pointermove` available. `getBoundingClientRect` is not stubbed: pointer tests pass their own `document` through `globals`.
-- `test-gapwing.mjs` -- test style: `run('...')`, `key()`, stubbed `Math.random` via `Object.create(Math)`, rAF wiring check, status write counter.
+- `tests/harness.mjs` `load(file, globals)` -- stub `document` (`getElementById` returns `{ getContext, textContent }`, `addEventListener` keeps the last listener per type); `listeners.keyup`, `listeners.pointermove` available. `getBoundingClientRect` is not stubbed: pointer tests pass their own `document` through `globals`.
+- `tests/test-gapwing.mjs` -- test style: `run('...')`, `key()`, stubbed `Math.random` via `Object.create(Math)`, rAF wiring check, status write counter.
 - `README.md`, `CLAUDE.md`, `docs/CODEBASE_MAP.md` -- game lists, test command; add Bricklash.
 
 ## Tasks & Acceptance
 
 **Execution:**
 - `bricklash.html` -- the game per the contract -- new feature.
-- `test-bricklash.mjs` -- node:vm self-check of every I/O matrix row, canvas size, rAF wiring, render() leaves state alone, status text -- repo rule: new logic leaves a test.
+- `tests/test-bricklash.mjs` -- node:vm self-check of every I/O matrix row, canvas size, rAF wiring, render() leaves state alone, status text -- repo rule: new logic leaves a test.
 - `README.md` -- table row, play link, controls section, test command -- docs list every game.
 - `CLAUDE.md` -- eight games, Bricklash in the list and test command -- agent context.
 - `docs/CODEBASE_MAP.md` -- short Bricklash entry where the other games are listed -- keeps the map current.
@@ -232,7 +232,7 @@ function tick() {
 ## Verification
 
 **Commands:**
-- `node test-gapwing.mjs && node test-snake.mjs && node test-stackfall.mjs && node test-twofold.mjs && node test-minefield.mjs && node test-molebop.mjs && node test-pairflip.mjs && node test-bricklash.mjs` -- expected: all print their pass line, exit 0.
+- `node tests/test-gapwing.mjs && node tests/test-snake.mjs && node tests/test-stackfall.mjs && node tests/test-twofold.mjs && node tests/test-minefield.mjs && node tests/test-molebop.mjs && node tests/test-pairflip.mjs && node tests/test-bricklash.mjs` -- expected: all print their pass line, exit 0.
 
 **Manual checks (if no CLI):**
 - Headless Chrome screenshot of the serve screen and of mid-play shows bricks, paddle, ball and HUD.
@@ -245,7 +245,7 @@ Status: done
 
 **Files changed:**
 - `bricklash.html` -- the game.
-- `test-bricklash.mjs` -- node:vm self-check of every I/O matrix row plus the review-pass cases.
+- `tests/test-bricklash.mjs` -- node:vm self-check of every I/O matrix row plus the review-pass cases.
 - `README.md` -- table row, play link, controls section with rules, test command.
 - `CLAUDE.md` -- eight games, test command.
 - `docs/CODEBASE_MAP.md` -- Bricklash file entries and section (totals not re-mapped; deferred).
@@ -255,7 +255,7 @@ Status: done
 
 **Follow-up review recommendation:** true -- first pass patched 3 medium entries (high 0, medium 3, low 4 entries). Unverified risk: the corner and paddle-from-above collision rules changed after review and were checked only in node:vm, and mouse, touch drag and window blur were never played in a real browser.
 
-**Verification:** `node test-gapwing.mjs && node test-snake.mjs && node test-stackfall.mjs && node test-twofold.mjs && node test-minefield.mjs && node test-molebop.mjs && node test-pairflip.mjs && node test-bricklash.mjs` -- all eight pass. The implementer reverted each of the five pre-review behaviours one at a time and each made the suite fail. A headless Chrome screenshot of mid-play shows the HUD, six colored rows, capsules, wide paddle and balls.
+**Verification:** `node tests/test-gapwing.mjs && node tests/test-snake.mjs && node tests/test-stackfall.mjs && node tests/test-twofold.mjs && node tests/test-minefield.mjs && node tests/test-molebop.mjs && node tests/test-pairflip.mjs && node tests/test-bricklash.mjs` -- all eight pass. The implementer reverted each of the five pre-review behaviours one at a time and each made the suite fail. A headless Chrome screenshot of mid-play shows the HUD, six colored rows, capsules, wide paddle and balls.
 
 **Residual risks:** real-browser feel (mouse, touch, blur) unplayed; no `visibilitychange` handling beyond the 100 ms dt cap; `docs/CODEBASE_MAP.md` totals stale (deferred).
 
@@ -266,7 +266,7 @@ Status: done
 **Patched:**
 - `bricklash.html`: `loseLife` clears capsules, the wide timer and the wide paddle on the last life too, so the game-over screen shows no frozen capsule or amber paddle (the README already said so).
 - `bricklash.html`: the serve status reads "1 life" for one life, "N lives" otherwise.
-- `test-bricklash.mjs`: the `step()` game-over guard, a paddle left-side miss, the capsule catch box (above, left, below, 1 px out, and the left and bottom edges that catch), the ArrowLeft release, the HUD at score 70 / lives 2 / level 2, the `launch()` re-seat of the ball, and both fixes above. The implementer broke each rule once and every one failed the suite.
+- `tests/test-bricklash.mjs`: the `step()` game-over guard, a paddle left-side miss, the capsule catch box (above, left, below, 1 px out, and the left and bottom edges that catch), the ArrowLeft release, the HUD at score 70 / lives 2 / level 2, the `launch()` re-seat of the ball, and both fixes above. The implementer broke each rule once and every one failed the suite.
 
 **Deferred (new):** the Bricklash section of `docs/CODEBASE_MAP.md` (touch-action on body, key reset on blur, the paddle-from-above rule, `onblur`); the earlier map row (status line and totals) is carried.
 
@@ -274,7 +274,7 @@ Status: done
 
 **Follow-up review recommendation:** false. Follow-up pass: converged, since this pass patched no high (high 0, medium 2, low 6 entries).
 
-**Verification:** `node test-gapwing.mjs && node test-snake.mjs && node test-stackfall.mjs && node test-twofold.mjs && node test-minefield.mjs && node test-molebop.mjs && node test-pairflip.mjs && node test-bricklash.mjs` -- all pass.
+**Verification:** `node tests/test-gapwing.mjs && node tests/test-snake.mjs && node tests/test-stackfall.mjs && node tests/test-twofold.mjs && node tests/test-minefield.mjs && node tests/test-molebop.mjs && node tests/test-pairflip.mjs && node tests/test-bricklash.mjs` -- all pass.
 
 **Residual risks:** real-browser feel (mouse, touch, blur) still unplayed; `docs/CODEBASE_MAP.md` lags the code in two deferred rows; the 120 Hz step has no render interpolation.
 
@@ -285,7 +285,7 @@ Status: done
 **Patched:**
 - `bricklash.html`: `box-sizing: border-box` on the canvas, so the 2 px border no longer pushes it 4 px past a phone narrower than about 484 px. The hint reads "Mouse, touch or ← → : move · Space / click / tap: launch".
 - `README.md`: the pointer row reads "Mouse move / touch drag", since hover moves the paddle.
-- `test-bricklash.mjs`: a ball whose bottom is 1 px above the paddle top does not bounce. The suite fails when the reach cutoff moves up 20 px.
+- `tests/test-bricklash.mjs`: a ball whose bottom is 1 px above the paddle top does not bounce. The suite fails when the reach cutoff moves up 20 px.
 
 **Deferred (carried):** the Bricklash section of `docs/CODEBASE_MAP.md` (touch-action, key reset, paddle rule, `onblur`), with the earlier totals and status rows.
 
@@ -293,6 +293,6 @@ Status: done
 
 **Follow-up review recommendation:** false. This pass patched no high (high 0, medium 0, low 3 entries).
 
-**Verification:** all eight suites pass, `node test-bricklash.mjs` included. The new reach test fails on the 20 px cutoff mutant.
+**Verification:** all eight suites pass, `node tests/test-bricklash.mjs` included. The new reach test fails on the 20 px cutoff mutant.
 
 **Residual risks:** phone-width layout, touch drag and window blur not played in a real browser; `docs/CODEBASE_MAP.md` lags the code (deferred). The user kept the name Bricklash and the edge angle as built (60° from vertical).

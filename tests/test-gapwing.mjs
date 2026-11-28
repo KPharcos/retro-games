@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { load } from './harness.mjs';
 
-const { run, key, listeners, texts } = load('./gapwing.html');
+const { run, key, listeners, texts } = load('../gapwing.html');
 const hover = (n) => run(`for (let i = 0; i < ${n}; i++) { y = 300; vy = 0; tick(); }`); // holds the bird at y = 300 for n ticks; does not stop when the bird dies
 
 // Canvas is 400x600
-assert.match(readFileSync(new URL('./gapwing.html', import.meta.url), 'utf8'), /<canvas[^>]*\bwidth="400"[^>]*\bheight="600"/);
+assert.match(readFileSync(new URL('../gapwing.html', import.meta.url), 'utf8'), /<canvas[^>]*\bwidth="400"[^>]*\bheight="600"/);
 
 // Ready: nothing moves; hint drawn
 run('reset()');
@@ -72,7 +72,7 @@ for (let i = 0; i < 200; i++) {
 // Literal bounds at the extremes of Math.random: gap spans y = 60 .. 480 (ground 540 - 60)
 let rnd = 0;
 const stubMath = Object.assign(Object.create(Math), { random: () => rnd }); // spread would be empty: Math's props are non-enumerable
-const m = load('./gapwing.html', { Math: stubMath });
+const m = load('../gapwing.html', { Math: stubMath });
 for (const s of [0, 25, 50]) {
   rnd = 0;
   m.run(`reset(); score = ${s}; spawnPipe()`);
@@ -169,7 +169,7 @@ assert.ok(run('vy') >= 2.5 && run('vy') <= 3, 'dt cap: expected 5 or 6 ticks');
 
 // rAF wiring: the script bootstraps the loop once, and each frame() re-queues itself
 const calls = [];
-const f = load('./gapwing.html', { requestAnimationFrame: (cb) => calls.push(cb) });
+const f = load('../gapwing.html', { requestAnimationFrame: (cb) => calls.push(cb) });
 assert.equal(calls.length, 1);
 f.run('state = "playing"; frame(0)'); // score is drawn only while playing
 assert.equal(calls.length, 2);
@@ -216,7 +216,7 @@ assert.deepEqual([run('state'), run('vy')], ['ready', 0], 'non-Space key flapped
 // #status (aria-live) follows the state; this stub keeps one element per id so the text sticks
 const els = {}, docListeners = {}, writes = {};
 const ctxStub = new Proxy({}, { get: () => () => {}, set: () => true });
-const g = load('./gapwing.html', { document: {
+const g = load('../gapwing.html', { document: {
   getElementById: (id) => (els[id] ??= (() => {
     let text = '';
     writes[id] = 0;

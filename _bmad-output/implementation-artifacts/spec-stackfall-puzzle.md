@@ -32,7 +32,7 @@ deferred:
 
 **Problem:** The repo has Gapwing and Snake but no falling-blocks puzzle. The user wants one in a single HTML file with canvas, under an original name and palette: 10x20 board, the seven four-cell shapes, a 7-bag, simple wall kicks, gravity that speeds up every 10 lines, a next preview, line-clear scoring, a 500 ms lock delay, and hold and ghost as stretch goals.
 
-**Approach:** Add `stackfall.html` in the repo's shared testable shape, plus `test-stackfall.mjs` driving it through `harness.mjs`. All timing (gravity, lock delay) runs in `step(dt)`.
+**Approach:** Add `stackfall.html` in the repo's shared testable shape, plus `tests/test-stackfall.mjs` driving it through `tests/harness.mjs`. All timing (gravity, lock delay) runs in `step(dt)`.
 
 ## Boundaries & Constraints
 
@@ -52,7 +52,7 @@ deferred:
 
 **Never:**
 - The name or trademarked look of any existing game, external assets, dependencies, `setInterval`, sound, menus, high-score storage, counter-clockwise rotation, extended kick tables.
-- Editing `harness.mjs`, `gapwing.html` or `snake.html`.
+- Editing `tests/harness.mjs`, `gapwing.html` or `snake.html`.
 
 ## I/O & Edge-Case Matrix
 
@@ -82,16 +82,16 @@ deferred:
 ## Code Map
 
 - `snake.html` -- the newer template: constants at top, `reset`/`step`/`render`, `onKey` with `Object.hasOwn` lookups and `String(e.code)` guards, capped rAF `frame`, `setText` (writes only on change) for an `aria-live` `#status`, canvas `role="img"`, `min-height: 100vh` body.
-- `harness.mjs` -- `load(file, globals)`; `run(code)` reaches top-level `let`s; `key(code, repeat)` fires keydown; `texts` collects `fillText` strings. Pass a `Math` stub as `Object.assign(Object.create(Math), { random })` (spreading `Math` gives an empty object). Default `getElementById` accepts any id.
-- `test-snake.mjs` -- style reference for the new test, including the id-check `document` stub and the rAF wiring test.
+- `tests/harness.mjs` -- `load(file, globals)`; `run(code)` reaches top-level `let`s; `key(code, repeat)` fires keydown; `texts` collects `fillText` strings. Pass a `Math` stub as `Object.assign(Object.create(Math), { random })` (spreading `Math` gives an empty object). Default `getElementById` accepts any id.
+- `tests/test-snake.mjs` -- style reference for the new test, including the id-check `document` stub and the rAF wiring test.
 - `README.md`, `CLAUDE.md`, `docs/CODEBASE_MAP.md` -- list the games and test command; add Stackfall.
 
 ## Tasks & Acceptance
 
 **Execution:**
 - `stackfall.html` -- create the game per the intent contract -- the feature.
-- `test-stackfall.mjs` -- assert every I/O matrix row via `harness.mjs` -- repo convention, guards the rules.
-- `README.md`, `CLAUDE.md`, `docs/CODEBASE_MAP.md` -- add the game, its controls and `node test-stackfall.mjs` to the test command -- keep docs true.
+- `tests/test-stackfall.mjs` -- assert every I/O matrix row via `tests/harness.mjs` -- repo convention, guards the rules.
+- `README.md`, `CLAUDE.md`, `docs/CODEBASE_MAP.md` -- add the game, its controls and `node tests/test-stackfall.mjs` to the test command -- keep docs true.
 
 **Acceptance Criteria:**
 - Given the page opens, when nothing is pressed, then a piece falls at level-1 speed and the score, lines, level and next piece are shown.
@@ -207,10 +207,10 @@ deferred:
 
 ## Auto Run Result
 
-- **Summary:** Built Stackfall as `stackfall.html` in the shared shape, with `test-stackfall.mjs`. It covers the full intent and both stretch goals (hold and ghost). Two follow-up passes changed only the README, the tests, one CSS line and one colour; the game rules did not change.
+- **Summary:** Built Stackfall as `stackfall.html` in the shared shape, with `tests/test-stackfall.mjs`. It covers the full intent and both stretch goals (hold and ghost). Two follow-up passes changed only the README, the tests, one CSS line and one colour; the game rules did not change.
 - **Files changed (whole change):**
   - `stackfall.html` -- the game. Latest pass: `box-sizing: border-box` on the canvas, L colour changed to royal blue.
-  - `test-stackfall.mjs` -- every I/O matrix row plus the review gaps (spawn timers, resting-branch gravity reset, refilled rows, live piece position, first-frame guard, HUD text, soft-drop score, hold queue, ghost while over, dt cap, rotation limits, air-time pause).
+  - `tests/test-stackfall.mjs` -- every I/O matrix row plus the review gaps (spawn timers, resting-branch gravity reset, refilled rows, live piece position, first-frame guard, HUD text, soft-drop score, hold queue, ghost while over, dt cap, rotation limits, air-time pause).
   - `README.md` -- games table, controls, rules (scoring level, drops, key repeat, no pause, bag wording, rotation limits, lock timing, round, ghost, no high score), test command.
   - `CLAUDE.md`, `docs/CODEBASE_MAP.md` -- games list, test command, Stackfall section.
 - **Review findings, follow-up 2:** 35 findings: 0 high, 0 medium, 33 low, 2 false.
@@ -219,7 +219,7 @@ deferred:
   - Rejected: 12 low and 2 false. Reasons are in the triage log.
 - **Follow-up review recommended:** false. No high or medium was patched, so the work has converged.
 - **Verification:**
-  - `node test-gapwing.mjs && node test-snake.mjs && node test-stackfall.mjs` passes.
+  - `node tests/test-gapwing.mjs && node tests/test-snake.mjs && node tests/test-stackfall.mjs` passes.
   - I re-ran real mutants of the new asserts: three hold-queue breaks (no advance, extra take, swap advances), a 110 ms dt cap, and ghost drawn while over. Each is caught.
 - **Open design question for the user:** rotation only shifts sideways, so a piece resting flat on the floor or a flat stack cannot rotate, which makes the 500 ms lock delay rarely useful. An upward kick would fix it, but the spec's Never list excludes extended kick tables. The README says so; the decision is yours.
 - **Residual risks:**
@@ -238,7 +238,7 @@ Gravity and lock share `step(dt)`: `dropAcc += dt` and fall a row each `interval
 ## Verification
 
 **Commands:**
-- `node test-gapwing.mjs && node test-snake.mjs && node test-stackfall.mjs` -- expected: all three print their pass line, exit 0.
+- `node tests/test-gapwing.mjs && node tests/test-snake.mjs && node tests/test-stackfall.mjs` -- expected: all three print their pass line, exit 0.
 
 **Manual checks (if no CLI):**
 - Open `stackfall.html`: move, rotate against walls, soft and hard drop, clear lines, hold, watch the ghost and next preview, top out and restart with R.
