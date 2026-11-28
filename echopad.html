@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Echopad</title>
+    <style>
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            background-color: #1b1a2b;
+            color: #ecebf5;
+            font-family: Arial, sans-serif;
+            user-select: none;
+        }
+        #game-container { width: min(400px, 94vw); padding: 12px 0; }
+        header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
+        h1 { margin: 0 auto 0 0; font-size: 30px; letter-spacing: 2px; color: #ffb627; }
+        .box { background: #2c2a44; border-radius: 6px; padding: 4px 10px; text-align: center; min-width: 54px; }
+        .box small { display: block; font-size: 11px; color: #aaa7c8; text-transform: uppercase; }
+        .box span { font-size: 18px; font-weight: bold; font-family: 'Courier New', monospace; }
+        #stage { position: relative; }
+        #pads {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 14px;
+            padding: 14px;
+            background: #26243b;
+            border-radius: 14px;
+            touch-action: manipulation;
+            -webkit-touch-callout: none;
+        }
+        .pad {
+            position: relative;
+            isolation: isolate; /* keeps the ::before colour layer behind the digit */
+            aspect-ratio: 1;
+            padding: 0;
+            border: 0;
+            border-radius: 18%;
+            background: transparent;
+            color: #fff;
+            font: bold clamp(28px, 10vw, 44px) Arial, sans-serif;
+            text-shadow: 0 1px 3px #000, 0 0 2px #000; /* readable on every pad colour, lit or not */
+            cursor: pointer;
+            transition: box-shadow 0.08s;
+        }
+        .pad::before {
+            content: ''; position: absolute; inset: 0; z-index: -1;
+            border-radius: inherit; background: var(--c); opacity: 0.4;
+            transition: opacity 0.08s, filter 0.08s;
+        }
+        .pad.lit::before { opacity: 1; filter: brightness(1.25); }
+        .pad.lit { box-shadow: 0 0 24px var(--c); }
+        .pad:focus-visible { outline: 3px solid #ecebf5; outline-offset: 3px; }
+        .p0 { --c: #ff7f6b; }
+        .p1 { --c: #2ec4b6; }
+        .p2 { --c: #ffb627; }
+        .p3 { --c: #9b6dff; }
+        #panel {
+            position: absolute; inset: 0;
+            display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+            padding: 20px; text-align: center;
+            background: rgba(22, 21, 36, 0.88);
+            border-radius: 14px;
+        }
+        #panel[hidden] { display: none; }
+        #message { font-size: 18px; line-height: 1.4; }
+        #start {
+            font: inherit; font-size: 18px; font-weight: bold; color: #1b1a2b; background: #ffb627;
+            border: 0; border-radius: 8px; padding: 10px 28px; cursor: pointer;
+        }
+        #controls { margin-top: 10px; font-size: 15px; }
+        #status { min-height: 20px; margin-top: 8px; font-size: 16px; }
+        #hint { margin-top: 8px; font-size: 14px; color: #aaa7c8; }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <header>
+            <h1>Echopad</h1>
+            <div class="box"><small>Round</small><span id="round">0</span></div>
+            <div class="box"><small>Best</small><span id="best">0</span></div>
+        </header>
+        <div id="stage">
+            <div id="pads" role="group" aria-label="Pads, 2 by 2"></div>
+            <div id="panel">
+                <div id="message"></div>
+                <button id="start">Start</button>
+            </div>
+        </div>
+        <div id="controls"><label><input type="checkbox" id="strict" checked autocomplete="off"> Strict: a wrong pad ends the game</label></div>
+        <div id="status" aria-live="polite"></div>
+        <div id="hint">Click / tap a pad · Keys 1–4 or the numpad · Space / Enter: start</div>
+    </div>
+
+<script>
+const LEAD = 800, PRESS = 250, ERROR_MS = 500, LOCK = 500, FAST_FROM = 6; // ms; rounds from FAST_FROM play faster
+const HZ = [330, 392, 494, 587], ERROR_HZ = 110;
+const BEST_KEY = 'echopad-best';
+const VOL = 0.25, REL = 0.03; // gain and release ramp (s), so a tone ends without a click
+
+let phase, seq, pos, timer, played, flashPad, flashLeft, retry;
+let strict = true; // matches the checkbox's markup default; autocomplete="off" keeps it so after a reload
+let audio = null;
+let lock = 0; // ms after a game ends before Start works again, so a mashed key can't skip the end screen
+let best = 0;
+try { best = Number(localStorage.getItem(BEST_KEY)) || 0; } catch {} // blocked or missing storage: best stays 0
+
+function reset() {
+  phase = 'ready';
+  seq = [];
+  pos = 0;
+  timer = 0;
+  played = -1;
+  flashPad = -1;
+  flashLeft = 0;
+  retry = false;
+  lock = 0;
+}
+
+const randomPad = () => Math.floor(Math.random() * 4);
+const timing = () => (seq.length >= FAST_FROM ? [400, 150] : [600, 200]); // [ON, GAP] ms
+
+function tone(hz, ms, type = 'sine') {
+  if (!audio) return;
+  try {
+    const t = audio.currentTime, d = ms / 1000, o = audio.createOscillator(), g = audio.createGain();
+    o.type = type;
+    o.frequency.value = hz;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(VOL, t + 0.01);
+    g.gain.setValueAtTime(VOL, t + d - REL);
+    g.gain.linearRampToValueAtTime(0, t + d);
+    o.connect(g).connect(audio.destination);
+    o.start(t);
+    o.stop(t + d);
+  } catch {} // no audio: play silently
+}
+
+function playback() { // replay seq from the lead-in
+  phase = 'show';
+  timer = 0;
+  played = -1;
+}
+
+function start() {
+  if ((phase !== 'ready' && phase !== 'over') || lock > 0) return;
+  try { audio ??= new AudioContext(); audio.resume().catch(() => {}); } catch {} // inside the user gesture
+  reset();
+  seq = [randomPad()];
+  playback();
+  render();
+}
+
+function press(i) {
+  if (phase !== 'input') return;
+  try { if (audio && audio.state !== 'running') audio.resume().catch(() => {}); } catch {} // suspended mid-game (iOS interruption, device switch)
+  if (i === seq[pos]) {
+    tone(HZ[i], PRESS);
+    flashPad = i;
+    flashLeft = PRESS;
+    if (++pos === seq.length) {
+      if (seq.length > best) {
+        best = seq.length;
+        try { localStorage.setItem(BEST_KEY, String(best)); } catch {}
+      }
+      seq.push(randomPad());
+      retry = false;
+      playback(); // the 250 ms flash finishes inside the 800 ms lead-in
+    }
+  } else {
+    tone(ERROR_HZ, ERROR_MS, 'sawtooth');
+    if (strict) { phase = 'over'; lock = LOCK; }
+    else { retry = true; playback(); }
+  }
+  const padFocused = padEls.includes(document.activeElement);
+  render();
+  if (phase === 'over' && padFocused) $('start').focus?.(); // the pads just went inert; keep keyboard focus on the page
+}
+
+function step(dt) {
+  if (flashLeft > 0 && (flashLeft -= dt) <= 0) flashPad = -1;
+  if (phase === 'over') lock = Math.max(0, lock - dt);
+  if (phase !== 'show') return;
+  timer += dt;
+  const [on, gap] = timing(), t = timer - LEAD, k = Math.floor(t / (on + gap));
+  if (t < 0) return;
+  // dt <= 100 < every ON and GAP, so no item is skipped; a late frame plays only the lit time left
+  if (k < seq.length && k > played) { played = k; tone(HZ[seq[k]], on - (t - k * (on + gap))); }
+  if (t >= seq.length * (on + gap) - gap) { phase = 'input'; pos = 0; }
+}
+
+// the pad that shows lit now, or -1
+function lit() {
+  if (flashPad >= 0) return flashPad;
+  if (phase !== 'show') return -1;
+  const [on, gap] = timing(), t = timer - LEAD, k = Math.floor(t / (on + gap));
+  return t >= 0 && k < seq.length && t - k * (on + gap) < on ? seq[k] : -1;
+}
+
+function onKey(e) {
+  const startKey = e.code === 'Space' || e.code === 'Enter' || e.code === 'NumpadEnter';
+  if (e.repeat && startKey) e.preventDefault(); // a held key must not fire a focused button's click again and again
+  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+  if (e.code === 'Space' && e.target?.id === 'strict') return; // native toggle
+  if (startKey && (phase === 'ready' || phase === 'over')) {
+    e.preventDefault(); // no scroll, and no second start from a focused button's click
+    start();
+    return;
+  }
+  const d = /^(Digit|Numpad)([1-4])$/.exec(e.code);
+  if (d) press(d[2] - 1);
+}
+
+// ---- rendering (reads game state; writes only the DOM) ----
+const $ = (id) => document.getElementById(id);
+const padsEl = $('pads'), panelEl = $('panel');
+const padEls = [], POSITIONS = ['top left', 'top right', 'bottom left', 'bottom right'];
+for (let i = 0; i < 4; i++) {
+  const b = padsEl.appendChild(document.createElement('button'));
+  b.className = `pad p${i}`;
+  b.setAttribute('aria-label', `Pad ${i + 1}, ${POSITIONS[i]}`);
+  b.textContent = String(i + 1); // the key that presses it
+  padEls.push(b);
+}
+
+function setText(id, v) { const el = $(id); if (el.textContent !== v) el.textContent = v; }
+
+const endText = () => `Wrong pad! You reached round ${seq.length}. Best: ${best}.`;
+
+function statusText() {
+  if (phase === 'over') return endText();
+  if (phase === 'show') return retry ? `Wrong pad. Round ${seq.length} again: watch` : `Round ${seq.length}: watch`;
+  if (phase === 'input') return `Round ${seq.length}: your turn`;
+  return '';
+}
+
+function render() {
+  setText('round', String(seq.length));
+  setText('best', String(best));
+  const on = lit();
+  padEls.forEach((el, i) => {
+    const cls = `pad p${i}${i === on ? ' lit' : ''}`;
+    if (el.className !== cls) el.className = cls;
+  });
+  const hide = phase === 'show' || phase === 'input';
+  if (panelEl.hidden !== hide) panelEl.hidden = hide;
+  if (padsEl.inert !== !hide) padsEl.inert = !hide; // pads out of the Tab order while the panel covers them
+  setText('message', phase === 'over' ? endText()
+    : 'Watch the pads light up and listen, then repeat the pattern. Each round adds one more step.');
+  setText('status', statusText());
+}
+
+// what the page shows that step() can change; everything else changes only on input, which renders itself
+const shown = () => phase + lit();
+
+let last = null;
+function frame(t) {
+  const before = shown();
+  if (last !== null) step(Math.min(t - last, 100)); // cap: a resumed tab catches up at most 100 ms
+  last = t;
+  if (shown() !== before) render();
+  requestAnimationFrame(frame);
+}
+
+document.addEventListener('keydown', onKey);
+document.addEventListener('pointerdown', (e) => {
+  const i = padEls.indexOf(e.target);
+  if (i >= 0 && e.button === 0) press(i);
+});
+document.addEventListener('click', (e) => {
+  const t = e.target, i = padEls.indexOf(t);
+  if (t?.id === 'start') start();
+  else if (i >= 0 && e.detail === 0) press(i); // keyboard click (Enter / Space on a focused pad); pointer presses acted on pointerdown
+});
+document.addEventListener('change', (e) => { if (e.target?.id === 'strict') strict = e.target.checked; });
+reset();
+render();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

@@ -5,6 +5,7 @@ Small retro browser games. Each game is one self-contained HTML file with no bui
 | Game | File | What it is |
 |---|---|---|
 | Bricklash | `bricklash.html` | An original brick-breaker: bounce the ball off the paddle to clear a 6x10 wall, with faster levels and wide-paddle and multi-ball power-ups (mouse, touch or keyboard) |
+| Echopad | `echopad.html` | An original repeat-the-pattern memory game: watch and hear a growing sequence on four tone pads, then play it back, with a Strict toggle and a saved best round (mouse, touch or keyboard) |
 | Gapwing | `gapwing.html` | An original one-button flyer: flap a bird through gaps between scrolling pillars |
 | Minefield | `minefield.html` | A mine-sweeping puzzle in three sizes, with a safe first click, flags and question marks, chording and a timer (mouse, touch or keyboard) |
 | Molebop | `molebop.html` | An original 30-second whack-the-mole game on a 3x3 field, with golden moles, bombs and a saved best score (mouse, touch or keyboard) |
@@ -16,9 +17,9 @@ Small retro browser games. Each game is one self-contained HTML file with no bui
 
 ## Play
 
-Play online: [Bricklash](https://kpharcos.github.io/retro-games/bricklash.html) · [Gapwing](https://kpharcos.github.io/retro-games/gapwing.html) · [Minefield](https://kpharcos.github.io/retro-games/minefield.html) · [Molebop](https://kpharcos.github.io/retro-games/molebop.html) · [Pairflip](https://kpharcos.github.io/retro-games/pairflip.html) · [Rallyline](https://kpharcos.github.io/retro-games/rallyline.html) · [Snake](https://kpharcos.github.io/retro-games/snake.html) · [Stackfall](https://kpharcos.github.io/retro-games/stackfall.html) · [Twofold](https://kpharcos.github.io/retro-games/twofold.html)
+Play online: [Bricklash](https://kpharcos.github.io/retro-games/bricklash.html) · [Echopad](https://kpharcos.github.io/retro-games/echopad.html) · [Gapwing](https://kpharcos.github.io/retro-games/gapwing.html) · [Minefield](https://kpharcos.github.io/retro-games/minefield.html) · [Molebop](https://kpharcos.github.io/retro-games/molebop.html) · [Pairflip](https://kpharcos.github.io/retro-games/pairflip.html) · [Rallyline](https://kpharcos.github.io/retro-games/rallyline.html) · [Snake](https://kpharcos.github.io/retro-games/snake.html) · [Stackfall](https://kpharcos.github.io/retro-games/stackfall.html) · [Twofold](https://kpharcos.github.io/retro-games/twofold.html)
 
-You can also clone the repo and open `bricklash.html`, `gapwing.html`, `minefield.html`, `molebop.html`, `pairflip.html`, `rallyline.html`, `snake.html`, `stackfall.html` or `twofold.html` in a browser.
+You can also clone the repo and open `bricklash.html`, `echopad.html`, `gapwing.html`, `minefield.html`, `molebop.html`, `pairflip.html`, `rallyline.html`, `snake.html`, `stackfall.html` or `twofold.html` in a browser.
 
 ### Bricklash controls
 
@@ -29,6 +30,21 @@ You can also clone the repo and open `bricklash.html`, `gapwing.html`, `minefiel
 | Space / click / tap | Launch the ball from the paddle; after game over, start a new game |
 
 The wall has 6 rows of 10 bricks; a brick in the top row scores 60, and each row below scores 10 less, down to 10 in the bottom row. Where the ball lands on the paddle sets its angle: the centre sends it straight up, the edges up to 60° to the side. The paddle only returns a ball that comes down onto its top, so a ball already level with the paddle is lost. You have 3 lives; a life is lost when the last ball falls past the bottom. Clearing the wall starts the next level with a full wall and a faster ball: 360 px/s at level 1, 40 px/s more per level, up to 720 px/s. A broken brick drops a capsule one time in eight: W widens the paddle from 80 to 120 px for 10 s, M adds two more balls. Losing a life or clearing a level ends any power-up and clears falling capsules. The game runs on a fixed 120 Hz step. There is no pause, sound or saved score.
+
+### Echopad controls
+
+| Input | Action |
+|---|---|
+| Start button / Space / Enter | Start a game, from the start screen or after a game over; the end screen ignores it for 0.5 s after a game ends |
+| Click / tap a pad, or Enter / Space on the focused pad | Press it |
+| 1-4 / Numpad 1-4 | Press a pad: each pad shows its number (1 top-left, 2 top-right, 3 bottom-left, 4 bottom-right) |
+| Strict checkbox | On (default): a wrong pad ends the game. Off: the same pattern plays again |
+
+Each round the game adds one random pad to the pattern and plays the whole pattern back: after a 0.8 s pause, each pad lights for 600 ms with its own tone and goes dark for 200 ms; from round 6 that is 400 ms and 150 ms. Pads ignore input until the playback ends. Repeat the pattern in order; each correct press plays the pad's tone. A wrong pad plays a low buzz. With Strict on the game ends; with it off the same pattern plays again and the round stays the same. Strict can be changed at any time and counts at the moment of a mistake; Space on the focused checkbox toggles it rather than starting a game. Best is the highest round you repeated in full, kept in `localStorage`; nothing else is saved. There is no pause or time limit per press.
+
+Echopad is DOM-based: each pad is a `<button>` and the tones are made with Web Audio oscillators (no sound files); a rAF loop runs the playback. Without Web Audio the game still plays, silently. Each pad has a label with its number and position for screen readers, and `#status` announces each round and whose turn it is. A game over while a pad has keyboard focus moves focus to Start. A pad press also resumes the sound if the browser suspended it mid-game.
+
+Echopad needs a browser from about 2021 or later (it uses `??=`, `?.`, `aspect-ratio`, `inset` and `min()`). It also uses `inert` (about 2023) to lock the pads under the start panel; an older browser without `inert` still plays the same, Tab just also walks the covered pads.
 
 ### Gapwing controls
 
@@ -144,7 +160,7 @@ Twofold needs a browser from about 2022 or later (it uses CSS `scale` in keyfram
 The tests need Node 18+ and nothing else:
 
 ```sh
-node tests/test-bricklash.mjs && node tests/test-gapwing.mjs && node tests/test-minefield.mjs && node tests/test-molebop.mjs && node tests/test-pairflip.mjs && node tests/test-rallyline.mjs && node tests/test-snake.mjs && node tests/test-stackfall.mjs && node tests/test-twofold.mjs
+node tests/test-bricklash.mjs && node tests/test-echopad.mjs && node tests/test-gapwing.mjs && node tests/test-minefield.mjs && node tests/test-molebop.mjs && node tests/test-pairflip.mjs && node tests/test-rallyline.mjs && node tests/test-snake.mjs && node tests/test-stackfall.mjs && node tests/test-twofold.mjs
 ```
 
 `tests/harness.mjs` loads a game's inline `<script>` into `node:vm` with a stub DOM, so the tests can drive game state and key presses directly. GitHub Actions (`.github/workflows/test.yml`) runs every `tests/test-*.mjs` on pushes to `main` and on pull requests.
