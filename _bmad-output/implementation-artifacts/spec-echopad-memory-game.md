@@ -5,6 +5,7 @@ created: '2026-11-28'
 status: 'done'
 baseline_revision: 'de9c7f4a9f6ca3ffa8c87f7a53be919e059b583d'
 review_loop_iteration: 0
+followup_pass: true
 followup_review_recommended: false
 context: ['{project-root}/CLAUDE.md', '{project-root}/docs/CODEBASE_MAP.md']
 warnings: ['oversized']
@@ -23,6 +24,55 @@ deferred:
     location: >-
       echopad.html:273 (pointerdown and click listeners)
     severity: high (unverified)
+  - summary: >-
+      The node suite cannot see CSS, so a change that breaks the start panel's hiding or the lit look still passes it.
+    evidence: |-
+      Pass 3 mutant: `display: flex !important` on the #panel rule leaves the suite green. Panel and lit state are checked only as DOM booleans, class names and text matches. Molebop has the same limit. Settle with a browser check of computed style while the game is in input.
+    location: >-
+      echopad.html (#panel rule and .pad.lit)
+    severity: medium
+  - summary: >-
+      Tone audibility is unverified: the suite checks gain automation only, and nobody has heard the tones.
+    evidence: |-
+      The fake AudioContext records envelope and connect target; nothing checks sound. Settle by playing echopad.html in Chrome, Firefox and Safari and listening, or by capturing output.
+    location: >-
+      echopad.html (tone)
+    severity: high (unverified)
+  - summary: >-
+      CLAUDE.md's stack line omits Web Audio, which Echopad's tones use.
+    evidence: |-
+      The "Game code" line lists Canvas 2D and DOM but not Web Audio. The fix edits an agent-context file, so it is deferred.
+    location: >-
+      CLAUDE.md (Stack, Game code line)
+    severity: low
+  - summary: >-
+      The README and the map's gotchas do not record the open browser risks (touch resume, screen-reader double press, Safari and Firefox not run).
+    evidence: |-
+      The spec's residual risks list them; no README or docs/CODEBASE_MAP.md gotcha does. The fix edits docs/CODEBASE_MAP.md, an agent-context file, so it is deferred.
+    location: >-
+      docs/CODEBASE_MAP.md (Echopad gotchas)
+    severity: low
+  - summary: >-
+      The map's sequence diagram step note omits Echopad.
+    evidence: |-
+      The "Note over step" cadence list leaves out Echopad, though its input note is in the same diagram. Minefield, Molebop and Pairflip are also absent (pre-existing). The fix edits docs/CODEBASE_MAP.md, so it is deferred.
+    location: >-
+      docs/CODEBASE_MAP.md (sequence diagram)
+    severity: low
+  - summary: >-
+      The map's tree says the Echopad spec has one review pass logged; it now has three.
+    evidence: |-
+      The tree line reads "status: done, one review pass logged". The fix edits docs/CODEBASE_MAP.md, so it is deferred.
+    location: >-
+      docs/CODEBASE_MAP.md (tree, spec-echopad line)
+    severity: low
+  - summary: >-
+      docs/CODEBASE_MAP.md still describes pre-patch Echopad behaviour: the Input row says repeats and Ctrl/Meta/Alt/Shift chords only return, without preventing the native click, and the Layout row says the lit digit is white.
+    evidence: |-
+      The chord and lit-digit patches of this pass make those lines wrong. An implementer edit to them was reverted because the map is an agent-context file, so the update is deferred. Settle by applying the edit by hand or through a route that accepts agent-context edits.
+    location: >-
+      docs/CODEBASE_MAP.md (Echopad module section)
+    severity: low
 ---
 
 <intent-contract>
@@ -164,6 +214,46 @@ deferred:
   - `[low]` `[reject]` (edge-case-hunter) a wrong press within 250 ms leaves the previous pad lit during the buzz — carried from the first pass's lingering-lit row.
   - `[low]` `[reject]` (edge-case-hunter) the same pad pressed twice within the flash shows no second blink — carried.
 
+### 2026-11-28 — Review pass (follow-up, third)
+- verdicts: 33 findings — high 0, medium 5, low 16, false 9, maybe-false 3
+- findings:
+  - `[false]` `[reject]` (intent-alignment) native Enter and Space on a focused pad or Start untested, since tests send hand-made clicks — refuted in Chrome 158 (browser check this pass): Enter and Space on a focused pad each press once; Space on a focused Start starts once.
+  - `[false]` `[reject]` (intent-alignment) Strict checkbox native Space toggle and label click untested — refuted in Chrome 158: a mouse toggle of the box and of the label both release focus, then Space starts a game with Strict unchanged.
+  - `[medium]` `[defer]` (intent-alignment) panel hiding and pad lock checked as DOM booleans only, with the CSS text-matched — grouped with verification-gap row 11 and row 8 (one root cause: the node harness cannot see CSS). Deferred as "node suite cannot see CSS".
+  - `[false]` `[reject]` (intent-alignment) tone and light timing cannot be compared under a frozen audio clock — the code starts a tone and lights a pad from the same step() when the item index changes, so both begin in one frame. Measured light traces (600/200 and 400/150 ms, within one frame) match the spec. The rest is output latency, which the code does not control.
+  - `[maybe-false]` `[defer]` (intent-alignment) audibility unchecked — the suite checks gain automation only, and nobody has heard the tones. Settle by playing echopad.html in Chrome, Firefox and Safari and listening. Severity if true: high. Deferred as "tone audibility".
+  - `[low]` `[reject]` (intent-alignment) carried: stored best of -5, 2.5, Infinity or 0x10 does not read as 0 — carried pass 2 row; reachable only by editing storage.
+  - `[false]` `[reject]` (intent-alignment) aria-live announcements untested — the #status markup has aria-live="polite" and its text is written only on change, both pinned. What a screen reader then speaks is outside the code.
+  - `[medium]` `[defer]` (intent-alignment) visual and layout checked only as CSS strings — grouped with rows 3 and 11 (same root cause); deferred with them.
+  - `[low]` `[reject]` (intent-alignment) carried: the end lock ignores Start for 500 ms against the literal Start row, and the extensions have no intent text — carried pass 2 rows (end lock: reject low; added behaviour: false).
+  - `[false]` `[reject]` (intent-alignment) pads are built by script, not static markup — the intent is silent on markup (R13). At runtime they are buttons with an aria-label (Chrome 158 focus reads "Pad 1, top left").
+  - `[medium]` `[defer]` (verification-gap) start panel hidden by CSS only; the suite stays green with `display: flex !important` on #panel — grouped with rows 3 and 8. Scratch run this pass: exit 0. The node harness cannot see CSS; Molebop has the same limit (CODEBASE_MAP gotcha). Deferred as "node suite cannot see CSS".
+  - `[false]` `[reject]` (verification-gap) Strict checkbox default `checked` pinned only by text — refuted: removing `checked` from the #strict markup fails tests/test-echopad.mjs at its markup assertion (scratch run this pass, exit 1). The text match counts.
+  - `[low]` `[reject]` (verification-gap) carried: a context suspended during playback stacks tones on resume — carried pass 2 suspension row.
+  - `[low]` `[defer]` (blind-hunter) CLAUDE.md's stack line omits Web Audio, which the tones use — the fix edits CLAUDE.md, an agent-context file, so it is deferred.
+  - `[low]` `[patch]` (blind-hunter) README's Echopad controls row omits Numpad Enter, which the code accepts — row now lists it.
+  - `[maybe-false]` `[defer]` (blind-hunter) carried: on touch the resume in press() runs from pointerdown, which grants no user activation, and the README states the resume as fact — carried pass 2 deferred item (touch resume); not re-added.
+  - `[low]` `[defer]` (blind-hunter) README and map gotchas do not record the open browser risks (touch resume, screen-reader double press, Safari and Firefox not run) — the fix edits docs/CODEBASE_MAP.md, so it is deferred.
+  - `[maybe-false]` `[defer]` (blind-hunter) carried: a screen reader may send pointerdown plus a detail-0 click, pressing a pad twice — carried pass 2 deferred item (screen reader, high unverified); not re-added.
+  - `[low]` `[defer]` (blind-hunter) the map's sequence diagram step note omits Echopad — the fix edits docs/CODEBASE_MAP.md, so it is deferred.
+  - `[low]` `[defer]` (blind-hunter) the map's tree says the Echopad spec has one review pass logged; it has three — the fix edits docs/CODEBASE_MAP.md, so it is deferred.
+  - `[low]` `[reject]` (blind-hunter) carried: total_tokens in the map header is an estimate — carried pass 1 row.
+  - `[false]` `[reject]` (blind-hunter) the spec's Spec Change Log is empty — the template reserves it for bad_spec loopbacks, and this run had none (review_loop_iteration 0).
+  - `[low]` `[patch]` (blind-hunter) README does not say what the Round box shows after a game over (the round you failed on, while Best counts only fully repeated rounds) — sentence added to the Best paragraph.
+  - `[medium]` `[patch]` (blind-hunter) white digit on a lit pad is unreadable on amber (about 1.3:1 contrast), and the comment claimed readability on every colour — `.pad.lit { color: #1b1a2b; }` added as its own rule, comment rewritten, colour pinned in the test. Chrome 158 computed style: lit rgb(27, 26, 43), unlit rgb(255, 255, 255).
+  - `[false]` `[reject]` (blind-hunter) the label path of the Strict blur is untested — refuted in Chrome 158: a label click reaches the checkbox as a click with detail 1, the branch the test covers, and focus is released.
+  - `[low]` `[reject]` (blind-hunter) carried: a wrong press that ends the game leaves flashPad set, so the pad stays lit on the game-over screen — carried pass 2 lingering-lit row.
+  - `[low]` `[reject]` (blind-hunter) no mute or volume control — a toggle adds state and UI the intent does not ask for, so the fix is more than a direct correction.
+  - `[low]` `[reject]` (edge-case-hunter) carried: stored best negative, fractional or Infinity — carried pass 2 junk-storage row.
+  - `[false]` `[reject]` (edge-case-hunter) label click on Strict leaves focus on it, so Space toggles it — refuted in Chrome 158: the label click reaches the checkbox as a click with detail 1, and focus is released.
+  - `[medium]` `[patch]` (edge-case-hunter) Ctrl, Alt, Meta or Shift with Enter or Space on a focused Start or pad still starts the game or presses the pad — confirmed in Chrome 158 before the patch: chords started the game from ready and pressed the wrong pad in input (game over). Fix: onKey prevents start keys carrying a modifier before it returns, so the native click is cancelled. Test covers the three chords and checks Ctrl+F and Ctrl+1 are not prevented. Chrome after the patch: Start stays ready, the wrong pad keeps the round in input, plain Enter still ends the game.
+  - `[low]` `[reject]` (edge-case-hunter) carried: a Strict-off wrong press within 250 ms leaves the correct pad lit through the lead-in — carried pass 2 lingering-lit row.
+  - `[low]` `[reject]` (edge-case-hunter) carried: a context suspended during replay queues tones on a frozen clock — carried pass 2 suspension row.
+  - `[low]` `[reject]` (edge-case-hunter) carried: Space during show or input with focus on the body can scroll the page — carried pass 2 row. Its reason ("the page fits one screen") no longer holds: measured scrollH 450 vs 390 at 844x390 this pass. Kept rejected because it is carried; flagged for the owner.
+
+Process notes: no bad_spec or intent_gap, so patch and defer ran normally. The implementer also edited docs/CODEBASE_MAP.md. That edit is not a row. It was reverted, because the map is an agent-context file, and is recorded as deferred item "map Echopad lines". Its copy is in the session scratchpad only, not in the repo.
+
+
 ## Design Notes
 
 Playback is computed from one timer, not queued events, so `step(dt)` stays testable: `t = timer - LEAD; k = floor(t / (ON+GAP))`; lit is `seq[k]` while `t - k*(ON+GAP) < ON`; a tone fires once when `k` passes `played`. Input opens at `t >= n*(ON+GAP) - GAP`. The 100 ms dt cap is below every ON and GAP, so no item can be skipped.
@@ -236,3 +326,35 @@ Pad tones: 1 → 330 Hz, 2 → 392 Hz, 3 → 494 Hz, 4 → 587 Hz (sine); error 
 **Review process notes:** the spec was left out of this pass's review diff (the first pass included it, against the review step's rule). The blind hunter still opened the spec from the repo and quoted the earlier triage log, so it was not blind; its findings were checked on their own. Reviewers ran in the background because the agent tool had no blocking mode; all four reported before triage.
 
 **Residual risks:** nobody has heard the tones. Safari and Firefox behaviour was not run in this pass's checks (the implementer took a Firefox layout screenshot). On a landscape phone the pads fit, but the Strict line, status and hint still need a scroll. The two deferred items are open.
+
+### Follow-up review pass (third)
+
+**Summary:** Third review of the same change. Fixed: Ctrl, Alt, Meta and Shift chords on a focused Start or pad no longer start the game or press the pad; the lit digit is now dark (the white digit was unreadable on lit amber); README gains Numpad Enter and a sentence on what the Round box shows after a game over.
+
+**Files changed:**
+- `echopad.html` -- chorded start keys prevented; `.pad.lit` colour; text-shadow comment corrected.
+- `tests/test-echopad.mjs` -- chord checks (Ctrl+F and Ctrl+1 must not be prevented); `.pad.lit` colour pinned.
+- `README.md` -- Numpad Enter in the Echopad controls row; a sentence on the Round box in the Best paragraph.
+- This spec -- triage log, deferred items, results.
+
+**Review findings:** 33 findings (high 0, medium 5, low 16, false 9, maybe-false 3). One row each is in the triage log.
+- Patched: 4 rows. Medium 2 (chords; lit digit). Low 2 (Numpad Enter; Round-box sentence).
+- Deferred: 10 rows, all grouped or carried. Seven deferred items are new: medium 1 (the node suite cannot see CSS, covering three rows), high unverified 1 (tone audibility), low 5 (CLAUDE.md Web Audio line; open-risk docs; sequence diagram note; map tree status; pre-patch map lines). Two rows are carried and point at the earlier touch-resume and screen-reader items.
+- Rejected: 19 rows. False 9 and low 10. Reasons are in the triage log.
+
+**Process note:** the implementer also edited `docs/CODEBASE_MAP.md`. The map is an agent-context file, so the edit was reverted and recorded as a deferred item. The patch copy is in the session scratchpad only.
+
+**Follow-up review recommended: false.** This pass patched no high. Patched counts by verdict: medium 2, low 2.
+
+**Verification:**
+- `for t in tests/test-*.mjs; do node "$t" || break; done`: all 10 suites pass.
+- Chord probe, headless Chrome 158 over the DevTools protocol with real key events: before the patch, Ctrl+Enter, Alt+Enter and Shift+Space on a focused Start started the game, and on a focused wrong pad they pressed it. After the patch, the same chords leave the game in ready on Start and in input on a wrong pad, and plain Enter on that wrong pad still ends the game.
+- Computed style in Chrome: a lit pad's digit is rgb(27, 26, 43); an unlit digit is rgb(255, 255, 255).
+- Full browser check passes: board on screen at 844x390, 667x340, 390x740, 320x568 and 1280x800; focus, end lock, Strict toggle, replay, best across reload; no uncaught errors.
+
+**Residual risks:**
+- Tones have not been heard (deferred, high unverified).
+- Touch resume on iOS and screen-reader double press are unverified (existing deferred items).
+- On short landscape screens the page still scrolls, and Space scrolls it during a round (carried reject; measured scrollH 450 vs 390 at 844x390).
+- `docs/CODEBASE_MAP.md` describes pre-patch chord and digit behaviour until the deferred item is applied.
+

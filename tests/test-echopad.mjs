@@ -23,6 +23,7 @@ for (const [p, c] of [['p0', '#ff7f6b'], ['p1', '#2ec4b6'], ['p2', '#9b6dff'], [
 // lit look: the colour layer sits behind the digit and goes full strength when lit
 assert.match(html, /isolation: isolate;/);
 assert.match(html, /\.pad\.lit::before \{ opacity: 1; filter: brightness\(1\.25\); \}/);
+assert.match(html, /\.pad\.lit \{ color: #1b1a2b; \}/); // dark digit on a lit pad: white is unreadable on bright amber
 
 // DOM stub: one persistent element per id (every id must exist in the markup); `w.n` counts every DOM write
 function makeDoc() {
@@ -153,10 +154,27 @@ for (const code of ['Space', 'Enter', 'NumpadEnter']) {
 }
 g = fresh();
 g.key('Space', { repeat: true }); g.key('Enter', { ctrlKey: true }); g.key('Space', { shiftKey: true }); g.key('Enter', { metaKey: true }); g.key('Enter', { altKey: true });
-assert.deepEqual([g.run('phase'), g.prevented()], ['ready', 1], 'repeat prevented, chords ignored');
+assert.deepEqual([g.run('phase'), g.prevented()], ['ready', 5], 'repeat and chords prevented and ignored');
 // Space on the focused Strict checkbox toggles it natively and does not start
 g.key('Space', { target: g.els.strict });
-assert.deepEqual([g.run('phase'), g.prevented()], ['ready', 1]);
+assert.deepEqual([g.run('phase'), g.prevented()], ['ready', 5]);
+// each start-key chord is prevented (so a focused Start or pad gets no native click) and changes nothing; the plain key still works
+const chords = [['Enter', { ctrlKey: true }], ['Enter', { altKey: true }], ['Space', { shiftKey: true }]];
+g = fresh();
+for (const [code, mods] of chords) {
+  const pv = g.prevented();
+  g.key(code, mods);
+  assert.deepEqual([g.run('phase'), g.prevented()], ['ready', pv + 1], code);
+}
+g.key('Enter');
+assert.equal(g.run('phase'), 'show');
+g.toInput();
+const pv = g.prevented();
+for (const [code, mods] of chords) g.key(code, mods);
+assert.deepEqual([g.json('[phase, pos]'), g.prevented()], [['input', 0], pv + 3]);
+g.key('Enter'); // plain Enter on a focused pad is left to its native click, which presses it
+g.key('KeyF', { ctrlKey: true }); g.key('Digit1', { ctrlKey: true }); // other chords stay with the browser (find, tab switch)
+assert.equal(g.prevented(), pv + 3);
 // Space / Enter on a focused #start moves focus to pad 1 (the panel hides #start); other focus is left alone
 for (const code of ['Enter', 'Space']) {
   g = fresh();

@@ -43,7 +43,7 @@
             background: transparent;
             color: #fff;
             font: bold clamp(28px, 10vw, 44px) Arial, sans-serif;
-            text-shadow: 0 1px 3px #000, 0 0 2px #000; /* readable on every pad colour, lit or not */
+            text-shadow: 0 1px 3px #000, 0 0 2px #000; /* the digit is white on an unlit pad; .pad.lit turns it dark */
             cursor: pointer;
             transition: box-shadow 0.08s;
         }
@@ -54,6 +54,7 @@
         }
         .pad.lit::before { opacity: 1; filter: brightness(1.25); }
         .pad.lit { box-shadow: 0 0 24px var(--c); }
+        .pad.lit { color: #1b1a2b; } /* white is unreadable on a bright lit pad */
         .pad:focus-visible { outline: 3px solid #ecebf5; outline-offset: 3px; }
         .p0 { --c: #ff7f6b; }
         .p1 { --c: #2ec4b6; }
@@ -203,8 +204,9 @@ function lit() {
 
 function onKey(e) {
   const startKey = e.code === 'Space' || e.code === 'Enter' || e.code === 'NumpadEnter';
-  if (e.repeat && startKey) e.preventDefault(); // a held key must not fire a focused button's click again and again
-  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+  const skip = e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey; // held keys and chords do nothing
+  if (skip && startKey) e.preventDefault(); // not even through a focused Start's or pad's native click
+  if (skip) return;
   if (e.code === 'Space' && e.target?.id === 'strict') return; // native toggle
   if (startKey && (phase === 'ready' || phase === 'over')) {
     e.preventDefault(); // no scroll, and no second start from a focused button's click
