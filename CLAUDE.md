@@ -19,7 +19,7 @@ New games follow the shared shape:
 - exactly one bare `<script>`;
 - top-level `let` state;
 - `reset()`, `step(dt)` and a read-only `render()`;
-- `onKey(e)` on `e.code` via `document.addEventListener`;
+- `onKey(e)` on `e.code` via `document.addEventListener` (a typing game reads typed letters from `e.key`, as Wordfall does, and keeps control keys on `e.code`);
 - pointer input, if any, via `document.addEventListener('pointerdown', …)`; a game whose cells are buttons may use one document `click` listener instead (Crossline, Pairflip), which also carries keyboard Enter/Space;
 - a rAF `frame` loop;
 - a `tests/test-<name>.mjs` that uses `load()` from `tests/harness.mjs`.
