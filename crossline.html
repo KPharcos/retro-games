@@ -80,6 +80,8 @@
     </div>
 
 <script>
+const EASY_RANDOM = 0.4; // Easy: share of computer moves that take a random empty cell
+
 // ---- pure rules: a board is 9 cells of 'X', 'O' or '', index r*3+c; nothing here touches state, the DOM or Math.random ----
 const LINES = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
 
@@ -102,16 +104,17 @@ function value(board, turn, depth, alpha, beta) {
   return turn === 'O' ? alpha : beta;
 }
 
-// best cell for O to mark, lowest index on a tie; -1 once a line is complete or the board is full
+// best cell for O to mark; lowest index on a tie, but while O is lost a tie goes to a cell that blocks an X line. -1 once a line is complete or the board is full
 function getBestMove(board) {
   if (winLine(board) || !board.includes('')) return -1;
+  const blocks = (i) => LINES.some(l => l.includes(i) && l.filter(k => board[k] === 'X').length === 2);
   let best = -1, bestValue = -Infinity;
   for (let i = 0; i < 9; i++) {
     if (board[i]) continue;
     const next = board.slice();
     next[i] = 'O';
-    const v = value(next, 'X', 1, bestValue, Infinity); // only a strictly better, hence exact, value moves the pick
-    if (v > bestValue) { bestValue = v; best = i; }
+    const v = value(next, 'X', 1, bestValue - 1, Infinity); // one below the best keeps a tie exact, so a block can take it
+    if (v > bestValue || (v === bestValue && bestValue < 0 && blocks(i) && !blocks(best))) { bestValue = v; best = i; }
   }
   return best;
 }
@@ -135,8 +138,11 @@ function result() {
 }
 
 function computerMove() {
-  const empty = [...board.keys()].filter(i => !board[i]);
-  const i = easy && Math.random() < 0.4 ? empty[Math.floor(Math.random() * empty.length)] : getBestMove(board);
+  let i;
+  if (easy && Math.random() < EASY_RANDOM) { // first draw: random or best; second: which empty cell
+    const empty = [...board.keys()].filter(j => !board[j]);
+    i = empty[Math.floor(Math.random() * empty.length)];
+  } else i = getBestMove(board);
   board[i] = 'O';
   note = `Computer took ${cellName(i)}. ${result() || 'Your move.'}`;
 }

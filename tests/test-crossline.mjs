@@ -99,6 +99,8 @@ assert.equal(getBestMove(B('O...XX...')), 3);
 assert.equal(getBestMove(B('XO.X.....')), 6);
 // Lost position: X threatens 1 and 3; every reply loses on X's next move (-8), so the tie-break takes 1, a block
 assert.equal(getBestMove(B('O...XX.XO')), 1);
+// Two X threats (6 and 8): every reply loses, so the tie goes to a blocking cell, the lowest first
+assert.equal(getBestMove(B('XOXOX....')), 6);
 // Over: a complete line, or a full board, gives -1
 assert.equal(getBestMove(B('XXXOO....')), -1);
 assert.equal(getBestMove(B('OOOXX.X..')), -1);
@@ -134,6 +136,15 @@ for (const first of [false, true]) {
   assert.equal(g.run('wins'), 0, 'no win tallied');
 }
 
+// Draw the computer completes: Normal, computer first; O's ninth mark, at 8, fills the board with no line
+g.run('easy = false; computerFirst = true');
+g.button('restart'); // O opens at 0
+const tally0 = g.tally(); // the walk left its own tally: assert deltas
+for (const i of [4, 2, 3, 7]) g.tap(i);
+assert.equal(g.shown(), 'OOXXXOOXO');
+assert.deepEqual([g.status(), g.winCells()], ['Computer took row 3, column 3. Draw.', []]);
+assert.deepEqual(g.tally(), [tally0[0], tally0[1], String(Number(tally0[2]) + 1)], 'Draws +1, nothing else');
+
 // Every reachable unfinished O-to-move position, both starters: getBestMove matches a plain unpruned minimax
 const REF_LINES = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
 const refLine = (b) => REF_LINES.find(([x, y, z]) => b[x] && b[x] === b[y] && b[x] === b[z]);
@@ -145,10 +156,13 @@ const refValue = (b, turn, depth) => {
   for (let i = 0; i < 9; i++) if (!b[i]) { const n = b.slice(); n[i] = turn; vals.push(refValue(n, turn === 'O' ? 'X' : 'O', depth + 1)); }
   return turn === 'O' ? Math.max(...vals) : Math.min(...vals);
 };
-const refBest = (b) => {
-  let best = -1, bestValue = -Infinity;
-  for (let i = 0; i < 9; i++) if (!b[i]) { const n = b.slice(); n[i] = 'O'; const v = refValue(n, 'X', 1); if (v > bestValue) { bestValue = v; best = i; } }
-  return best;
+const refBlocks = (b, i) => REF_LINES.some(l => l.includes(i) && l.filter(k => b[k] === 'X').length === 2);
+const refBest = (b) => { // best value; lowest index on a tie, but while O is lost a tie goes to a blocking cell
+  const vals = [];
+  for (let i = 0; i < 9; i++) if (!b[i]) { const n = b.slice(); n[i] = 'O'; vals.push([i, refValue(n, 'X', 1)]); }
+  const top = Math.max(...vals.map(([, v]) => v));
+  const tied = vals.filter(([, v]) => v === top).map(([i]) => i);
+  return (top < 0 ? tied.find(i => refBlocks(b, i)) : undefined) ?? tied[0];
 };
 const seen = new Set();
 let positions = 0;

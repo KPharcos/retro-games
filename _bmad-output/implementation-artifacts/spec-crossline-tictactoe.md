@@ -5,6 +5,7 @@ created: '2026-11-29'
 status: 'done'
 baseline_revision: 'cf9742942a5b9ca4cb98213ebe663bc6ca2013f4'
 review_loop_iteration: 0
+followup_pass: true
 followup_review_recommended: false
 context: ['{project-root}/CLAUDE.md']
 warnings: ['oversized']
@@ -44,6 +45,27 @@ deferred:
     location: >-
       docs/CODEBASE_MAP.md:128
     severity: low
+  - summary: >-
+      CLAUDE.md's shape rule puts pointer input on `pointerdown`, but Crossline and Pairflip use one `click` listener, which keyboard Enter and Space on a button need.
+    evidence: |-
+      Review pass 3 (blind-hunter, intent-alignment). The intent says click. The rule text is agent-context, so the fix is a CLAUDE.md edit. Settle by deciding whether the shape rule should name click for button-based games.
+    location: >-
+      CLAUDE.md (shape rule, pointer input)
+    severity: low
+  - summary: >-
+      docs/CODEBASE_MAP.md's Crossline layout row states layout results without noting that the node suite cannot see CSS, which Echopad's gotcha says.
+    evidence: |-
+      Review pass 3 (blind-hunter). The 320 px claim holds in headless Chrome after the pass-2 fixes. Agent-context doc: refresh with the cartographer.
+    location: >-
+      docs/CODEBASE_MAP.md (Crossline Layout row)
+    severity: low
+  - summary: >-
+      The node suite never tests native Enter and Space activation of a focused cell; it checks only that Enter is not prevented.
+    evidence: |-
+      Review pass 3 (blind-hunter). The pass-2 headless-Chrome probe showed plain Enter and Space mark a focused cell, so no defect is known. Settle with a browser check; the map gotcha should state the limit.
+    location: >-
+      tests/test-crossline.mjs (Enter and Space keydown cases)
+    severity: low
 ---
 
 <intent-contract>
@@ -56,7 +78,7 @@ deferred:
 
 ## Boundaries & Constraints
 
-**Always:** exactly one bare `<script>`; top-level `let` state; `reset()` and read-only `render()`; `onKey(e)` on `e.code` via `document.addEventListener`; clicks via one document-level `click` listener. Board = 9-element array of `'X'`, `'O'` or `''`, index `r*3+c`. Pure rules (`LINES`, `winLine(board)`, `getBestMove(board)`) never touch the DOM, state or `Math.random`, and never mutate their input. `getBestMove(board)` returns the best index for O, or `-1` when the game is over (a line is complete or no cell is empty). Score: O win `10 - depth`, X win `depth - 10`, draw `0`, depth counted in plies from the board given (O's own move is depth 1); ties go to the lowest index. Easy mode lives in the shell: when on, `Math.random() < 0.4` picks a uniform random empty cell with a second `Math.random()` draw, else `getBestMove`. The tally counts from the human's side and survives Restart and toggles; it lasts only for the page session. Toggling "Computer starts" starts a new round with the new setting (an abandoned round is not tallied); toggling Easy applies from the computer's next move without a new round. Each cell has `aria-label` `Row r, column c, <X | O | empty>` (plus `, winning line`); `#status` is `aria-live="polite"` and written only on change. Winning cells get class `win` with a colour change and the label, not colour alone.
+**Always:** exactly one bare `<script>`; top-level `let` state; `reset()` and read-only `render()`; `onKey(e)` on `e.code` via `document.addEventListener`; clicks via one document-level `click` listener. Board = 9-element array of `'X'`, `'O'` or `''`, index `r*3+c`. Pure rules (`LINES`, `winLine(board)`, `getBestMove(board)`) never touch the DOM, state or `Math.random`, and never mutate their input. `getBestMove(board)` returns the best index for O, or `-1` when the game is over (a line is complete or no cell is empty). Score: O win `10 - depth`, X win `depth - 10`, draw `0`, depth counted in plies from the board given (O's own move is depth 1); ties go to the lowest index, except that while O is lost a tie goes to a cell that blocks an X line. Easy mode lives in the shell: when on, `Math.random() < 0.4` picks a uniform random empty cell with a second `Math.random()` draw, else `getBestMove`. The tally counts from the human's side and survives Restart and toggles; it lasts only for the page session. Toggling "Computer starts" starts a new round with the new setting (an abandoned round is not tallied); toggling Easy applies from the computer's next move without a new round. Each cell has `aria-label` `Row r, column c, <X | O | empty>` (plus `, winning line`); `#status` is `aria-live="polite"` and written only on change. Winning cells get class `win` with a colour change and the label, not colour alone.
 
 **Never:** canvas, `setTimeout`/`setInterval`/rAF, audio, external assets, `localStorage`, emoji, an "AI thinking" delay, two-player mode, board sizes other than 3x3, alternating starters.
 
@@ -174,6 +196,56 @@ deferred:
   - `[low]` `[reject]` (verification-gap) The computer doesn't always block with two threats — same root and reason as the two-threat row above.
   - `[low]` `[defer]` (verification-gap) The map's position count is wrong — carried (pass 1 pruning-claim row).
 
+### 2026-11-29 — Review pass (follow-up, pass 3)
+- verdicts: 34 findings — high 0, medium 1, low 20, false 11, maybe-false 2
+- cascade: `intent_gap` exists, so every `patch` and `defer` row below is moot: not applied, and not written to `deferred`. Carried rows keep their earlier verdict and route. The intent-gap row re-routes an earlier reject; its evidence says why.
+- findings:
+  - `[low]` `[defer]` (blind-hunter) CLAUDE.md turn-based paragraph says "CSS animates" — `carried`: same claim as the pass-1 CLAUDE.md wording row. Crossline has no animation; the map's Twofold note already says so.
+  - `[low]` `[defer]` (blind-hunter) CLAUDE.md Stack parenthetical is out of alphabetical order (Crossline first, Twofold before Echopad) — `carried`: same claim as the pass-1 CLAUDE.md order row.
+  - `[low]` `[defer]` (blind-hunter) CLAUDE.md shape rule puts pointer input on `pointerdown`, but Crossline and Pairflip use one `click` listener — new. The intent says click, and keyboard Enter/Space on a button needs click. The fix edits CLAUDE.md (agent-context). Grouped with row 34.
+  - `[low]` `[patch]` (blind-hunter) README says the computer "always opens in the top-left corner"; with Easy on the opening is random 40% of the time (`computerMove()`) — new. Grouped with row 28. Moot.
+  - `[false]` `[reject]` (blind-hunter) README browser note omits `forced-colors` and `forced-color-adjust` — refutation: browsers without them ignore the `@media (forced-colors)` block, so nothing breaks. The note lists what breaks older browsers, which is complete.
+  - `[low]` `[patch]` (blind-hunter) `Math.random() < 0.4` is a bare constant in `computerMove()` — confirmed. A named constant is a direct fix. Moot.
+  - `[false]` `[reject]` (blind-hunter) `result()` both returns status text and bumps the tally — `carried`: same claim as the pass-2 row. `result()` runs once per placed mark (`play()` for the human, `computerMove()` for the computer).
+  - `[low]` `[patch]` (blind-hunter) `computerMove()` builds `empty` on every call, but only the Easy branch uses it — confirmed. No visible effect; a direct move. Moot.
+  - `[low]` `[reject]` (blind-hunter) The page never says what Easy does — new. Copy beyond the contract: the button is labelled, the README documents it, and the hint already wraps to two lines at 320 px. A design choice for the user.
+  - `[false]` `[reject]` (blind-hunter) No way to reset the tally — refutation: the contract says the tally survives Restart and toggles and lasts for the page session. A reset is not in the contract.
+  - `[low]` `[defer]` (blind-hunter) CODEBASE_MAP metadata: future `last_mapped`, an "Auto-generated" header on a hand-edited file, stale `total_tokens` and file count — `carried`: same claim as the pass-1 metadata row.
+  - `[low]` `[defer]` (blind-hunter) CODEBASE_MAP pruning claim (5478 positions) and "about 12 ms" timing, which depends on the machine — `carried`: same claim as the pass-1 and pass-2 pruning rows.
+  - `[low]` `[defer]` (blind-hunter) CODEBASE_MAP spec tree line says `in-progress, no review pass yet` — `carried`: same claim as the pass-2 spec-status row.
+  - `[low]` `[defer]` (blind-hunter) CODEBASE_MAP Crossline layout row gives layout results without noting that the node suite cannot see CSS (Echopad's gotcha says so) — new. The 320 px claim holds: headless Chrome at 320×640 shows no overflow after the pass-2 fixes. Agent-context doc.
+  - `[low]` `[defer]` (blind-hunter) CODEBASE_MAP Crossline test notes omit the `@import` ban — `carried`: same claim as the pass-1 metadata row.
+  - `[low]` `[patch]` (blind-hunter) No test for a draw the computer completes (O fills the last cell, "Computer took … Draw.") — new. The path shares `result()` with the asserted human draw, so the fix is a small assertion. Moot.
+  - `[low]` `[defer]` (blind-hunter) The node suite never tests native Enter/Space activation of a focused cell; it checks only that Enter is not prevented — new. The pass-2 headless-Chrome probe showed plain Enter and Space mark a focused cell, so no defect. The map gotcha should state the limit. Agent-context doc.
+  - `[low]` `[reject]` (blind-hunter) CSS source-text pins break on harmless reflows — new. Loosening them weakens guards on the forced-colors, grid and pressed-ring rules that earlier passes found broken. That is a judgement call, not a direct correction.
+  - `[false]` `[reject]` (blind-hunter) The spec is not in the patch, so matrix claims cannot be checked from the diff — refutation: the spec is committed at `_bmad-output/implementation-artifacts/spec-crossline-tictactoe.md`, the path the test comment cites. Leaving it out of this review's diff was the review's own choice.
+  - `[low]` `[reject]` (edge-case-hunter) One mark completing two lines highlights only the first — `carried`: same claim as the pass-2 row. Checked this pass: a walk of every Normal-mode game, both starters, finds no mark that completes two lines, for O or X. The case needs Easy, as the earlier row said. The fix adds a second line scan, which is more than a direct correction.
+  - `[false]` `[reject]` (verification-gap) Removing the alpha-beta cutoff passes the whole suite — refutation: the current code cuts at line 94 and passes the root window. The verification layer timed the pruned empty-board search at 12.7 ms in Node. The spec sets no time bound. A work-counting test is more than a direct correction.
+  - `[low]` `[defer]` (verification-gap) CODEBASE_MAP says pruning was checked on all 5478 O-to-move positions — `carried`: same claim as the pass-1 and pass-2 pruning rows.
+  - `[medium]` `[intent_gap]` (intent-alignment) The Lost position row, "`getBestMove` blocks one (slower loss)", does not hold. With two open X threats every O reply loses at the same depth, so the scoring and the lowest-index tie rule pick a cell that blocks nothing: 166 of 508 such boards (`XOXOX....` → 5, threats at 6 and 8). The root sits inside `<intent-contract>` (the matrix row and the tie rule in Boundaries), so this is an intent gap. Two readings: (a) keep the tie rule and reword the row; (b) while O is lost, a tie goes to a blocking cell. The attempted (b) change is saved at `_bmad-output/implementation-artifacts/crossline-lost-position-block.patch`. It changes picks on exactly those 166 boards, all already lost, and keeps every test green, including the pinned 569/73 endings and the 4,520-position reference. Pass 2 logged this finding as reject. The reject rule stops this build editing the contract; it does not hide a contradiction, so it is re-routed here.
+  - `[false]` `[reject]` (intent-alignment) Restart dropping a round is not asserted at the restart — refutation: `restart()` is `reset()` plus `render()`, with no `result()` call, so an abandoned round is never tallied, and the README says so. A dedicated assertion would be a small addition, not a fix.
+  - `[false]` `[reject]` (intent-alignment) The status reads "You win!" where the matrix says "You win…" — the ellipsis is shorthand; no reading requires that character.
+  - `[false]` `[reject]` (intent-alignment) Tests cover reachable boards only, while `getBestMove` accepts any 9-cell board — refutation: the function has no mark-count logic and returns a defined index for any board. The contract defines it as the best index for O, or -1 when the game is over, and the code does that.
+  - `[low]` `[defer]` (intent-alignment) CODEBASE_MAP 5478 claim — `carried`: same claim as row 22.
+  - `[low]` `[patch]` (intent-alignment) README "always opens top-left" — same defect as row 4; grouped with it. Moot.
+  - `[maybe-false]` `[defer]` (intent-alignment) No browser run of this game; tests call stored handlers with fake events, so visuals and assistive tech are unchecked — `carried`: same claim as the pass-1 deferred item. If wrong, it is medium (unverified).
+  - `[false]` `[reject]` (intent-alignment) The 320 px no-overflow and 1.06:1 contrast claims — refutation: headless Chrome at 320×640 shows no horizontal overflow, and 1.06:1 is computed from the palette. The ~12 ms claim is carried under row 12.
+  - `[maybe-false]` `[reject]` (intent-alignment) The README browser range ("about 2022 or later") is untested. If wrong it is low, so rejected under the low rule. Settle with an old-browser check.
+  - `[false]` `[reject]` (intent-alignment) The win highlight is colour only — `carried`: same claim as the pass-2 row. A normal-mode winning background differs in lightness at 6.51:1, and the status line and label name the result.
+  - `[false]` `[reject]` (intent-alignment) Event wiring is tested through stored handlers, and the harness keeps one listener per type, so a second listener would be invisible — refutation: the source has one `keydown` and one `click` listener on `document` (checked). The harness limit is already a map gotcha.
+  - `[low]` `[defer]` (intent-alignment) The intent says click for pointer input; CLAUDE.md's shape note says `pointerdown` — same defect as row 3; grouped with it.
+
+### 2026-11-29 — Patch round (pass 3, after the intent decision)
+- verdicts: unchanged from the pass-3 entry above.
+- decision: the user chose option (b) at the intent gap (row 23). The saved patch is applied, and the Boundaries tie rule is edited to match: ties go to the lowest index, except that while O is lost a tie goes to a cell that blocks an X line.
+- patched rows:
+  - rows 4 and 28 (README top-left): "with Easy off" added to the opening sentence.
+  - row 6 (bare 0.4): `const EASY_RANDOM = 0.4;` at the top of the script; `computerMove()` uses it.
+  - row 8 (empty list built on every move): built only inside Easy's random branch. The draw order is unchanged: the first `Math.random()` decides the chance, the second picks the cell.
+  - row 16 (no test for a computer-completed draw): test added. Normal mode, computer first; O's ninth mark at 8 fills the board as `OOXXXOOXO`. Asserts the status, no `win` cells and Draws +1 by delta.
+- deferred and written to the frontmatter: rows 3 and 34 (CLAUDE.md pointer rule), row 14 (map CSS-limit gotcha), row 17 (native Enter/Space test limit). Carried rows are not deferred again.
+- reverted: the implementer's unrequested edit to `docs/CODEBASE_MAP.md`. It is agent-context and deferred to the cartographer.
+
 ## Verification
 
 **Commands:**
@@ -237,3 +309,43 @@ Status: done
 - Its triage left two parts of one blind-hunter finding unlogged: board role and label unpinned (pinned now), and only two "Computer took" cell names asserted (not separately addressed).
 
 **Residual risks:** not checked on a real phone, Safari, Firefox, a screen reader or real Windows High Contrast (Chrome emulation only); chords were synthetic key events; CI's Node 24 not run (nothing pushed). The longer hint wraps to two lines, and at 667x375 the status now ends 12 px lower.
+
+### Follow-up review pass 3 (2026-11-29) — blocked
+
+Status: blocked
+Blocking condition: intent gap
+
+**Unresolved question:** the Lost position row ("`getBestMove` blocks one (slower loss)") contradicts the scoring and the lowest-index tie rule in Boundaries when X has two open threats. Pick one:
+- (a) keep lowest-index ties and reword the row, so a lost position promises no particular block;
+- (b) while O is lost, a tie goes to a cell that blocks an X line, and the tie rule in Boundaries is edited to match. The saved patch implements (b).
+
+**Saved patch:** `_bmad-output/implementation-artifacts/crossline-lost-position-block.patch` (option b). It was tested in the working tree, then reverted; it applies to HEAD with `git apply`. It changes picks on 166 of 4,520 reachable O-to-move boards, all double-threat positions where O is already lost. The 569/73 endings and the 4,520-position reference still pass. Option (a) needs no patch.
+
+**Moot, not applied (cascade under the intent gap):** README "top-left" with Easy off; a named constant for the 0.4 Easy chance; moving the `empty` build into the Easy branch; an assertion for a computer-completed draw. This pass's deferrals are not written to `deferred`.
+
+**Verification:** all 11 `tests/test-*.mjs` pass on HEAD after the attempt was reverted. The attempt passed the Crossline suite before the revert.
+
+**Residual risks:** the patch is a candidate, checked only by the suite and a pick comparison. The review layers did not see it.
+
+**Workflow note:** pass 2 logged this finding as reject. That rule stops this build from editing the contract, but it does not hide a contradiction, so it is re-routed here.
+
+### Follow-up review pass 3 (2026-11-29) — done
+
+Status: done
+
+**Summary:** Third review of the finished game. The lost-position matrix row was a real contradiction in the contract. The user chose to block on lost ties, and that is applied. Four smaller review items were applied too. Normal-mode play is unchanged: picks change only on the 166 double-threat boards, all already lost, and the Normal-mode endings stay 569/73.
+
+**Files changed:**
+- `crossline.html` — lost-position tie-break; `EASY_RANDOM`; empty list built only for Easy's random pick.
+- `tests/test-crossline.mjs` — double-threat block case; reference minimax with the same tie rule; computer-completed draw case.
+- `README.md` — "with Easy off" on the opening sentence.
+- `_bmad-output/implementation-artifacts/spec-crossline-tictactoe.md` — Boundaries tie rule (user decision), pass-3 triage, three deferrals, this result.
+- `_bmad-output/implementation-artifacts/crossline-lost-position-block.patch` — the saved attempt, now applied.
+
+**Review findings:** 34 across four layers. 5 patch rows (4 fixes, all low). 1 intent gap (medium), resolved by the user. 13 defer rows (3 new items; the rest carried). 15 reject rows. Each rejection and its reason is in the triage log.
+
+**Follow-up review recommendation:** `false`. No high was patched.
+
+**Verification:** all 11 `tests/test-*.mjs` pass. Mutations of the draw tally, the draw text and the Easy pick are each caught. Compared with the committed version, picks change on exactly 166 boards, all double-threat positions where O is already lost. The Normal-mode endings (569/73) and the 4,520-position reference pass.
+
+**Residual risks:** the lost-tie rule is now the user's chosen reading; its visible effect is limited to Easy-mode positions. No browser, screen-reader or Safari run. CSS is checked as source text and in earlier headless-Chrome probes only.
