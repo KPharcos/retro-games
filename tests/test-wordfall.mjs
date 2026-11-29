@@ -16,6 +16,9 @@ assert.match(html, /<canvas[^>]*\bwidth="480"[^>]*\bheight="640"/);
 assert.equal(html.match(/<script\b[^>]*>/g).length, 1);
 assert.match(html, /<script>/);
 assert.match(html, /<div id="status"[^>]*\baria-live="polite"/);
+// the harness hands out a canvas for any id, so pin the one the script asks for
+assert.match(html, /<canvas id="gameCanvas"/);
+assert.ok(html.match(/<script>([\s\S]*?)<\/script>/)[1].includes("getElementById('gameCanvas')"));
 
 // Word lists: 200 unique each, EN plain a-z, HU lowercase with Hungarian accents
 const en = run('EN'), hu = run('HU');
@@ -26,6 +29,9 @@ assert.equal(hu.length, 200);
 assert.equal(new Set(hu).size, 200);
 assert.ok(hu.every((w) => /^[a-záéíóöőúüű]+$/.test(w)), 'HU charset');
 assert.ok(hu.some((w) => /[áéíóöőúüű]/.test(w)), 'HU has accents');
+// No word is a prefix of another in its list: typing the short one could lock the long one and trap the player
+for (const [name, list] of [['EN', en], ['HU', hu]])
+  for (const a of list) assert.ok(!list.some((b) => b !== a && b.startsWith(a)), `${name}: ${a} is a prefix of another word`);
 
 // Ready: nothing falls; title, language and start hint drawn
 run('reset()');
@@ -42,8 +48,9 @@ assert.equal(run('buffer'), '', 'letter typed while ready');
 key('Enter');
 assert.deepEqual([run('state'), run('words.length'), run('lives'), run('score')], ['playing', 1, 5, 0]);
 assert.ok(run('words[0].x >= 10 && words[0].x + words[0].text.length * CHAR_W <= W - 10'));
+run('score = 7; lives = 3; words[0].y = 300');
 key('Enter');
-assert.equal(run('words.length'), 1, 'Enter restarted mid-game');
+assert.deepEqual([run('score'), run('lives'), run('words[0].y')], [7, 3, 300], 'Enter is ignored mid-game');
 // x bounds at the extremes of Math.random
 let rnd = 0;
 const m = load('../wordfall.html', { Math: Object.assign(Object.create(Math), { random: () => rnd }) });
@@ -110,6 +117,12 @@ listeners.keydown({ code: 'Backspace', repeat: true, preventDefault: () => preve
 assert.deepEqual([run('buffer'), run('target'), prevented], ['', null, 1]);
 key('Backspace');
 assert.deepEqual([run('buffer'), run('correct'), run('wrong')], ['', 1, 0]);
+// Backspace works with a modifier held too
+play();
+setWords(['cat']);
+typeStr('ca');
+listeners.keydown({ code: 'Backspace', ctrlKey: true, repeat: false, preventDefault() {} });
+assert.equal(run('buffer'), 'c');
 // Backspace that leaves a matching buffer locks (it is a buffer change)
 play();
 typeStr('ax'); // nothing on screen: no target
@@ -117,6 +130,13 @@ assert.deepEqual([run('buffer'), run('target')], ['ax', null]);
 setWords(['apple']); // a spawn alone doesn't lock; the next buffer change does
 key('Backspace');
 assert.deepEqual([run('buffer'), run('target.text')], ['a', 'apple']);
+// Erasing back to a whole word finishes it; Backspace still never counts
+play();
+typeStr('cats'); // nothing on screen: no target, 4 wrong
+run('words.push({ text: "cat", x: 20, y: 100 })'); // falls in without locking
+key('Backspace');
+assert.deepEqual([run('completed'), run('score'), run('words.length'), run('buffer')], [1, 3, 0, '']);
+assert.deepEqual([run('correct'), run('wrong')], [0, 4]);
 
 // Bottom: removed, -1 life; clears target/buffer only if it was the target
 play();
@@ -147,9 +167,11 @@ assert.equal(run('playMs'), ms, 'playMs counted while over');
 play();
 setWords(['cat']);
 press('c', { repeat: true });
-press('c', { ctrlKey: true });
-press('c', { metaKey: true });
-press('c', { altKey: true });
+for (const mod of ['ctrlKey', 'metaKey', 'altKey']) {
+  let n = 0;
+  press('c', { [mod]: true, preventDefault: () => n++ }); // browser shortcuts stay the browser's
+  assert.equal(n, 0, `${mod}+letter prevented`);
+}
 listeners.keydown({ key: '1', code: 'Digit1', repeat: false, preventDefault() {} });
 listeners.keydown({ key: 'Shift', code: 'ShiftLeft', repeat: false, preventDefault() {} });
 assert.deepEqual([run('buffer'), run('correct'), run('wrong')], ['', 0, 0]);
@@ -167,6 +189,7 @@ for (const [k, code, repeat] of [['c', 'KeyC', false], ['/', 'Slash', false], ["
 assert.deepEqual([run('buffer'), run('correct'), run('wrong')], ['c', 1, 0]);
 
 // Hungarian: kő completes, +2
+run('lang = "hu"');
 play();
 setWords(['kő']);
 listeners.keydown({ key: 'k', code: 'KeyK', repeat: false, preventDefault() {} });
@@ -177,6 +200,7 @@ play();
 setWords(['kő']);
 typeStr('ko');
 assert.equal(run('wrong'), 1);
+run('lang = "en"');
 
 // Language toggle: L in ready/over flips; in playing it's a letter; next game uses the list
 run('reset()');
@@ -231,6 +255,10 @@ for (const t of ['Game Over', 'WPM: 2', 'Accuracy: 90%', 'Enter to play again'])
 assert.equal(texts.filter((t) => t === 'Score: 7').length, 2, 'score on the top bar and the end screen');
 run('completed = 0; playMs = 0; correct = 0; wrong = 0');
 assert.deepEqual([run('wpm()'), run('accuracy()')], [0, 0]);
+// Held Enter (auto-repeat) on game over does not restart
+run('state = "over"; score = 7');
+key('Enter', true);
+assert.deepEqual([run('state'), run('score')], ['over', 7], 'held Enter restarted');
 // Restart from over: fresh game and clocks, chosen language kept
 run('playMs = 4321; spawnT = 1234');
 key('KeyL');

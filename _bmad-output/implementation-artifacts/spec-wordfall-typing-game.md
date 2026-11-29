@@ -38,6 +38,13 @@ deferred:
     location: >-
       tests/test-wordfall.mjs
     severity: medium (unverified)
+  - summary: >-
+      CLAUDE.md shape section says onKey reads e.code; Wordfall reads e.key for letters, a choice recorded in the spec Design Notes.
+    evidence: |-
+      Found in follow-up pass 2 by the intent, blind-hunter and edge-case layers. The fix edits CLAUDE.md, an agent-context file, so it is deferred; a game author following the shape doc would expect letters from e.code.
+    location: >-
+      CLAUDE.md
+    severity: low
 ---
 
 <intent-contract>
@@ -201,6 +208,52 @@ deferred:
   - `[low]` `[reject]` (edge-case-hunter) 199 right and 1 wrong shows 100% — `carried`: rounding row.
   - `[false]` `[reject]` (edge-case-hunter) (claim) an older `car` keeps the lock while the player types `cat` — `carried`: care/car row; this is the first-match lock the intent asks for.
 
+### 2026-11-29 — Review pass (follow-up 2)
+- verdicts: 42 findings — high 0, medium 1, low 32, false 4, maybe-false 5
+- findings:
+  - `[low]` `[patch]` (intent-alignment) Enter-mid-game check passes whether Enter restarts or is ignored (label said restarted). Code ignores Enter in play, so the check was weak. Action: score, lives and word y pinned across Enter; message now says ignored. Same defect as the verification-gap row below.
+  - `[low]` `[patch]` (intent-alignment) Hungarian row ran with lang 'en'. Action: lang set to 'hu' for the row and back to 'en' after. Residual: the kő check never reads lang (setWords supplies the word), so the precondition is set but inert.
+  - `[low]` `[reject]` (intent-alignment) Spawn catch-up (two spawns in one step) untested. Reachable only once interval drops under about 100 ms, after roughly 590 finished words; no human reaches it (spawns pass 6 a second by 500 finished, lives run out first). Contract says 'each time spawnT reaches the interval', so a cap changes the rule. Left to the user.
+  - `[low]` `[reject]` (intent-alignment) Input line position under the danger line not asserted; a mutant moving it passes. Visible on first play; pinning layout needs a position recorder for fillText. Same reason as the pass-1 row.
+  - `[low]` `[reject]` (intent-alignment) carried: Never list and top-level let not asserted by tests; file complies by grep. Ban assertions guard an unlikely regression.
+  - `[low]` `[reject]` (intent-alignment) Colour test calls type() and backspace() directly, skipping onKey. onKey paths are covered by the key tests; the colour test checks render output only.
+  - `[false]` `[reject]` (intent-alignment) End-stats row injects counters instead of 60 s of play. Refuted: playMs advance is asserted through step(1000), and wpm() and accuracy() are asserted at 60000 ms with 9 correct and 1 wrong. Both halves are covered.
+  - `[maybe-false]` `[defer]` (intent-alignment) carried: AltGr Ctrl+Alt never tested and README overclaims layouts. Carried AltGr row, deferred medium (unverified).
+  - `[low]` `[defer]` (intent-alignment) carried: docs/CODEBASE_MAP.md not updated. Carried map row.
+  - `[false]` `[reject]` (intent-alignment) carried: spec file had unstaged edits and is not in the patch. Refuted: the spec is the run record and is committed at finalize.
+  - `[low]` `[defer]` (intent-alignment) CLAUDE.md shape section says onKey reads e.code; Wordfall reads e.key for letters, a choice recorded in the spec Design Notes. New deferred item: the fix edits CLAUDE.md, an agent-context file. Grouped with the blind-hunter and edge-case shape rows.
+  - `[low]` `[patch]` (verification-gap) Enter mid-game restart passes the suite. Same defect as the intent row above; fixed with the same assertion change. Sabotage (Enter restarts in play) caught.
+  - `[low]` `[patch]` (verification-gap) Ctrl, Meta and Alt + letter preventDefault unpinned; the count loop covered plain keys only. Action: counting stub per modifier, asserts 0. Sabotage (modifier gate dropped) caught.
+  - `[low]` `[patch]` (verification-gap) Backspace with a modifier untested, although README says Backspace works either way. Action: Ctrl+Backspace on 'ca' gives 'c'. Sabotage (Backspace gated on plain) caught.
+  - `[low]` `[patch]` (verification-gap) Enter auto-repeat on ready and over untested. Same defect as the blind-hunter row. Action: held Enter on game over leaves state over and score 7. Sabotage (Enter repeat allowed) caught.
+  - `[low]` `[defer]` (verification-gap) carried: docs/CODEBASE_MAP.md. Carried map row.
+  - `[maybe-false]` `[defer]` (verification-gap) carried: AltGr on Windows drops letters. Carried AltGr row, deferred medium (unverified).
+  - `[maybe-false]` `[defer]` (verification-gap) carried: IME and dead-key composition reporting Process never types. Carried IME row, deferred medium (unverified).
+  - `[low]` `[defer]` (blind-hunter) carried: docs/CODEBASE_MAP.md has no Wordfall. Carried map row.
+  - `[false]` `[reject]` (blind-hunter) carried: spec not in the change. Refuted: spec committed at finalize.
+  - `[medium]` `[patch]` (blind-hunter) Prefix-shadowed words: EN 19 pairs, HU 5 pairs (scan confirmed). A shorter word spawned earlier takes the lock; typing 'them' completes 'the' and leaves 'm' wrong. Action: lists rebuilt so no word prefixes another. EN drops the, be, do, go, man, to, us, we, young, your and gains animal, because, before, bring, garden, girl, morning, sister, summer, winter. HU swaps fa to fű, hall to tanul, borsó to uborka, haj to nyak. Pair scan now 0 and 0; no-prefix test added. 'the' is gone and 'there' kept: the implementer's call, residual for the user.
+  - `[low]` `[patch]` (blind-hunter) Spawned word does not lock until the next letter or Backspace. A code fix (lock after spawn) would break the spec's lock rule, 'after each buffer change', so it is not applied. Action: README clause says so. Grouped with the edge-case rows on the same claim.
+  - `[maybe-false]` `[defer]` (blind-hunter) carried: AltGr and Option letters dropped. Carried AltGr row, deferred medium (unverified).
+  - `[low]` `[reject]` (blind-hunter) ő and ű words need a Hungarian layout. Contract allows áéíóöőúüű in HU, so the list is Hungarian by design, and README already says accents must match. A layout note would be docs only, not a defect against the contract.
+  - `[low]` `[reject]` (blind-hunter) carried: L read by physical key on Dvorak. Carried Dvorak row; the contract lists KeyL as a control key on e.code.
+  - `[low]` `[reject]` (blind-hunter) Unbounded spawn loop: interval underflows toward 0 and the while loop can run without end at very high counts. Unreachable by a human typist (spawns pass 6 a second by 500 finished, lives go first). A cap changes the contract's catch-up rule, so it is the user's call. Residual risk. Grouped with the intent catch-up row and the edge-case row.
+  - `[low]` `[reject]` (blind-hunter) Words overprint once interval is under about 0.3 s (around 360 finished words). Contract says random x with no overlap rule; an overlap or lane rule is a new design call.
+  - `[low]` `[patch]` (blind-hunter) Canvas id unpinned. Confirmed: harness getElementById ignores the id, so renaming gameCanvas in the script passes. Action: markup assert on the canvas id and on the script's getElementById('gameCanvas'). Sabotage caught.
+  - `[low]` `[patch]` (blind-hunter) Enter auto-repeat untested on ready and over. Same defect as the verification-gap row. Fixed; sabotage caught.
+  - `[low]` `[reject]` (blind-hunter) Feedback is canvas-only and colour-only: target and typed letters exist only on the canvas, and #status announces lives and game over only. Contract sets the visual cues (prefix highlight, error colour). A per-key readout is a new feature, and sibling canvas games share the gap. Residual risk.
+  - `[low]` `[defer]` (blind-hunter) Shape docs out of step: CLAUDE.md shape says onKey reads e.code; Wordfall reads e.key for letters. Same as the intent row; grouped into the new deferred item.
+  - `[low]` `[reject]` (blind-hunter) Two-letter words inflate WPM. Contract says 200 common English words and words per minute, with no minimum length. Not a defect against the contract.
+  - `[low]` `[reject]` (blind-hunter) No blur pause: the game keeps running when the window loses focus but stays visible. README documents no pause; a pause on blur is a new feature.
+  - `[low]` `[reject]` (edge-case-hunter) Spawn loop explodes past about 2300 completions with no cap. Same as the blind-hunter spawn-loop row; refused for the same reason. Cap is the user's call.
+  - `[maybe-false]` `[defer]` (edge-case-hunter) carried: AltGr letters with ctrl+alt dropped on Windows. Carried AltGr row, deferred medium (unverified).
+  - `[low]` `[reject]` (edge-case-hunter) carried: Dvorak or Colemak L key does nothing. Carried Dvorak row; contract makes KeyL a control key.
+  - `[low]` `[patch]` (edge-case-hunter) Typed buffer matching a freshly spawned word does not lock until the next key. Same claim as the blind-hunter row. README clause only; the code fix contradicts the spec lock rule.
+  - `[low]` `[patch]` (edge-case-hunter) Backspace leaves the buffer equal to a word on screen and does not complete it. Confirmed: backspace() had no completion check. Action: completion moved into complete(), called from type() and backspace(). Erase-to-complete test added; sabotage (backspace skips complete) caught.
+  - `[low]` `[reject]` (edge-case-hunter) carried: Turkish dotted capital İ lowercases to two units. Carried İ row; neither list holds such a letter; typo-only; the fix adds a branch.
+  - `[false]` `[reject]` (edge-case-hunter) carried: car spawned before cat locks car. Refuted: the contract's first spawn-order match rule. Carried first-match row.
+  - `[low]` `[patch]` (edge-case-hunter) Spawn does not lock (claim form). Same as the blind-hunter and edge-case rows above; grouped; README clause applied.
+  - `[low]` `[defer]` (edge-case-hunter) Shape claim: Approach says onKey is on e.code in the shared shape; Wordfall reads e.key for letters. Same as the intent row; grouped into the new deferred item.
+
 ## Design Notes
 
 - Letters use `e.key` because `e.code` is the physical key and cannot yield `ő` or follow non-QWERTY layouts; control keys stay on `e.code` per the repo shape. Dead-key accents arrive as one composed `e.key`, so they work.
@@ -261,3 +314,29 @@ deferred:
 **Correction to the first pass:** its result said "8 rows patched in 6 entries" and "medium 1, low 5". Its triage log shows 9 patched rows in 7 entries: medium 1, low 6. The verdict counts line in that log is correct, and the recommendation is unaffected.
 
 **Residual risks:** AltGr and IME input are untested (deferred); the Design Notes statement that dead-key accents arrive as one composed `e.key` is likewise unproven. `docs/CODEBASE_MAP.md` still needs a cartographer re-map.
+
+### Follow-up pass 2 (2026-11-29)
+
+**Summary:** Closed the test holes the pass-3 reviewers found, fixed two behaviour gaps (word lists that trap the player; Backspace not finishing a re-typed word) and clarified one README sentence.
+
+**Files changed:**
+- `wordfall.html` -- word lists rebuilt with no prefix pairs; the completion check moved into `complete()`, called from `type()` and `backspace()`.
+- `tests/test-wordfall.mjs` -- Enter mid-game, Hungarian precondition, modifier preventDefault, Ctrl+Backspace, Backspace-to-complete, held Enter on game over, prefix-free lists, canvas id.
+- `README.md` -- one clause: a word that falls in after its start was typed locks on your next letter or Backspace.
+
+**Review findings:** 42 rows. 13 patched in 9 entries (medium 1, low 8). 11 deferred: 8 carried and not re-appended, 3 new that map to one new deferred item (CLAUDE.md shape). 18 rejected, reasons in the triage log.
+
+**Follow-up review recommendation:** `false`. Patched entries: high 0, medium 1, low 8.
+
+**Verification:**
+- All 12 `tests/test-*.mjs` suites pass.
+- Eight new sabotage breaks each fail the tests: Enter restarts in play, Ctrl+Backspace ignored, backspace skips complete(), type skips complete(), prefix word back in the list, renamed getElementById, modifier+letter prevented, held Enter restarts on game over. The 20 earlier breaks are still caught.
+- Pair scan: EN 0, HU 0.
+- The Hungarian `lang` precondition cannot be sabotage-checked, because the kő check never reads `lang`.
+- No real-browser or real-keyboard run.
+
+**Residual risks:**
+- 'the' removed from EN to clear prefix traps; 'there' kept. If 'the' should stay, drop them, then, these, they and there instead. User's call.
+- Spawn count has no cap: past about 2000 finished words a spawn loop can flood or hang. A cap changes the contract's catch-up rule, so it is the user's call.
+- Canvas-only feedback: no screen-reader readout of the target or typed letters (shared with other canvas games).
+- AltGr, IME and real keyboards untested; docs/CODEBASE_MAP.md still lacks Wordfall.

@@ -48,39 +48,39 @@
 const W = 480, H = 640, DANGER = 600, TOP = 56, CHAR_W = 14, EDGE = 10;
 const SPEED = 50, LIVES = 5, SPAWN0 = 2000; // px/s, lives, ms
 const EN = [
-  'about', 'after', 'again', 'air', 'all', 'always', 'and', 'answer', 'any', 'away', 'baby', 'back', 'ball',
-  'be', 'bed', 'big', 'bird', 'black', 'blue', 'book', 'boy', 'call', 'can', 'car', 'cat', 'children', 'city',
-  'cold', 'come', 'day', 'do', 'dog', 'door', 'down', 'early', 'earth', 'eat', 'end', 'every', 'eye', 'face',
-  'fall', 'family', 'fast', 'father', 'find', 'fire', 'first', 'fish', 'food', 'friend', 'game', 'give', 'go',
-  'good', 'great', 'green', 'grow', 'hand', 'happy', 'hard', 'have', 'hear', 'help', 'high', 'home', 'house',
-  'how', 'idea', 'in', 'job', 'jump', 'just', 'keep', 'kind', 'know', 'land', 'large', 'last', 'learn',
-  'leave', 'light', 'line', 'little', 'live', 'long', 'look', 'love', 'make', 'man', 'many', 'money', 'mother',
-  'move', 'name', 'near', 'never', 'new', 'night', 'number', 'old', 'one', 'only', 'open', 'other', 'out',
-  'over', 'paper', 'people', 'place', 'play', 'point', 'question', 'quick', 'quiet', 'rain', 'read', 'red',
-  'right', 'river', 'road', 'room', 'run', 'same', 'school', 'sea', 'see', 'she', 'show', 'small', 'some',
-  'song', 'sound', 'start', 'still', 'story', 'sun', 'table', 'take', 'talk', 'tell', 'the', 'them', 'then',
-  'there', 'these', 'they', 'thing', 'think', 'this', 'three', 'time', 'to', 'today', 'too', 'tree', 'try',
-  'turn', 'two', 'under', 'until', 'up', 'us', 'use', 'very', 'voice', 'visit', 'walk', 'want', 'warm', 'was',
-  'watch', 'water', 'way', 'we', 'well', 'went', 'were', 'what', 'when', 'where', 'which', 'white', 'who',
-  'why', 'will', 'with', 'word', 'work', 'world', 'would', 'write', 'year', 'yes', 'yellow', 'you', 'young',
-  'your', 'zero', 'zoo'
+  'about', 'after', 'again', 'air', 'all', 'always', 'and', 'animal', 'answer', 'any', 'away', 'baby', 'back',
+  'ball', 'because', 'bed', 'before', 'big', 'bird', 'black', 'blue', 'book', 'boy', 'bring', 'call', 'can',
+  'car', 'cat', 'children', 'city', 'cold', 'come', 'day', 'dog', 'door', 'down', 'early', 'earth', 'eat',
+  'end', 'every', 'eye', 'face', 'fall', 'family', 'fast', 'father', 'find', 'fire', 'first', 'fish', 'food',
+  'friend', 'game', 'garden', 'girl', 'give', 'good', 'great', 'green', 'grow', 'hand', 'happy', 'hard',
+  'have', 'hear', 'help', 'high', 'home', 'house', 'how', 'idea', 'in', 'job', 'jump', 'just', 'keep', 'kind',
+  'know', 'land', 'large', 'last', 'learn', 'leave', 'light', 'line', 'little', 'live', 'long', 'look', 'love',
+  'make', 'many', 'money', 'morning', 'mother', 'move', 'name', 'near', 'never', 'new', 'night', 'number',
+  'old', 'one', 'only', 'open', 'other', 'out', 'over', 'paper', 'people', 'place', 'play', 'point',
+  'question', 'quick', 'quiet', 'rain', 'read', 'red', 'right', 'river', 'road', 'room', 'run', 'same',
+  'school', 'sea', 'see', 'she', 'show', 'sister', 'small', 'some', 'song', 'sound', 'start', 'still', 'story',
+  'summer', 'sun', 'table', 'take', 'talk', 'tell', 'them', 'then', 'there', 'these', 'they', 'thing', 'think',
+  'this', 'three', 'time', 'today', 'too', 'tree', 'try', 'turn', 'two', 'under', 'until', 'up', 'use', 'very',
+  'visit', 'voice', 'walk', 'want', 'warm', 'was', 'watch', 'water', 'way', 'well', 'went', 'were', 'what',
+  'when', 'where', 'which', 'white', 'who', 'why', 'will', 'winter', 'with', 'word', 'work', 'world', 'would',
+  'write', 'year', 'yellow', 'yes', 'you', 'zero', 'zoo'
 ];
 const HU = [
-  'alma', 'autó', 'ablak', 'ajtó', 'asztal', 'szék', 'ház', 'kert', 'fa', 'virág', 'víz', 'tűz', 'föld', 'ég',
+  'alma', 'autó', 'ablak', 'ajtó', 'asztal', 'szék', 'ház', 'kert', 'fű', 'virág', 'víz', 'tűz', 'föld', 'ég',
   'nap', 'hold', 'csillag', 'felhő', 'eső', 'hó', 'szél', 'kő', 'hegy', 'völgy', 'folyó', 'tó', 'tenger',
   'erdő', 'mező', 'út', 'utca', 'város', 'falu', 'iskola', 'könyv', 'toll', 'papír', 'levél', 'kép', 'zene',
   'dal', 'tánc', 'játék', 'labda', 'kutya', 'macska', 'ló', 'tehén', 'disznó', 'birka', 'kecske', 'nyúl',
   'róka', 'farkas', 'medve', 'madár', 'hal', 'béka', 'kígyó', 'egér', 'méh', 'lepke', 'kenyér', 'tej', 'sajt',
   'vaj', 'tojás', 'hús', 'leves', 'só', 'cukor', 'méz', 'bor', 'sör', 'kávé', 'tea', 'gyümölcs', 'körte',
-  'szilva', 'barack', 'szőlő', 'dinnye', 'répa', 'krumpli', 'hagyma', 'paprika', 'paradicsom', 'bab', 'borsó',
-  'kéz', 'láb', 'fej', 'fül', 'szem', 'orr', 'száj', 'fog', 'haj', 'szív', 'anya', 'apa', 'fiú', 'lány',
+  'szilva', 'barack', 'szőlő', 'dinnye', 'répa', 'krumpli', 'hagyma', 'paprika', 'paradicsom', 'bab', 'uborka',
+  'kéz', 'láb', 'fej', 'fül', 'szem', 'orr', 'száj', 'fog', 'nyak', 'szív', 'anya', 'apa', 'fiú', 'lány',
   'testvér', 'barát', 'ember', 'gyerek', 'család', 'nő', 'férfi', 'király', 'orvos', 'tanár', 'diák', 'munka',
   'pénz', 'idő', 'óra', 'perc', 'év', 'hét', 'reggel', 'este', 'éjjel', 'tavasz', 'nyár', 'ősz', 'tél',
   'piros', 'kék', 'zöld', 'sárga', 'fehér', 'fekete', 'barna', 'szürke', 'nagy', 'kicsi', 'hosszú', 'rövid',
   'magas', 'alacsony', 'meleg', 'hideg', 'új', 'régi', 'jó', 'rossz', 'szép', 'gyors', 'lassú', 'erős',
   'gyenge', 'boldog', 'okos', 'vidám', 'csendes', 'hangos', 'édes', 'savanyú', 'keserű', 'friss', 'tiszta',
   'piszkos', 'könnyű', 'nehéz', 'megy', 'jön', 'eszik', 'iszik', 'alszik', 'ír', 'olvas', 'fut', 'ugrik',
-  'úszik', 'repül', 'beszél', 'mond', 'lát', 'hall', 'tud', 'akar', 'szeret', 'ad', 'kap', 'vesz', 'főz',
+  'úszik', 'repül', 'beszél', 'mond', 'lát', 'tanul', 'tud', 'akar', 'szeret', 'ad', 'kap', 'vesz', 'főz',
   'mos', 'nevet', 'sír', 'ül', 'áll', 'fekszik', 'nyit', 'zár', 'hajó', 'vonat', 'busz', 'bicikli'
 ];
 
@@ -128,22 +128,27 @@ function lock() {
   else if (!target) target = words.find(w => w.text.startsWith(buffer)) ?? null;
 }
 
+// Runs after every buffer change, like lock(): erasing back to a whole word finishes it too.
+function complete() {
+  if (!target || buffer !== target.text) return;
+  words = words.filter(w => w !== target);
+  score += target.text.length;
+  completed++;
+  buffer = ''; target = null;
+}
+
 function type(ch) {
   buffer += ch;
   lock();
   if (target && target.text.startsWith(buffer)) correct++; else wrong++;
-  if (target && buffer === target.text) {
-    words = words.filter(w => w !== target);
-    score += target.text.length;
-    completed++;
-    buffer = ''; target = null;
-  }
+  complete();
 }
 
 function backspace() {
   if (!buffer) return;
   buffer = buffer.slice(0, -1);
   lock();
+  complete();
 }
 
 function onKey(e) {
