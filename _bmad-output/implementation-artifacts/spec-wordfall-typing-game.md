@@ -6,6 +6,7 @@ status: 'done'
 baseline_revision: '46127382311c133e991ee06a7314f2bd55a7507a'
 review_loop_iteration: 0
 followup_review_recommended: false
+followup_pass: true
 context: ['{project-root}/CLAUDE.md']
 warnings: ['oversized']
 deferred:
@@ -140,6 +141,66 @@ deferred:
   - `[maybe-false]` `[defer]` (edge-case-hunter) IME/dead-key composition reporting `Process` never types — settle on real OS/IME setups; deferred medium (unverified).
   - `[low]` `[reject]` (edge-case-hunter) 199 correct + 1 wrong shows 100% — the spec says `round`; flooring edits this spec.
 
+### 2026-11-29 — Review pass (follow-up)
+- verdicts: 56 findings — high 0, medium 6, low 36, false 8, maybe-false 6
+- findings:
+  - `[false]` `[reject]` (intent-alignment) WPM is words finished per minute, not chars/5 — `carried`: the intent says words per minute and the README states the meaning.
+  - `[false]` `[reject]` (intent-alignment) Spawn ramp read as interval x0.95 per 10 finished words — the intent says the interval shrinks 5% every 10 words, the contract fixes `2000 * 0.95 ** floor(completed / 10)`, and `interval()` matches.
+  - `[false]` `[reject]` (intent-alignment) Bottom is the line at y=600, not the canvas edge — the contract names the danger line at 600.
+  - `[false]` `[reject]` (intent-alignment) First match is spawn order, not lowest on screen — all words share a start height and speed, so the two coincide, and the contract says spawn order.
+  - `[low]` `[reject]` (intent-alignment) Lock runs only when the buffer changes, not on spawn — `carried`: the spec ties locking to buffer changes; fixing edits this spec.
+  - `[false]` `[reject]` (intent-alignment) The matching prefix stays lit after a typo — the contract asks for the typed prefix highlighted and a mismatching buffer in the error colour; both happen.
+  - `[maybe-false]` `[defer]` (intent-alignment) AltGr letters rejected by the literal no-Ctrl/Alt rule — `carried`: AltGr row, already deferred medium (unverified).
+  - `[low]` `[reject]` (intent-alignment) On game over, L changes the top-bar language while the finished game is still behind the overlay — real by code (the bar draws `lang`); cosmetic, a "Next language" line names the same choice, and keeping the old value adds state.
+  - `[low]` `[defer]` (intent-alignment) `docs/CODEBASE_MAP.md` is not in the diff — `carried`: already deferred to a cartographer re-map.
+  - `[false]` `[reject]` (intent-alignment) Extras beyond the intent (Numpad Enter, modifier filter, preventDefault, 30-letter tail, next-language line, hint, aria-label, README browser line) — none contradicts a contract rule, and the browser line fits the 2020-era `??` and `\p{L}` features named in it.
+  - `[medium]` `[patch]` (intent-alignment) Deleting `playMs += dt` passes the tests, and the end-stat test sets state by hand — confirmed by sabotage. Test now asserts `step(1000)` in play gives `playMs` 1000.
+  - `[low]` `[patch]` (intent-alignment) Deleting the end-screen `Score: N` draw passes because the top bar draws the same string — confirmed by sabotage. Test now requires two draws.
+  - `[low]` `[patch]` (intent-alignment) Spawning low on the screen passes — confirmed by sabotage (y=590). Test now asserts `y === TOP`.
+  - `[low]` `[patch]` (intent-alignment) Drawing every word at y=0 passes — confirmed by sabotage. Test now records and asserts positions.
+  - `[low]` `[patch]` (intent-alignment) Drawing all letters at one x passes — confirmed by sabotage. Same position assertion.
+  - `[low]` `[reject]` (intent-alignment) Removing the danger line passes — true by reading (no test records `fillRect`); the loss shows on first play and pinning it needs a new recorder.
+  - `[low]` `[reject]` (intent-alignment) Moving the input line passes — true by reading (no assertion on its position); the move shows on first typing and pinning layout adds test code for an unlikely regression.
+  - `[low]` `[reject]` (intent-alignment) Drawing lives off the canvas passes — true by reading (only the string is asserted); same reason as the input-line row.
+  - `[medium]` `[patch]` (intent-alignment) Removing the rAF reschedule passes — confirmed by sabotage. Wiring test added.
+  - `[low]` `[patch]` (intent-alignment) Removing `aria-live="polite"` passes — confirmed by sabotage. Markup assertion added.
+  - `[maybe-false]` `[defer]` (intent-alignment) Hungarian and dead-key tests use ready-made key events — `carried`: real-browser and IME rows, already deferred medium (unverified).
+  - `[false]` `[reject]` (intent-alignment) No test checks that words are common or that the Hungarian is correct — read all 200 `EN` and 200 `HU` entries: everyday words, Hungarian spellings and accents correct.
+  - `[maybe-false]` `[reject]` (intent-alignment) Originality of the name "Wordfall" is unchecked — the repo cannot show whether another product uses it; settle with a name search. If true it is a name overlap only (low), with no copied rules or look.
+  - `[low]` `[reject]` (intent-alignment) No test pins the banned APIs (setInterval, audio, storage, external assets) — grep finds none in `wordfall.html`; ban assertions guard an unlikely regression.
+  - `[low]` `[defer]` (blind-hunter) `docs/CODEBASE_MAP.md` has no Wordfall — `carried`: already deferred.
+  - `[maybe-false]` `[defer]` (blind-hunter) AltGr letters dropped — `carried`: already deferred medium (unverified).
+  - `[low]` `[patch]` (blind-hunter) README says keys with Ctrl/Alt/Meta and repeats are ignored, but Backspace takes both — confirmed: Backspace returns before that filter, as the contract allows. README now limits the sentence to letters, Enter and L.
+  - `[low]` `[reject]` (blind-hunter) L goes by physical key (Dvorak) — `carried`: Dvorak row. Its added Backspace-remap point is the edge-case remap row below, same route.
+  - `[low]` `[reject]` (blind-hunter) A word spawning after matching letters were typed does not lock — `carried`: late-lock row. One Backspace re-runs the lock.
+  - `[low]` `[reject]` (blind-hunter) An `l` typed just after death switches the language — `carried`: post-death `l` row.
+  - `[low]` `[reject]` (blind-hunter) 199 right and 1 wrong shows 100% — `carried`: rounding row; the spec says `round`.
+  - `[low]` `[patch]` (blind-hunter) README "speed-up every 10 words" reads as faster falling and "5% sooner" hides compounding — confirmed. Both places now say the gap between new words shrinks 5% each further 10 words; fall speed stays 50 px/s.
+  - `[maybe-false]` `[defer]` (blind-hunter) Accent input is unproven although the README says accents work — `carried`: IME and AltGr rows, already deferred.
+  - `[low]` `[reject]` (blind-hunter) Backspace removes one UTF-16 unit, so `İ` needs two presses — confirmed (`"İ".toLowerCase().length` is 2); neither list holds such a letter, so it only affects a rare typo, and the fix adds a branch.
+  - `[medium]` `[patch]` (blind-hunter) Tests pass with the game loop unwired — confirmed by sabotage. Wiring test added.
+  - `[low]` `[patch]` (blind-hunter) Tests miss spawn height and random word choice — confirmed by sabotage. Both asserted.
+  - `[low]` `[patch]` (blind-hunter) Tests miss letter preventDefault, the 30-letter tail, top-bar language, "Next language", danger line and background clear — preventDefault, top-bar language and "Next language" now asserted; the other three are left (visible on first play, need new recorders).
+  - `[low]` `[patch]` (blind-hunter) The Backspace relock test sets `target = null` by hand — confirmed. The state is now reached through real keys.
+  - `[medium]` `[patch]` (verification-gap) Play time is never checked through `step()`, so WPM could always be 0 — assertion added.
+  - `[low]` `[patch]` (verification-gap) Restart never checks `playMs` and `spawnT` reset — restart from non-zero clocks now asserts both are 0.
+  - `[low]` `[patch]` (verification-gap) Nothing checks that only the locked target lights — a second word sharing the prefix is asserted unlit.
+  - `[low]` `[patch]` (verification-gap) Letter positions are never checked — x, x+CHAR_W, x+2*CHAR_W on the word y asserted.
+  - `[medium]` `[patch]` (verification-gap) rAF loop wiring unchecked — one call after load; `frame(0)` draws and queues another.
+  - `[low]` `[patch]` (verification-gap) An untargeted buffer surviving another word falling is unchecked — case added.
+  - `[low]` `[patch]` (verification-gap) Letter preventDefault unchecked — call count asserted.
+  - `[low]` `[patch]` (verification-gap) L feedback half-checked — game-over "Next language" text and ready `#status` language now asserted.
+  - `[low]` `[defer]` (verification-gap) (other finding) `docs/CODEBASE_MAP.md` does not mention Wordfall — `carried`: already deferred.
+  - `[maybe-false]` `[defer]` (edge-case-hunter) AltGr letters dropped — `carried`: already deferred medium (unverified).
+  - `[low]` `[reject]` (edge-case-hunter) A key remapped to Backspace keeps another `e.code` and does not erase — code matches `e.code` only (no real remap run); rare setup, and the fix adds a condition against the spec control-key rule.
+  - `[low]` `[reject]` (edge-case-hunter) A two-unit letter is half-erased by Backspace — same defect and reason as the blind-hunter `İ` row.
+  - `[medium]` `[patch]` (edge-case-hunter) `/` and `'` were not prevented in play, so Firefox Quick Find could take the keystrokes while words fell — confirmed by code, and Mozilla support answers say both keys open Quick Find outside text fields (not run in Firefox). Every plain one-character key is now prevented during play; tested.
+  - `[low]` `[reject]` (edge-case-hunter) Post-death `l` switches language — `carried`: post-death `l` row.
+  - `[low]` `[reject]` (edge-case-hunter) Dvorak: physical KeyL is not `l` — `carried`: Dvorak row.
+  - `[low]` `[patch]` (edge-case-hunter) The game-over `#status` left out the language, so L gave a screen reader no feedback — confirmed. It now names the next language and L; tested.
+  - `[low]` `[reject]` (edge-case-hunter) 199 right and 1 wrong shows 100% — `carried`: rounding row.
+  - `[false]` `[reject]` (edge-case-hunter) (claim) an older `car` keeps the lock while the player types `cat` — `carried`: care/car row; this is the first-match lock the intent asks for.
+
 ## Design Notes
 
 - Letters use `e.key` because `e.code` is the physical key and cannot yield `ő` or follow non-QWERTY layouts; control keys stay on `e.code` per the repo shape. Dead-key accents arrive as one composed `e.key`, so they work.
@@ -173,3 +234,30 @@ deferred:
 **Verification:** `for f in tests/test-*.mjs; do node "$f" || exit 1; done` -- all 12 suites pass after the patches. Implementer's mutants failed the tests for each patched rule. No real-keyboard browser run.
 
 **Residual risks:** AltGr and IME input on some OS/layouts untested; `docs/CODEBASE_MAP.md` needs a cartographer re-map.
+
+### Follow-up review pass (2026-11-29)
+
+**Summary:** Two small behaviour fixes, two README corrections and a round of test hardening.
+- In play, every plain one-character key now calls `preventDefault`, so `/` and `'` cannot open Firefox Quick Find.
+- The game-over `#status` now names the next game's language and says L switches it.
+
+**Files changed:**
+- `wordfall.html` -- the two fixes above.
+- `tests/test-wordfall.mjs` -- closed gaps in play time, restart clocks, loop wiring, draw positions, target-only highlight, spawn height and word choice, buffer survival, preventDefault, language feedback, end-screen score, `aria-live`; the relock case now uses real keys.
+- `README.md` -- spawn-speed wording and which keys ignore modifiers and repeats.
+
+**Review findings:** 56 findings. 23 rows patched in 16 entries. 8 rows deferred, all `carried` or restating an existing deferred item, so no new `deferred` items. 25 rows rejected; each reason is in the triage log.
+- Medium entries patched (3): play time untested, game loop wiring untested, Firefox Quick Find.
+- Low entries patched (13): restart clocks, target-only highlight, draw positions, untargeted buffer, letter preventDefault, L feedback tests, end-screen score assertion, spawn height and word choice, `aria-live` assertion, relock test, two README corrections, game-over `#status` language.
+
+**Follow-up review recommendation:** `false`. Patched entries: high 0, medium 3, low 13.
+
+**Verification:**
+- All 12 `tests/test-*.mjs` suites pass.
+- Sabotage check: 18 one-line breaks of `wordfall.html` all passed the old tests. After the patches, those 18 (the preventDefault one retargeted to the new code) and 2 more for the new fixes all fail the tests.
+- No run in a real browser or on a real keyboard in this pass. The Quick Find fix rests on Mozilla's documented behaviour and the stub tests.
+- Process deviation, both passes: the workflow requires blocking subagents, but the host ran them in the background and resumed the run when each finished.
+
+**Correction to the first pass:** its result said "8 rows patched in 6 entries" and "medium 1, low 5". Its triage log shows 9 patched rows in 7 entries: medium 1, low 6. The verdict counts line in that log is correct, and the recommendation is unaffected.
+
+**Residual risks:** AltGr and IME input are untested (deferred); the Design Notes statement that dead-key accents arrive as one composed `e.key` is likewise unproven. `docs/CODEBASE_MAP.md` still needs a cartographer re-map.

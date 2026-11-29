@@ -147,17 +147,16 @@ function backspace() {
 }
 
 function onKey(e) {
-  if (e.code === 'Backspace' || e.code === 'Space') e.preventDefault();
+  const key = e.key ?? '', plain = !e.ctrlKey && !e.metaKey && !e.altKey;
+  // During play every plain printable key is ours: Firefox opens Quick Find on / and ' and it would swallow typing
+  if (e.code === 'Backspace' || e.code === 'Space' || (state === 'playing' && plain && [...key].length === 1)) e.preventDefault();
   if (state === 'playing') {
     if (e.code === 'Backspace') return backspace();
     // e.key, not e.code: only the layout's character can be ő or follow a non-QWERTY layout
-    if (/^\p{L}$/u.test(e.key ?? '') && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) {
-      e.preventDefault();
-      type(e.key.toLowerCase());
-    }
+    if (/^\p{L}$/u.test(key) && plain && !e.repeat) type(key.toLowerCase());
     return;
   }
-  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return; // Ctrl+L is the address bar, not a language switch
+  if (e.repeat || !plain) return; // Ctrl+L is the address bar, not a language switch
   if (e.code === 'Enter' || e.code === 'NumpadEnter') start();
   else if (e.code === 'KeyL') lang = lang === 'en' ? 'hu' : 'en';
 }
@@ -239,7 +238,7 @@ function render() {
 
   setText('status', state === 'ready' ? 'Ready. Language: ' + LANG_NAME[lang] + '. Press Enter to start, L to switch language.'
     : state === 'playing' ? 'Playing. Lives: ' + lives + '.'
-    : 'Game over. Score ' + score + ', ' + wpm() + ' words per minute, accuracy ' + accuracy() + '%. Press Enter to play again.');
+    : 'Game over. Score ' + score + ', ' + wpm() + ' words per minute, accuracy ' + accuracy() + '%. Next language: ' + LANG_NAME[lang] + ', L to switch. Press Enter to play again.');
 }
 
 let last = null;
