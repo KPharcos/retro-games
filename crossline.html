@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Crossline</title>
+    <style>
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            background-color: #1b2230;
+            color: #e8edf5;
+            font-family: Arial, sans-serif;
+            user-select: none;
+        }
+        #game-container { width: min(360px, 92vw); padding: 12px 0; }
+        header { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
+        h1 { grid-column: 1 / -1; margin: 0; font-size: 28px; letter-spacing: 2px; color: #ffcf5c; }
+        .box { background: #2a3346; border-radius: 6px; padding: 4px 8px; text-align: center; min-width: 48px; }
+        .box small { display: block; font-size: 11px; color: #a9b4c8; text-transform: uppercase; }
+        .box span { font-size: 18px; font-weight: bold; font-family: 'Courier New', monospace; }
+        .buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+        button { font: inherit; cursor: pointer; }
+        .buttons button {
+            font-size: 14px; color: #1b2230; background: #9fd8e8;
+            border: 0; border-radius: 6px; padding: 6px 14px;
+        }
+        .buttons button[aria-pressed="true"] { background: #ffcf5c; box-shadow: inset 0 0 0 2px #ffcf5c, inset 0 0 0 4px #1b2230; } /* hue alone is 1.06:1; the yellow band keeps the ring off the same-coloured page */
+        #restart { margin-left: auto; }
+        button:focus-visible { outline: 3px solid #ffcf5c; outline-offset: 2px; }
+        #board {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            grid-template-rows: repeat(3, 1fr);
+            gap: 8px;
+            padding: 8px;
+            aspect-ratio: 1;
+            box-sizing: border-box;
+            background: #2a3346;
+            border-radius: 10px;
+            touch-action: manipulation;
+        }
+        .cell {
+            border: 0; border-radius: 6px; padding: 0;
+            background: #3a4560; color: #e8edf5;
+            font: bold min(64px, 16vw) 'Courier New', monospace;
+        }
+        .cell[aria-disabled="true"] { cursor: default; }
+        .cell.x { color: #9fd8e8; }
+        .cell.o { color: #ff9e7a; }
+        .cell.win { background: #ffcf5c; color: #1b2230; }
+        @media (forced-colors: active) {
+            .cell, .buttons button { border: 1px solid ButtonText; }
+            .cell.win, .buttons button[aria-pressed="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; box-shadow: none; }
+            button:focus-visible { outline-color: CanvasText; }
+        }
+        #status { min-height: 40px; line-height: 20px; margin-top: 8px; font-size: 16px; } /* two lines kept, so a wrap doesn't re-centre the page */
+        #hint { margin-top: 8px; font-size: 14px; color: #a9b4c8; }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <header>
+            <h1>Crossline</h1>
+            <div class="box"><small>Wins</small><span id="wins">0</span></div>
+            <div class="box"><small>Losses</small><span id="losses">0</span></div>
+            <div class="box"><small>Draws</small><span id="draws">0</span></div>
+        </header>
+        <div class="buttons">
+            <button id="first" aria-pressed="false">Computer starts</button>
+            <button id="easy" aria-pressed="false">Easy</button>
+            <button id="restart">Restart</button>
+        </div>
+        <div id="board" role="group" aria-label="Board, 3 by 3. You are X, the computer is O"></div>
+        <div id="status" aria-live="polite"></div>
+        <div id="hint">You are X · Click / tap / Enter / Space: mark a cell · R: restart</div>
+    </div>
+
+<script>
+const EASY_RANDOM = 0.4; // Easy: share of computer moves that take a random empty cell
+
+// ---- pure rules: a board is 9 cells of 'X', 'O' or '', index r*3+c; nothing here touches state, the DOM or Math.random ----
+const LINES = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
+
+const winLine = (board) => LINES.find(([a, b, c]) => board[a] && board[a] === board[b] && board[a] === board[c]) || null;
+
+// minimax value of a board for O, `turn` to move, `depth` plies after the board getBestMove was given;
+// alpha-beta: a value at or below alpha (or at or above beta) is only a bound, which can't change the pick
+function value(board, turn, depth, alpha, beta) {
+  const line = winLine(board);
+  if (line) return board[line[0]] === 'O' ? 10 - depth : depth - 10; // faster wins, slower losses
+  if (!board.includes('')) return 0;
+  for (let i = 0; i < 9 && alpha < beta; i++) {
+    if (board[i]) continue;
+    const next = board.slice();
+    next[i] = turn;
+    const v = value(next, turn === 'O' ? 'X' : 'O', depth + 1, alpha, beta);
+    if (turn === 'O') alpha = Math.max(alpha, v);
+    else beta = Math.min(beta, v);
+  }
+  return turn === 'O' ? alpha : beta;
+}
+
+// best cell for O to mark; lowest index on a tie, but while O is lost a tie goes to a cell that blocks an X line. -1 once a line is complete or the board is full
+function getBestMove(board) {
+  if (winLine(board) || !board.includes('')) return -1;
+  const blocks = (i) => LINES.some(l => l.includes(i) && l.filter(k => board[k] === 'X').length === 2);
+  let best = -1, bestValue = -Infinity;
+  for (let i = 0; i < 9; i++) {
+    if (board[i]) continue;
+    const next = board.slice();
+    next[i] = 'O';
+    const v = value(next, 'X', 1, bestValue - 1, Infinity); // one below the best keeps a tie exact, so a block can take it
+    if (v > bestValue || (v === bestValue && bestValue < 0 && blocks(i) && !blocks(best))) { bestValue = v; best = i; }
+  }
+  return best;
+}
+
+// ---- game shell ----
+let board;
+let computerFirst = false, easy = false;
+let wins = 0, losses = 0, draws = 0; // the human's tally, kept across rounds for this page session
+let note; // #status text
+
+const over = () => winLine(board) !== null || !board.includes('');
+const cellName = (i) => `row ${Math.floor(i / 3) + 1}, column ${i % 3 + 1}`;
+
+// tallies a round that just ended and says how; '' while it goes on
+function result() {
+  const line = winLine(board);
+  if (line && board[line[0]] === 'X') { wins++; return 'You win!'; }
+  if (line) { losses++; return 'Computer wins.'; }
+  if (!board.includes('')) { draws++; return 'Draw.'; }
+  return '';
+}
+
+function computerMove() {
+  let i;
+  if (easy && Math.random() < EASY_RANDOM) { // first draw: random or best; second: which empty cell
+    const empty = [...board.keys()].filter(j => !board[j]);
+    i = empty[Math.floor(Math.random() * empty.length)];
+  } else i = getBestMove(board);
+  board[i] = 'O';
+  note = `Computer took ${cellName(i)}. ${result() || 'Your move.'}`;
+}
+
+function reset() {
+  board = Array(9).fill('');
+  note = 'Your move.';
+  if (computerFirst) computerMove();
+}
+
+function play(i) {
+  if (board[i] || over()) return;
+  board[i] = 'X';
+  const r = result();
+  if (r) note = r;
+  else computerMove();
+  render();
+}
+
+function restart() { reset(); render(); }
+
+function onKey(e) {
+  if (e.repeat && (e.code === 'Space' || e.code === 'Enter' || e.code === 'NumpadEnter')) e.preventDefault(); // a held key must not click a focused toggle again and again
+  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return; // leave Ctrl+R to the browser
+  if (e.code === 'KeyR') restart();
+}
+
+// ---- rendering (reads game state; writes only the DOM) ----
+const $ = (id) => document.getElementById(id);
+const cellEls = Array.from({ length: 9 }, () => $('board').appendChild(document.createElement('button')));
+
+function setText(el, v) { if (el.textContent !== v) el.textContent = v; }
+function setAttr(el, k, v) { if (el.getAttribute(k) !== v) el.setAttribute(k, v); }
+
+function render() {
+  const line = winLine(board) || [], done = over();
+  board.forEach((v, i) => {
+    const el = cellEls[i], win = line.includes(i);
+    const name = 'cell' + (v ? ' ' + v.toLowerCase() : '') + (win ? ' win' : '');
+    if (el.className !== name) el.className = name;
+    setText(el, v);
+    setAttr(el, 'aria-disabled', String(Boolean(v) || done)); // filled cells, and all once the round ends, do nothing
+    setAttr(el, 'aria-label', `Row ${Math.floor(i / 3) + 1}, column ${i % 3 + 1}, ${v || 'empty'}${win ? ', winning line' : ''}`);
+  });
+  setAttr($('first'), 'aria-pressed', String(computerFirst));
+  setAttr($('easy'), 'aria-pressed', String(easy));
+  setText($('wins'), String(wins));
+  setText($('losses'), String(losses));
+  setText($('draws'), String(draws));
+  setText($('status'), note);
+}
+
+document.addEventListener('keydown', onKey);
+document.addEventListener('click', (e) => {
+  const t = e.target, i = cellEls.indexOf(t);
+  if (i >= 0) play(i);
+  else if (t?.id === 'restart') restart();
+  else if (t?.id === 'first') { computerFirst = !computerFirst; restart(); t.focus(); } // Safari doesn't focus a clicked button
+  else if (t?.id === 'easy') { easy = !easy; render(); t.focus(); } // from the computer's next move, same round
+});
+reset();
+render();
+</script>
+</body>
+</html>

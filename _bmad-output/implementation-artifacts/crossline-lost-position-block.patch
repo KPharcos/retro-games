@@ -1,0 +1,56 @@
+diff --git a/crossline.html b/crossline.html
+index 52ab7cb..36142ac 100644
+--- a/crossline.html
++++ b/crossline.html
+@@ -102,16 +102,17 @@ function value(board, turn, depth, alpha, beta) {
+   return turn === 'O' ? alpha : beta;
+ }
+ 
+-// best cell for O to mark, lowest index on a tie; -1 once a line is complete or the board is full
++// best cell for O to mark; lowest index on a tie, but while O is lost a tie goes to a cell that blocks an X line. -1 once a line is complete or the board is full
+ function getBestMove(board) {
+   if (winLine(board) || !board.includes('')) return -1;
++  const blocks = (i) => LINES.some(l => l.includes(i) && l.filter(k => board[k] === 'X').length === 2);
+   let best = -1, bestValue = -Infinity;
+   for (let i = 0; i < 9; i++) {
+     if (board[i]) continue;
+     const next = board.slice();
+     next[i] = 'O';
+-    const v = value(next, 'X', 1, bestValue, Infinity); // only a strictly better, hence exact, value moves the pick
+-    if (v > bestValue) { bestValue = v; best = i; }
++    const v = value(next, 'X', 1, bestValue - 1, Infinity); // one below the best keeps a tie exact, so a block can take it
++    if (v > bestValue || (v === bestValue && bestValue < 0 && blocks(i) && !blocks(best))) { bestValue = v; best = i; }
+   }
+   return best;
+ }
+diff --git a/tests/test-crossline.mjs b/tests/test-crossline.mjs
+index 7f7af43..e4c4e0d 100644
+--- a/tests/test-crossline.mjs
++++ b/tests/test-crossline.mjs
+@@ -99,6 +99,8 @@ assert.equal(getBestMove(B('O...XX...')), 3);
+ assert.equal(getBestMove(B('XO.X.....')), 6);
+ // Lost position: X threatens 1 and 3; every reply loses on X's next move (-8), so the tie-break takes 1, a block
+ assert.equal(getBestMove(B('O...XX.XO')), 1);
++// Two X threats (6 and 8): every reply loses, so the tie goes to a blocking cell, the lowest first
++assert.equal(getBestMove(B('XOXOX....')), 6);
+ // Over: a complete line, or a full board, gives -1
+ assert.equal(getBestMove(B('XXXOO....')), -1);
+ assert.equal(getBestMove(B('OOOXX.X..')), -1);
+@@ -145,10 +147,13 @@ const refValue = (b, turn, depth) => {
+   for (let i = 0; i < 9; i++) if (!b[i]) { const n = b.slice(); n[i] = turn; vals.push(refValue(n, turn === 'O' ? 'X' : 'O', depth + 1)); }
+   return turn === 'O' ? Math.max(...vals) : Math.min(...vals);
+ };
+-const refBest = (b) => {
+-  let best = -1, bestValue = -Infinity;
+-  for (let i = 0; i < 9; i++) if (!b[i]) { const n = b.slice(); n[i] = 'O'; const v = refValue(n, 'X', 1); if (v > bestValue) { bestValue = v; best = i; } }
+-  return best;
++const refBlocks = (b, i) => REF_LINES.some(l => l.includes(i) && l.filter(k => b[k] === 'X').length === 2);
++const refBest = (b) => { // best value; lowest index on a tie, but while O is lost a tie goes to a blocking cell
++  const vals = [];
++  for (let i = 0; i < 9; i++) if (!b[i]) { const n = b.slice(); n[i] = 'O'; vals.push([i, refValue(n, 'X', 1)]); }
++  const top = Math.max(...vals.map(([, v]) => v));
++  const tied = vals.filter(([, v]) => v === top).map(([i]) => i);
++  return (top < 0 ? tied.find(i => refBlocks(b, i)) : undefined) ?? tied[0];
+ };
+ const seen = new Set();
+ let positions = 0;
