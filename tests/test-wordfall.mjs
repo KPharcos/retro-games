@@ -1,0 +1,279 @@
+// Self-check for wordfall.html: runs its <script> in node:vm with a stub DOM and asserts the core rules.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { load } from './harness.mjs';
+
+const html = readFileSync(new URL('../wordfall.html', import.meta.url), 'utf8');
+const { run, key, listeners, texts } = load('../wordfall.html');
+// harness key() sends only code/repeat; letters need e.key too
+const press = (k, extra = {}) => listeners.keydown({ key: k, code: 'Key' + k.toUpperCase(), repeat: false, preventDefault() {}, ...extra });
+const typeStr = (s) => { for (const ch of s) press(ch); };
+const setWords = (list) => run(`words = ${JSON.stringify(list.map((text) => ({ text, x: 20, y: 100 })))}`);
+const play = () => run('start(); words = []; spawnT = 0'); // a game with an empty screen
+
+// Markup: canvas 480x640, exactly one bare <script>
+assert.match(html, /<canvas[^>]*\bwidth="480"[^>]*\bheight="640"/);
+assert.equal(html.match(/<script\b[^>]*>/g).length, 1);
+assert.match(html, /<script>/);
+
+// Word lists: 200 unique each, EN plain a-z, HU lowercase with Hungarian accents
+const en = run('EN'), hu = run('HU');
+assert.equal(en.length, 200);
+assert.equal(new Set(en).size, 200);
+assert.ok(en.every((w) => /^[a-z]+$/.test(w)), 'EN charset');
+assert.equal(hu.length, 200);
+assert.equal(new Set(hu).size, 200);
+assert.ok(hu.every((w) => /^[a-záéíóöőúüű]+$/.test(w)), 'HU charset');
+assert.ok(hu.some((w) => /[áéíóöőúüű]/.test(w)), 'HU has accents');
+
+// Ready: nothing falls; title, language and start hint drawn
+run('reset()');
+assert.equal(run('lang'), 'en');
+run('step(5000)');
+assert.deepEqual([run('state'), run('words.length'), run('playMs')], ['ready', 0, 0]);
+texts.length = 0;
+run('render()');
+for (const t of ['Wordfall', 'Language: English (L to switch)', 'Enter to start']) assert.ok(texts.includes(t), t);
+press('a');
+assert.equal(run('buffer'), '', 'letter typed while ready');
+
+// Start: Enter -> playing with one word on screen, inside the 10 px edges
+key('Enter');
+assert.deepEqual([run('state'), run('words.length'), run('lives'), run('score')], ['playing', 1, 5, 0]);
+assert.ok(run('words[0].x >= 10 && words[0].x + words[0].text.length * CHAR_W <= W - 10'));
+key('Enter');
+assert.equal(run('words.length'), 1, 'Enter restarted mid-game');
+// x bounds at the extremes of Math.random
+let rnd = 0;
+const m = load('../wordfall.html', { Math: Object.assign(Object.create(Math), { random: () => rnd }) });
+m.run('reset(); words = []; spawn()');
+assert.equal(m.run('words[0].x'), 10);
+rnd = 0.999999;
+m.run('words = []; spawn()');
+assert.ok(m.run('Math.abs(words[0].x + words[0].text.length * CHAR_W - (W - 10)) < 0.01'));
+
+// Fall: 50 px/s by dt
+play();
+setWords(['cat']);
+run('step(1000)');
+assert.equal(run('words[0].y'), 150);
+
+// Spawn: every 2000 ms from start; ramp 5% per 10 completed words, no floor
+play();
+run('step(1999)');
+assert.equal(run('words.length'), 0);
+run('step(1)');
+assert.equal(run('words.length'), 1);
+for (const [c, ms] of [[0, 2000], [9, 2000], [10, 1900], [20, 1805], [1000, 2000 * 0.95 ** 100]]) {
+  run(`completed = ${c}`);
+  assert.ok(Math.abs(run('interval()') - ms) < 1e-9, `interval at ${c}`);
+}
+run('words = []; spawnT = 0; completed = 10; step(1899)');
+assert.equal(run('words.length'), 0);
+run('step(1)');
+assert.equal(run('words.length'), 1);
+
+// Lock first: cat before car, type c -> target cat, 1 correct
+play();
+setWords(['cat', 'car']);
+press('c');
+assert.deepEqual([run('target.text'), run('correct'), run('wrong')], ['cat', 1, 0]);
+// Locked stays: a, r -> still cat, r is wrong
+typeStr('ar');
+assert.deepEqual([run('target.text'), run('buffer'), run('correct'), run('wrong')], ['cat', 'car', 2, 1]);
+// Backspace never changes counts; complete after fixing
+key('Backspace');
+assert.deepEqual([run('buffer'), run('target.text'), run('correct'), run('wrong')], ['ca', 'cat', 2, 1]);
+press('t');
+assert.deepEqual([run('words.map(w => w.text).join()'), run('score'), run('completed'), run('buffer'), run('target')],
+  ['car', 3, 1, '', null]);
+assert.equal(run('correct'), 3);
+
+// No match: x -> buffer x, no target, wrong 1
+play();
+setWords(['cat']);
+press('x');
+assert.deepEqual([run('buffer'), run('target'), run('wrong'), run('correct')], ['x', null, 1, 0]);
+
+// Backspace: emptying clears target; on empty it's a no-op; repeat allowed; preventDefault
+play();
+setWords(['cat']);
+press('c');
+let prevented = 0;
+listeners.keydown({ code: 'Backspace', repeat: true, preventDefault: () => prevented++ });
+assert.deepEqual([run('buffer'), run('target'), prevented], ['', null, 1]);
+key('Backspace');
+assert.deepEqual([run('buffer'), run('correct'), run('wrong')], ['', 1, 0]);
+// Backspace that leaves a matching buffer locks (it is a buffer change)
+play();
+setWords(['apple']);
+typeStr('ax');
+assert.equal(run('target.text'), 'apple', 'a locked apple');
+run('target = null'); // as if apple had been unlocked; the buffer change must re-run the lock
+key('Backspace');
+assert.equal(run('target.text'), 'apple');
+
+// Bottom: removed, -1 life; clears target/buffer only if it was the target
+play();
+run('words = [{ text: "cat", x: 20, y: 599 }, { text: "dog", x: 20, y: 100 }]');
+press('d');
+run('step(20)'); // cat reaches 600
+assert.deepEqual([run('words.map(w => w.text).join()'), run('lives'), run('buffer'), run('target.text')], ['dog', 4, 'd', 'dog']);
+run('words[0].y = 599.5; step(10)');
+assert.deepEqual([run('words.length'), run('lives'), run('buffer'), run('target')], [0, 3, '', null]);
+// Last life: over; two words at once never go below 0
+play();
+run('lives = 1; words = [{ text: "cat", x: 20, y: 599.9 }]; step(10)');
+assert.equal(run('state'), 'over');
+play();
+run('lives = 1; words = [{ text: "cat", x: 20, y: 599.9 }, { text: "dog", x: 20, y: 599.9 }]; step(10)');
+assert.deepEqual([run('state'), run('lives')], ['over', 0]);
+const ms = run('playMs');
+run('step(1000)');
+assert.equal(run('playMs'), ms, 'playMs counted while over');
+
+// Ignored keys: repeat letter, Ctrl/Meta/Alt+letter, digit, multi-char key
+play();
+setWords(['cat']);
+press('c', { repeat: true });
+press('c', { ctrlKey: true });
+press('c', { metaKey: true });
+press('c', { altKey: true });
+listeners.keydown({ key: '1', code: 'Digit1', repeat: false, preventDefault() {} });
+listeners.keydown({ key: 'Shift', code: 'ShiftLeft', repeat: false, preventDefault() {} });
+assert.deepEqual([run('buffer'), run('correct'), run('wrong')], ['', 0, 0]);
+// Uppercase (Shift) is lowercased
+press('C');
+assert.equal(run('buffer'), 'c');
+
+// Hungarian: kő completes, +2
+play();
+setWords(['kő']);
+listeners.keydown({ key: 'k', code: 'KeyK', repeat: false, preventDefault() {} });
+listeners.keydown({ key: 'ő', code: 'Equal', repeat: false, preventDefault() {} });
+assert.deepEqual([run('score'), run('completed'), run('words.length')], [2, 1, 0]);
+// Accents count: o does not match ő
+play();
+setWords(['kő']);
+typeStr('ko');
+assert.equal(run('wrong'), 1);
+
+// Language toggle: L in ready/over flips; in playing it's a letter; next game uses the list
+run('reset()');
+key('KeyL');
+assert.equal(run('lang'), 'hu');
+key('KeyL', true);
+assert.equal(run('lang'), 'hu', 'repeat toggled');
+key('Enter');
+assert.ok(run('HU.includes(words[0].text)'));
+setWords(['lap']);
+press('l');
+assert.deepEqual([run('lang'), run('buffer')], ['hu', 'l']);
+run('state = "over"');
+key('KeyL');
+assert.equal(run('lang'), 'en');
+key('Enter');
+assert.ok(run('EN.includes(words[0].text)'));
+
+// Ctrl/Meta/Alt chords on ready/over do nothing (Ctrl+L is the address bar); NumpadEnter starts
+run('reset()');
+for (const mod of ['ctrlKey', 'metaKey', 'altKey'])
+  for (const code of ['KeyL', 'Enter', 'NumpadEnter'])
+    listeners.keydown({ code, key: code === 'KeyL' ? 'l' : 'Enter', repeat: false, [mod]: true, preventDefault() {} });
+assert.deepEqual([run('state'), run('lang')], ['ready', 'en']);
+key('NumpadEnter');
+assert.equal(run('state'), 'playing');
+run('state = "over"');
+key('NumpadEnter');
+assert.deepEqual([run('state'), run('score'), run('lives')], ['playing', 0, 5]);
+
+// Space during play: no page scroll, not typed
+play();
+setWords(['él']);
+prevented = 0;
+listeners.keydown({ key: ' ', code: 'Space', repeat: false, preventDefault: () => prevented++ });
+assert.deepEqual([prevented, run('buffer'), run('correct'), run('wrong')], [1, '', 0, 0]);
+// Dead key: ignored; the composed letter that follows is typed
+listeners.keydown({ key: 'Dead', code: 'Quote', repeat: false, preventDefault() {} });
+assert.deepEqual([run('buffer'), run('correct'), run('wrong')], ['', 0, 0]);
+listeners.keydown({ key: 'é', code: 'KeyE', repeat: false, preventDefault() {} });
+assert.deepEqual([run('buffer'), run('target.text'), run('correct')], ['é', 'él', 1]);
+
+// End stats: 2 words in 60 s, 9 correct, 1 wrong -> WPM 2, Accuracy 90%
+run('state = "over"; score = 7; completed = 2; playMs = 60000; correct = 9; wrong = 1');
+assert.deepEqual([run('wpm()'), run('accuracy()')], [2, 90]);
+texts.length = 0;
+run('render()');
+for (const t of ['Game Over', 'Score: 7', 'WPM: 2', 'Accuracy: 90%', 'Enter to play again']) assert.ok(texts.includes(t), t);
+run('completed = 0; playMs = 0; correct = 0; wrong = 0');
+assert.deepEqual([run('wpm()'), run('accuracy()')], [0, 0]);
+// Restart from over: fresh game, chosen language kept
+key('KeyL');
+key('Enter');
+assert.deepEqual([run('state'), run('score'), run('lives'), run('completed'), run('lang'), run('words.length')], ['playing', 0, 5, 0, 'hu', 1]);
+
+// Render: read-only; target prefix lit, input line drawn; HUD
+play();
+setWords(['cat', 'car']);
+typeStr('ca');
+const snap = () => run('JSON.stringify([state, words, target, buffer, score, lives, completed, correct, wrong, spawnT, playMs, lang])');
+const before = snap();
+texts.length = 0;
+run('render()');
+assert.equal(snap(), before, 'render() changed state');
+for (const t of ['ca', 'Score: 0', 'Lives: 5', 'HU']) assert.ok(texts.includes(t), t);
+
+// Colours: the lit prefix and a mismatching input line use the highlight / error colours
+const calls = [];
+const c = load('../wordfall.html', { document: {
+  getElementById: () => ({ textContent: '', getContext: () => new Proxy({}, {
+    get: (o, k) => (k === 'fillText' ? (t) => calls.push([t, o.fillStyle]) : k in o ? o[k] : () => {}),
+    set: (o, k, v) => { o[k] = v; return true; },
+  }) }),
+  addEventListener: () => {},
+} });
+c.run('start(); words = [{ text: "cat", x: 20, y: 100 }]; type("c")');
+calls.length = 0;
+c.run('render()');
+const col = (t) => calls.find(([s]) => s === t)?.[1];
+assert.equal(col('c'), c.run('COL.hit'), 'typed letter not highlighted');
+assert.equal(col('a'), c.run('COL.text'));
+c.run('type("a")');
+calls.length = 0;
+c.run('render()');
+assert.equal(col('ca'), c.run('COL.hit'), 'matching input line not highlighted');
+c.run('backspace(); type("x")');
+calls.length = 0;
+c.run('render()');
+assert.equal(col('cx'), c.run('COL.bad'), 'mismatch not in error colour');
+assert.equal(col('c'), c.run('COL.hit'), 'matching prefix lost its highlight');
+assert.equal(col('a'), c.run('COL.text'), 'letter after the mismatch lit');
+
+// frame() caps dt at 100 ms
+play();
+setWords(['cat']);
+run('last = null; frame(0); frame(5000)');
+assert.equal(run('words[0].y'), 105);
+
+// #status (aria-live) is written only on change
+const els = {}, writes = {}, docListeners = {};
+const g = load('../wordfall.html', { document: {
+  getElementById: (id) => (els[id] ??= (() => {
+    let text = '';
+    writes[id] = 0;
+    return { getContext: () => new Proxy({}, { get: () => () => {}, set: () => true }), get textContent() { return text; }, set textContent(v) { text = v; writes[id]++; } };
+  })()),
+  addEventListener: (type, fn) => { docListeners[type] = fn; },
+} });
+g.run('render(); render()');
+assert.match(els.status.textContent, /^Ready/);
+assert.equal(writes.status, 1, 'live region rewritten every render');
+docListeners.keydown({ code: 'Enter', repeat: false, preventDefault() {} });
+g.run('render(); render()');
+assert.equal(els.status.textContent, 'Playing. Lives: 5.');
+assert.equal(writes.status, 2);
+g.run('lives = 1; words = [{ text: "cat", x: 20, y: 599.9 }]; step(10); render(); render()');
+assert.match(els.status.textContent, /^Game over\. Score 0, 0 words per minute, accuracy 0%/);
+assert.equal(writes.status, 3);
+
+console.log('all wordfall tests passed');

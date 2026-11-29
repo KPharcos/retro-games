@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Wordfall</title>
+    <style>
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            background-color: #0b1418;
+            font-family: Arial, sans-serif;
+            user-select: none;
+        }
+        canvas {
+            border: 2px solid #2a3b40;
+            background-color: #12222a;
+            max-width: 100%;
+            max-height: 80vh;
+        }
+        #game-container {
+            text-align: center;
+        }
+        #status {
+            color: white;
+            font-size: 16px;
+            min-height: 20px;
+            margin-top: 8px;
+        }
+        #hint {
+            color: #aaa;
+            font-size: 14px;
+            margin-top: 8px;
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <canvas id="gameCanvas" width="480" height="640" role="img" aria-label="Wordfall game: type the falling words before they reach the line"></canvas>
+        <div id="status" aria-live="polite"></div>
+        <div id="hint">Type the words · Backspace: erase · Enter: start · L: language (between games)</div>
+    </div>
+
+<script>
+const W = 480, H = 640, DANGER = 600, TOP = 56, CHAR_W = 14, EDGE = 10;
+const SPEED = 50, LIVES = 5, SPAWN0 = 2000; // px/s, lives, ms
+const EN = [
+  'about', 'after', 'again', 'air', 'all', 'always', 'and', 'answer', 'any', 'away', 'baby', 'back', 'ball',
+  'be', 'bed', 'big', 'bird', 'black', 'blue', 'book', 'boy', 'call', 'can', 'car', 'cat', 'children', 'city',
+  'cold', 'come', 'day', 'do', 'dog', 'door', 'down', 'early', 'earth', 'eat', 'end', 'every', 'eye', 'face',
+  'fall', 'family', 'fast', 'father', 'find', 'fire', 'first', 'fish', 'food', 'friend', 'game', 'give', 'go',
+  'good', 'great', 'green', 'grow', 'hand', 'happy', 'hard', 'have', 'hear', 'help', 'high', 'home', 'house',
+  'how', 'idea', 'in', 'job', 'jump', 'just', 'keep', 'kind', 'know', 'land', 'large', 'last', 'learn',
+  'leave', 'light', 'line', 'little', 'live', 'long', 'look', 'love', 'make', 'man', 'many', 'money', 'mother',
+  'move', 'name', 'near', 'never', 'new', 'night', 'number', 'old', 'one', 'only', 'open', 'other', 'out',
+  'over', 'paper', 'people', 'place', 'play', 'point', 'question', 'quick', 'quiet', 'rain', 'read', 'red',
+  'right', 'river', 'road', 'room', 'run', 'same', 'school', 'sea', 'see', 'she', 'show', 'small', 'some',
+  'song', 'sound', 'start', 'still', 'story', 'sun', 'table', 'take', 'talk', 'tell', 'the', 'them', 'then',
+  'there', 'these', 'they', 'thing', 'think', 'this', 'three', 'time', 'to', 'today', 'too', 'tree', 'try',
+  'turn', 'two', 'under', 'until', 'up', 'us', 'use', 'very', 'voice', 'visit', 'walk', 'want', 'warm', 'was',
+  'watch', 'water', 'way', 'we', 'well', 'went', 'were', 'what', 'when', 'where', 'which', 'white', 'who',
+  'why', 'will', 'with', 'word', 'work', 'world', 'would', 'write', 'year', 'yes', 'yellow', 'you', 'young',
+  'your', 'zero', 'zoo'
+];
+const HU = [
+  'alma', 'autó', 'ablak', 'ajtó', 'asztal', 'szék', 'ház', 'kert', 'fa', 'virág', 'víz', 'tűz', 'föld', 'ég',
+  'nap', 'hold', 'csillag', 'felhő', 'eső', 'hó', 'szél', 'kő', 'hegy', 'völgy', 'folyó', 'tó', 'tenger',
+  'erdő', 'mező', 'út', 'utca', 'város', 'falu', 'iskola', 'könyv', 'toll', 'papír', 'levél', 'kép', 'zene',
+  'dal', 'tánc', 'játék', 'labda', 'kutya', 'macska', 'ló', 'tehén', 'disznó', 'birka', 'kecske', 'nyúl',
+  'róka', 'farkas', 'medve', 'madár', 'hal', 'béka', 'kígyó', 'egér', 'méh', 'lepke', 'kenyér', 'tej', 'sajt',
+  'vaj', 'tojás', 'hús', 'leves', 'só', 'cukor', 'méz', 'bor', 'sör', 'kávé', 'tea', 'gyümölcs', 'körte',
+  'szilva', 'barack', 'szőlő', 'dinnye', 'répa', 'krumpli', 'hagyma', 'paprika', 'paradicsom', 'bab', 'borsó',
+  'kéz', 'láb', 'fej', 'fül', 'szem', 'orr', 'száj', 'fog', 'haj', 'szív', 'anya', 'apa', 'fiú', 'lány',
+  'testvér', 'barát', 'ember', 'gyerek', 'család', 'nő', 'férfi', 'király', 'orvos', 'tanár', 'diák', 'munka',
+  'pénz', 'idő', 'óra', 'perc', 'év', 'hét', 'reggel', 'este', 'éjjel', 'tavasz', 'nyár', 'ősz', 'tél',
+  'piros', 'kék', 'zöld', 'sárga', 'fehér', 'fekete', 'barna', 'szürke', 'nagy', 'kicsi', 'hosszú', 'rövid',
+  'magas', 'alacsony', 'meleg', 'hideg', 'új', 'régi', 'jó', 'rossz', 'szép', 'gyors', 'lassú', 'erős',
+  'gyenge', 'boldog', 'okos', 'vidám', 'csendes', 'hangos', 'édes', 'savanyú', 'keserű', 'friss', 'tiszta',
+  'piszkos', 'könnyű', 'nehéz', 'megy', 'jön', 'eszik', 'iszik', 'alszik', 'ír', 'olvas', 'fut', 'ugrik',
+  'úszik', 'repül', 'beszél', 'mond', 'lát', 'hall', 'tud', 'akar', 'szeret', 'ad', 'kap', 'vesz', 'főz',
+  'mos', 'nevet', 'sír', 'ül', 'áll', 'fekszik', 'nyit', 'zár', 'hajó', 'vonat', 'busz', 'bicikli'
+];
+
+let lang = 'en'; // kept across games; picks the list for the next spawns
+let state, words, target, buffer, score, lives, completed, correct, wrong, spawnT, playMs;
+
+function reset() {
+  state = 'ready';
+  words = []; target = null; buffer = '';
+  score = 0; lives = LIVES; completed = 0; correct = 0; wrong = 0;
+  spawnT = 0; playMs = 0;
+}
+
+const interval = () => SPAWN0 * 0.95 ** Math.floor(completed / 10);
+const wpm = () => (playMs ? Math.round(completed / (playMs / 60000)) : 0);
+const accuracy = () => (correct + wrong ? Math.round(100 * correct / (correct + wrong)) : 0);
+
+function spawn() {
+  const list = lang === 'hu' ? HU : EN;
+  const text = list[Math.floor(Math.random() * list.length)];
+  const x = EDGE + Math.random() * (W - 2 * EDGE - text.length * CHAR_W);
+  words.push({ text, x, y: TOP });
+}
+
+function start() { reset(); state = 'playing'; spawn(); }
+
+function step(dt) {
+  if (state !== 'playing') return;
+  playMs += dt;
+  for (const w of words) w.y += SPEED * dt / 1000;
+  const fallen = words.filter(w => w.y >= DANGER);
+  if (fallen.length) {
+    words = words.filter(w => w.y < DANGER);
+    if (fallen.includes(target)) { target = null; buffer = ''; }
+    lives = Math.max(0, lives - fallen.length);
+    if (!lives) { state = 'over'; return; }
+  }
+  spawnT += dt;
+  while (spawnT >= interval()) { spawnT -= interval(); spawn(); }
+}
+
+// Runs after every buffer change: lock the first word (spawn order) the buffer starts, unless one is locked.
+function lock() {
+  if (!buffer) target = null;
+  else if (!target) target = words.find(w => w.text.startsWith(buffer)) ?? null;
+}
+
+function type(ch) {
+  buffer += ch;
+  lock();
+  if (target && target.text.startsWith(buffer)) correct++; else wrong++;
+  if (target && buffer === target.text) {
+    words = words.filter(w => w !== target);
+    score += target.text.length;
+    completed++;
+    buffer = ''; target = null;
+  }
+}
+
+function backspace() {
+  if (!buffer) return;
+  buffer = buffer.slice(0, -1);
+  lock();
+}
+
+function onKey(e) {
+  if (e.code === 'Backspace' || e.code === 'Space') e.preventDefault();
+  if (state === 'playing') {
+    if (e.code === 'Backspace') return backspace();
+    // e.key, not e.code: only the layout's character can be ő or follow a non-QWERTY layout
+    if (/^\p{L}$/u.test(e.key ?? '') && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) {
+      e.preventDefault();
+      type(e.key.toLowerCase());
+    }
+    return;
+  }
+  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return; // Ctrl+L is the address bar, not a language switch
+  if (e.code === 'Enter' || e.code === 'NumpadEnter') start();
+  else if (e.code === 'KeyL') lang = lang === 'en' ? 'hu' : 'en';
+}
+
+// ---- rendering (reads state only) ----
+const ctx = document.getElementById('gameCanvas').getContext('2d');
+
+function setText(id, v) { const el = document.getElementById(id); if (el.textContent !== v) el.textContent = v; }
+
+const LANG_NAME = { en: 'English', hu: 'Hungarian' };
+const COL = { text: '#d8e6e3', hit: '#ffcf5a', bad: '#ff6b6b', dim: '#6f8a8f' };
+
+// One glyph per CHAR_W cell, so the word's width is known without measureText.
+function drawWord(text, x, y, lit) {
+  for (let i = 0; i < text.length; i++) {
+    ctx.fillStyle = i < lit ? COL.hit : COL.text;
+    ctx.fillText(text[i], x + i * CHAR_W, y);
+  }
+}
+
+function render() {
+  ctx.fillStyle = '#12222a';
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#0d1a20'; // HUD band and input band
+  ctx.fillRect(0, 0, W, 32);
+  ctx.fillRect(0, DANGER, W, H - DANGER);
+  ctx.fillStyle = COL.bad; // danger line
+  ctx.fillRect(0, DANGER - 2, W, 2);
+
+  ctx.font = 'bold 22px monospace';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'bottom';
+  for (const w of words) {
+    let lit = 0;
+    if (w === target) while (lit < buffer.length && buffer[lit] === w.text[lit]) lit++;
+    drawWord(w.text, w.x, w.y, lit);
+  }
+
+  const ok = target && target.text.startsWith(buffer);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = ok ? COL.hit : COL.bad;
+  if (buffer) ctx.fillText(buffer.slice(-30), W / 2, (DANGER + H) / 2); // shortcut: long typo runs show only their tail
+
+  ctx.font = '16px Arial';
+  ctx.fillStyle = COL.text;
+  ctx.textAlign = 'left';
+  ctx.fillText('Score: ' + score, 12, 16);
+  ctx.textAlign = 'center';
+  ctx.fillText(lang.toUpperCase(), W / 2, 16);
+  ctx.textAlign = 'right';
+  ctx.fillText('Lives: ' + lives, W - 12, 16);
+
+  ctx.textAlign = 'center';
+  if (state === 'ready') {
+    ctx.fillStyle = COL.text;
+    ctx.font = 'bold 44px monospace';
+    ctx.fillText('Wordfall', W / 2, 220);
+    ctx.font = '20px Arial';
+    ctx.fillText('Language: ' + LANG_NAME[lang] + ' (L to switch)', W / 2, 300);
+    ctx.fillStyle = COL.hit;
+    ctx.fillText('Enter to start', W / 2, 350);
+  } else if (state === 'over') {
+    ctx.fillStyle = 'rgba(0,0,0,0.65)';
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = COL.text;
+    ctx.font = 'bold 36px Arial';
+    ctx.fillText('Game Over', W / 2, 200);
+    ctx.font = '22px Arial';
+    ctx.fillText('Score: ' + score, W / 2, 260);
+    ctx.fillText('WPM: ' + wpm(), W / 2, 295);
+    ctx.fillText('Accuracy: ' + accuracy() + '%', W / 2, 330);
+    ctx.font = '18px Arial';
+    ctx.fillStyle = COL.dim;
+    ctx.fillText('Next language: ' + LANG_NAME[lang] + ' (L to switch)', W / 2, 390);
+    ctx.fillStyle = COL.hit;
+    ctx.fillText('Enter to play again', W / 2, 425);
+  }
+
+  setText('status', state === 'ready' ? 'Ready. Language: ' + LANG_NAME[lang] + '. Press Enter to start, L to switch language.'
+    : state === 'playing' ? 'Playing. Lives: ' + lives + '.'
+    : 'Game over. Score ' + score + ', ' + wpm() + ' words per minute, accuracy ' + accuracy() + '%. Press Enter to play again.');
+}
+
+let last = null;
+function frame(t) {
+  if (last !== null) step(Math.min(t - last, 100)); // cap: a backgrounded tab resumes with one short step, not a jump
+  last = t;
+  render();
+  requestAnimationFrame(frame);
+}
+
+document.addEventListener('keydown', onKey);
+reset();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

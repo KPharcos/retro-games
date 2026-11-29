@@ -15,12 +15,13 @@ Small retro browser games. Each game is one self-contained HTML file with no bui
 | Snake | `snake.html` | Classic grid snake on a 20x20 board, with a saved high score, optional wrap-around walls (T) and pause (keyboard only) |
 | Stackfall | `stackfall.html` | An original falling-blocks puzzle on a 10x20 board, with a 7-bag, next preview, hold and ghost (keyboard only) |
 | Twofold | `twofold.html` | An original sliding-merge number puzzle on a 4x4 board, with one-step undo and a saved best score (keyboard or swipe) |
+| Wordfall | `wordfall.html` | An original falling-words typing game: type each word before it reaches the line, with 5 lives, a speed-up every 10 words, WPM and accuracy at the end, and an English or Hungarian word list (keyboard only) |
 
 ## Play
 
-Play online: [Bricklash](https://kpharcos.github.io/retro-games/bricklash.html) · [Crossline](https://kpharcos.github.io/retro-games/crossline.html) · [Echopad](https://kpharcos.github.io/retro-games/echopad.html) · [Gapwing](https://kpharcos.github.io/retro-games/gapwing.html) · [Minefield](https://kpharcos.github.io/retro-games/minefield.html) · [Molebop](https://kpharcos.github.io/retro-games/molebop.html) · [Pairflip](https://kpharcos.github.io/retro-games/pairflip.html) · [Rallyline](https://kpharcos.github.io/retro-games/rallyline.html) · [Snake](https://kpharcos.github.io/retro-games/snake.html) · [Stackfall](https://kpharcos.github.io/retro-games/stackfall.html) · [Twofold](https://kpharcos.github.io/retro-games/twofold.html)
+Play online: [Bricklash](https://kpharcos.github.io/retro-games/bricklash.html) · [Crossline](https://kpharcos.github.io/retro-games/crossline.html) · [Echopad](https://kpharcos.github.io/retro-games/echopad.html) · [Gapwing](https://kpharcos.github.io/retro-games/gapwing.html) · [Minefield](https://kpharcos.github.io/retro-games/minefield.html) · [Molebop](https://kpharcos.github.io/retro-games/molebop.html) · [Pairflip](https://kpharcos.github.io/retro-games/pairflip.html) · [Rallyline](https://kpharcos.github.io/retro-games/rallyline.html) · [Snake](https://kpharcos.github.io/retro-games/snake.html) · [Stackfall](https://kpharcos.github.io/retro-games/stackfall.html) · [Twofold](https://kpharcos.github.io/retro-games/twofold.html) · [Wordfall](https://kpharcos.github.io/retro-games/wordfall.html)
 
-You can also clone the repo and open `bricklash.html`, `crossline.html`, `echopad.html`, `gapwing.html`, `minefield.html`, `molebop.html`, `pairflip.html`, `rallyline.html`, `snake.html`, `stackfall.html` or `twofold.html` in a browser.
+You can also clone the repo and open `bricklash.html`, `crossline.html`, `echopad.html`, `gapwing.html`, `minefield.html`, `molebop.html`, `pairflip.html`, `rallyline.html`, `snake.html`, `stackfall.html`, `twofold.html` or `wordfall.html` in a browser.
 
 ### Bricklash controls
 
@@ -172,12 +173,25 @@ Twofold is DOM-based: tiles are positioned `<div>`s that slide with a CSS transi
 
 Twofold needs a browser from about 2022 or later (it uses CSS `scale` in keyframes, `aspect-ratio` and `Object.hasOwn`).
 
+### Wordfall controls
+
+| Input | Action |
+|---|---|
+| Letter keys | Type into the input line under the danger line |
+| Backspace | Erase the last typed letter (holding it repeats) |
+| Enter | Start a game; after game over, start a new one |
+| L | Switch between the English and Hungarian word lists, on the start and game-over screens only (during a game L is a letter) |
+
+Words fall from the top at 50 px/s. The first word, in the order they appeared, that starts with what you typed becomes the target and lights up letter by letter; it stays the target until you finish it, it reaches the line, or you erase everything you typed. Wrong letters stay in the input line, shown in red, until you erase them. A finished word scores its length. A word that reaches the line costs one of 5 lives, and the game ends at 0. A new word falls every 2 s, 5% sooner for every 10 words finished, with no lower limit. The game-over screen shows the score, words per minute (words finished per minute of play) and accuracy (correct letters as a share of all letters typed; Backspace does not count). Letters are read from the key's character, not its position, so accented letters such as ő and other keyboard layouts work, but accents must match. Uppercase is read as lowercase; keys held down with Ctrl, Alt or Meta, and held-down repeats, are ignored. There is no pause, sound, touch control or saved score.
+
+Wordfall needs a browser from about 2020 or later (it uses `??` and Unicode property escapes in regular expressions).
+
 ## Tests
 
 The tests need Node 18+ and nothing else:
 
 ```sh
-node tests/test-bricklash.mjs && node tests/test-crossline.mjs && node tests/test-echopad.mjs && node tests/test-gapwing.mjs && node tests/test-minefield.mjs && node tests/test-molebop.mjs && node tests/test-pairflip.mjs && node tests/test-rallyline.mjs && node tests/test-snake.mjs && node tests/test-stackfall.mjs && node tests/test-twofold.mjs
+node tests/test-bricklash.mjs && node tests/test-crossline.mjs && node tests/test-echopad.mjs && node tests/test-gapwing.mjs && node tests/test-minefield.mjs && node tests/test-molebop.mjs && node tests/test-pairflip.mjs && node tests/test-rallyline.mjs && node tests/test-snake.mjs && node tests/test-stackfall.mjs && node tests/test-twofold.mjs && node tests/test-wordfall.mjs
 ```
 
 `tests/harness.mjs` loads a game's inline `<script>` into `node:vm` with a stub DOM, so the tests can drive game state and key presses directly. GitHub Actions (`.github/workflows/test.yml`) runs every `tests/test-*.mjs` on pushes to `main` and on pull requests.
