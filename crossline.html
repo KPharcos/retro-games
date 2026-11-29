@@ -17,8 +17,8 @@
             user-select: none;
         }
         #game-container { width: min(360px, 92vw); padding: 12px 0; }
-        header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
-        h1 { margin: 0 auto 0 0; font-size: 28px; letter-spacing: 2px; color: #ffcf5c; }
+        header { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
+        h1 { grid-column: 1 / -1; margin: 0; font-size: 28px; letter-spacing: 2px; color: #ffcf5c; }
         .box { background: #2a3346; border-radius: 6px; padding: 4px 8px; text-align: center; min-width: 48px; }
         .box small { display: block; font-size: 11px; color: #a9b4c8; text-transform: uppercase; }
         .box span { font-size: 18px; font-weight: bold; font-family: 'Courier New', monospace; }
@@ -28,7 +28,7 @@
             font-size: 14px; color: #1b2230; background: #9fd8e8;
             border: 0; border-radius: 6px; padding: 6px 14px;
         }
-        .buttons button[aria-pressed="true"] { background: #ffcf5c; }
+        .buttons button[aria-pressed="true"] { background: #ffcf5c; box-shadow: inset 0 0 0 2px #ffcf5c, inset 0 0 0 4px #1b2230; } /* hue alone is 1.06:1; the yellow band keeps the ring off the same-coloured page */
         #restart { margin-left: auto; }
         button:focus-visible { outline: 3px solid #ffcf5c; outline-offset: 2px; }
         #board {
@@ -52,7 +52,12 @@
         .cell.x { color: #9fd8e8; }
         .cell.o { color: #ff9e7a; }
         .cell.win { background: #ffcf5c; color: #1b2230; }
-        #status { min-height: 20px; margin-top: 8px; font-size: 16px; }
+        @media (forced-colors: active) {
+            .cell, .buttons button { border: 1px solid ButtonText; }
+            .cell.win, .buttons button[aria-pressed="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; box-shadow: none; }
+            button:focus-visible { outline-color: CanvasText; }
+        }
+        #status { min-height: 40px; line-height: 20px; margin-top: 8px; font-size: 16px; } /* two lines kept, so a wrap doesn't re-centre the page */
         #hint { margin-top: 8px; font-size: 14px; color: #a9b4c8; }
     </style>
 </head>
@@ -71,7 +76,7 @@
         </div>
         <div id="board" role="group" aria-label="Board, 3 by 3. You are X, the computer is O"></div>
         <div id="status" aria-live="polite"></div>
-        <div id="hint">Click / Enter / Space: mark a cell · R: restart</div>
+        <div id="hint">You are X · Click / tap / Enter / Space: mark a cell · R: restart</div>
     </div>
 
 <script>

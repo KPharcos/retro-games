@@ -5,7 +5,7 @@ created: '2026-11-29'
 status: 'done'
 baseline_revision: 'cf9742942a5b9ca4cb98213ebe663bc6ca2013f4'
 review_loop_iteration: 0
-followup_review_recommended: true
+followup_review_recommended: false
 context: ['{project-root}/CLAUDE.md']
 warnings: ['oversized']
 deferred:
@@ -36,6 +36,13 @@ deferred:
       Review pass 1 (blind-hunter). The order was already non-alphabetical before this change (Twofold; Echopad; ...). Agent-context file, so deferred.
     location: >-
       CLAUDE.md (Stack line, turn-based paragraph)
+    severity: low
+  - summary: >-
+      docs/CODEBASE_MAP.md still lists the Crossline spec as "status: in-progress, no review pass yet".
+    evidence: |-
+      Review pass 2 (blind-hunter), confirmed. The line was written during implementation; the spec has since logged two review passes. Agent-context doc: refresh with cartographer.
+    location: >-
+      docs/CODEBASE_MAP.md:128
     severity: low
 ---
 
@@ -127,6 +134,46 @@ deferred:
   - `[false]` `[reject]` (blind-hunter) Focus stays on the last cell after a round — the cell stays focusable and Restart is one Tab away; nothing is stranded.
   - `[low]` `[reject]` (blind-hunter) AI repeats the same game — the spec'd lowest-index tie-break; the intent asks only that it never lose; varying ties adds a candidates helper and randomness.
 
+### 2026-11-29 — Review pass (follow-up)
+- verdicts: 36 findings — high 0, medium 3, low 27, false 5, maybe-false 1
+- findings:
+  - `[low]` `[reject]` (edge-case) One mark completing two lines highlights only the first — real (`winLine` returns the first match), but it needs Easy and a double-line ninth mark; the intent asks to highlight "the winning line", one full line is shown, and the fix adds a second line scan in `render()`.
+  - `[low]` `[patch]` (edge-case) Status wraps at 320–360 px and the centred page re-centres — confirmed in headless Chrome (board top 214.8 → 206.8 at 320 px; on the end message at 344 and 360 px); `#status` now reserves two 20 px lines and board top is constant at all 10 viewports probed.
+  - `[medium]` `[patch]` (edge-case) Forced-colors mode erases the win highlight, pressed state and cell borders — confirmed: every cell and toggle computed black text on white with no border; added a forced-colors block (borders, `Highlight`, `CanvasText` focus ring, no shadow); computed styles and a screenshot now show grid, winning cells and pressed toggle.
+  - `[low]` `[reject]` (edge-case) Ctrl/Alt/Meta + Enter/Space on a focused button still clicks — confirmed with synthetic DevTools key events; native button behaviour, a chord on a focused cell is unlikely in everyday use, and the fix adds a branch to `onKey`.
+  - `[low]` `[patch]` (edge-case) Easy off mid-round can leave X a winning move although the README says the best is a draw — true by code (`play()` tallies X's line before O replies); the behaviour is spec'd, so the README claims are now limited to rounds played entirely with Easy off.
+  - `[low]` `[reject]` (intent-alignment) With two X threats `getBestMove` can block neither, against the matrix row "blocks one (slower loss)" — confirmed independently: 166 of 508 boards (`XOXOX....` → 5), single threats 976/976 blocked. Every reply scores -8, so no block is slower; the code follows this contract's scoring and lowest-index tie rules and the original request's depth scoring. Rewording the row or preferring a block both need an edit to this spec, so rejected by rule. Not routed intent_gap: the request is met, no result changes under correct X play, and that route would revert the whole game. Left to the user as an open decision.
+  - `[low]` `[patch]` (intent-alignment) Never-loses does not hold once Easy is switched off mid-round — same root as the Easy-off row above; README qualified.
+  - `[low]` `[reject]` (intent-alignment) Only the first of two completed lines is highlighted — same root and reason as the first row.
+  - `[false]` `[reject]` (intent-alignment) With Easy on the opening need not be cell 0 — "index 0 by tie-break" describes `getBestMove`; Easy makes any computer move random 40% of the time, as the intent asks.
+  - `[false]` `[reject]` (intent-alignment) The win highlight is colour only — in normal mode a winning cell's background differs from a plain one at 6.51:1, a lightness change visible without hue; the forced-colors loss is the third row.
+  - `[false]` `[reject]` (intent-alignment) The never-loses walk calls `play()` and judges with the app's `winLine` — the click path is covered by the `tap()` cases, and the auditor's own mutations show breaking any of the 8 lines fails the suite.
+  - `[false]` `[reject]` (intent-alignment) Draw tally and status asserted only when the human starts — no starter-specific draw code exists; `result()`'s draw branch and `computerMove()`'s status template are both asserted.
+  - `[low]` `[patch]` (intent-alignment) Read-only `render()` not checked against state — added a state snapshot around `render()` at the start and after a computer win.
+  - `[maybe-false]` `[defer]` (intent-alignment) Tests never render in a browser — carried; already deferred as medium (unverified).
+  - `[low]` `[patch]` (intent-alignment) The Draws box wraps to a second row — confirmed at every width from 320 to 1280 px, caused by pass 1's `flex-wrap` patch, which was checked only for overflow; the header is now a title row over a three-column tally grid.
+  - `[false]` `[reject]` (intent-alignment) Additions beyond the contract (`aria-disabled`, held-key prevent, toggle focus, labels, hint, colour classes, docs) — a descriptive inventory with no bad outcome claimed or found.
+  - `[low]` `[reject]` (blind-hunter) The AI often blocks neither of two threats — same root and reason as the two-threat row above.
+  - `[low]` `[reject]` (blind-hunter) The lost-position fixture hides that — same root; a different fixture would pin whichever rule the spec settles on. The new reference-minimax test pins the current lowest-index rule.
+  - `[low]` `[patch]` (blind-hunter) "Never loses" claim too broad — same root as the Easy-off row; README qualified.
+  - `[low]` `[patch]` (blind-hunter) README omits that Restart and R also drop a round uncounted — confirmed; README now names all three.
+  - `[low]` `[patch]` (blind-hunter) Pressed toggles differ by hue only (1.06:1) — added an inset ring. The first version, as I specified it, matched the page colour and only made the button look smaller (zoomed screenshot); now a yellow band sits over the dark ring.
+  - `[low]` `[patch]` (blind-hunter) Board jumps on narrow phones — same root as the status-wrap row; same fix.
+  - `[low]` `[reject]` (blind-hunter) A short landscape screen needs scrolling — confirmed at 667x375 (status bottom 536 px before this pass, 548 px after); the page scrolls so nothing is lost, landscape play is unlikely, and a height cap adds a new sizing rule.
+  - `[low]` `[patch]` (blind-hunter) The page never says "You are X" and the hint omits tap — the hint now says both.
+  - `[low]` `[patch]` (blind-hunter) Tests protect neither the layout and a11y rules nor read-only `render()` — added source-text pins and the state snapshot.
+  - `[low]` `[patch]` (blind-hunter) Tests don't limit `preventDefault` — added held Tab, held ArrowDown and fresh Space asserts.
+  - `[low]` `[patch]` (blind-hunter) Orphan test comment — moved to the tally assert.
+  - `[low]` `[defer]` (blind-hunter) The map lists the spec as in-progress with no review — confirmed; agent-context doc; deferred.
+  - `[low]` `[defer]` (blind-hunter) Map `last_mapped` is in the future — carried (pass 1 metadata row); the reviewer adds that a too-late stamp could make a refresh skip commits.
+  - `[low]` `[defer]` (blind-hunter) Map's AI check claim is misleading — carried (pass 1 pruning-claim row).
+  - `[low]` `[defer]` (blind-hunter) CLAUDE.md guidance doesn't fit Crossline — carried (pass 1 CLAUDE.md row).
+  - `[medium]` `[patch]` (verification-gap) A winning ninth mark is never tested — added an Easy ninth-mark win; checking the full board first now fails the suite.
+  - `[medium]` `[patch]` (verification-gap) AI picks off the Normal tree are barely tested — added an unpruned reference minimax over all 4520 positions; root beta 5 now fails the suite.
+  - `[low]` `[patch]` (verification-gap) Keys that must be left alone are unchecked — same root as the `preventDefault` row; same asserts.
+  - `[low]` `[reject]` (verification-gap) The computer doesn't always block with two threats — same root and reason as the two-threat row above.
+  - `[low]` `[defer]` (verification-gap) The map's position count is wrong — carried (pass 1 pruning-claim row).
+
 ## Verification
 
 **Commands:**
@@ -158,3 +205,35 @@ Status: done
 **Verification:** `node tests/test-crossline.mjs` passes; all 11 `tests/test-*.mjs` pass. Headless Chrome probe at a 294 px container: header 294/294 (no overflow), rows 87/87/87 after two marks (were 133/133/61 before the patch). Implementer mutation checks: tie-break, win and loss depth scoring, Easy threshold, Easy toggle, `KeyR`, `aria-disabled` all caught by the suite.
 
 **Residual risks:** Empty-board search runs on each restart when the computer starts (about 12 ms in Node with pruning); slow phones unmeasured. Colour contrast measured by the implementer (X 6.1:1, O 4.7:1, winning cells 10.9:1), not re-checked in a browser.
+
+### Follow-up review pass (2026-11-29)
+
+Status: done
+
+**Summary:** Second review of the finished game. The rules and AI are unchanged. Fixes cover layout, forced-colors and toggle visibility, the hint, two README claims and test gaps.
+
+**Open decision for the user:** the I/O matrix row "Lost position: blocks one (slower loss)" is not true in general. When X has two threats every O reply loses equally fast, so the lowest-index tie-break applies and the computer blocks neither threat on 166 of 508 such boards (`XOXOX....` → 5). Only random Easy moves lead there. Options: (a) keep pure minimax and reword the row; (b) prefer a blocking cell among tied moves, changing the tie rule in the contract and in the test's reference minimax.
+
+**Files changed:**
+- `crossline.html` -- title row over a three-column tally grid; two-line status; ring on pressed toggles; forced-colors block; hint says "You are X" and "tap".
+- `tests/test-crossline.mjs` -- ninth-mark win, reference minimax on 4520 positions, `preventDefault` limits, read-only state check, CSS and markup pins, comment moved.
+- `README.md` -- never-loses limited to rounds played entirely with Easy off; Restart and R also drop a round uncounted.
+- `docs/CODEBASE_MAP.md` -- the implementer also updated Crossline rows unasked to match the patches; checked and kept.
+- This spec -- triage log, one deferred item, this result.
+
+**Review findings (36):**
+- Patched, 11 entries (high 0, medium 3, low 8): colour-only states (medium); ninth-mark win test (medium); reference-minimax test (medium); status reflow; tally wrap; README never-loses scope; README uncounted rounds; hint; CSS and read-only test pins; `preventDefault` test limits; test comment.
+- Deferred: 1 new (map's spec-status line); 5 rows carried from pass 1.
+- Rejected: second completed line not highlighted (needs Easy and a ninth mark; "the winning line" is shown; fix adds logic); modifier + Enter/Space activates (native, unlikely, adds a branch); two-threat blocking (any fix edits this spec; see the open decision); Easy opening not cell 0 (matches the intent); win highlight colour only (6.51:1 lightness change in normal mode); walk uses `play()` and `winLine` (both covered elsewhere); draw asserted for one starter (no separate code); list of additions (no defect); short landscape scroll (page scrolls, unlikely, adds a sizing rule).
+
+**Follow-up review recommendation:** `false`. This follow-up patched no `high` entry.
+
+**Verification:** all 11 `tests/test-*.mjs` pass on local Node. Headless Chrome at 320, 344, 360, 375, 390, 412, 500, 1280 and 667x375: tally boxes on one row, no horizontal overflow, board top unchanged from start through a computer win and Restart. Forced-colors emulation: cell borders, winning cells and pressed toggle visible; keyboard focus ring present in both modes. Plain Enter and Space mark a focused cell. Eight injected faults (root beta, loss depth, draw before win, `preventDefault`, Easy toggle, header grid, forced-colors block, status height) each fail the suite.
+
+**Corrections to pass 1:**
+- Its header fix left the Draws box alone on a second row at every width. It was checked only for overflow, with no look at the page.
+- Its diff file included this spec, so reviewers meant to be spec-blind saw it. This pass left it out of the diff, but the blind and verification-gap reviewers still cite it, having reached it through the repository.
+- The implementer reported that the "Lost position" row held only through the tie-break. The matrix audit let it pass, and the final report did not mention it.
+- Its triage left two parts of one blind-hunter finding unlogged: board role and label unpinned (pinned now), and only two "Computer took" cell names asserted (not separately addressed).
+
+**Residual risks:** not checked on a real phone, Safari, Firefox, a screen reader or real Windows High Contrast (Chrome emulation only); chords were synthetic key events; CI's Node 24 not run (nothing pushed). The longer hint wraps to two lines, and at 667x375 the status now ends 12 px lower.

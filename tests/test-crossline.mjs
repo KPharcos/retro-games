@@ -17,6 +17,16 @@ assert.match(html, /<button id="easy" aria-pressed="false">Easy<\/button>/);
 assert.match(html, /<button id="restart">Restart<\/button>/);
 assert.match(html, /\.cell\.win \{[^}]*background/);
 assert.match(html, /:focus-visible \{ outline/);
+// Layout and a11y CSS the stub DOM can't see
+assert.match(html, /header \{ display: grid; grid-template-columns: repeat\(3, 1fr\);/);
+assert.match(html, /h1 \{ grid-column: 1 \/ -1;/);
+assert.match(html, /#board \{[^}]*grid-template-rows: repeat\(3, 1fr\);/);
+assert.match(html, /<div id="board" role="group" aria-label="Board, 3 by 3\. You are X, the computer is O">/);
+assert.match(html, /\.buttons button\[aria-pressed="true"\] \{[^}]*box-shadow: inset 0 0 0 2px #ffcf5c, inset 0 0 0 4px #1b2230;/);
+assert.match(html, /\.cell\[aria-disabled="true"\] \{ cursor: default; \}/);
+assert.match(html, /#status \{ min-height: 40px; line-height: 20px;/);
+assert.match(html, /@media \(forced-colors: active\) \{\s*\.cell, \.buttons button \{ border: 1px solid ButtonText; \}\s*\.cell\.win, \.buttons button\[aria-pressed="true"\] \{ forced-color-adjust: none; background: Highlight; color: HighlightText; box-shadow: none; \}\s*button:focus-visible \{ outline-color: CanvasText; \}\s*\}/);
+assert.match(html, /<div id="hint">You are X · Click \/ tap \/ Enter \/ Space: mark a cell · R: restart<\/div>/);
 
 // DOM stub: one persistent element per id (every id must exist in the markup), created elements tracked as children
 function makeDoc() {
@@ -124,6 +134,35 @@ for (const first of [false, true]) {
   assert.equal(g.run('wins'), 0, 'no win tallied');
 }
 
+// Every reachable unfinished O-to-move position, both starters: getBestMove matches a plain unpruned minimax
+const REF_LINES = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
+const refLine = (b) => REF_LINES.find(([x, y, z]) => b[x] && b[x] === b[y] && b[x] === b[z]);
+const refValue = (b, turn, depth) => {
+  const line = refLine(b);
+  if (line) return b[line[0]] === 'O' ? 10 - depth : depth - 10;
+  if (!b.includes('')) return 0;
+  const vals = [];
+  for (let i = 0; i < 9; i++) if (!b[i]) { const n = b.slice(); n[i] = turn; vals.push(refValue(n, turn === 'O' ? 'X' : 'O', depth + 1)); }
+  return turn === 'O' ? Math.max(...vals) : Math.min(...vals);
+};
+const refBest = (b) => {
+  let best = -1, bestValue = -Infinity;
+  for (let i = 0; i < 9; i++) if (!b[i]) { const n = b.slice(); n[i] = 'O'; const v = refValue(n, 'X', 1); if (v > bestValue) { bestValue = v; best = i; } }
+  return best;
+};
+const seen = new Set();
+let positions = 0;
+const visit = (b, turn) => {
+  const k = b.join(',') + turn;
+  if (seen.has(k) || refLine(b) || !b.includes('')) return;
+  seen.add(k);
+  if (turn === 'O') { positions++; assert.equal(getBestMove(b), refBest(b), `pick at ${k}`); }
+  for (let i = 0; i < 9; i++) if (!b[i]) { const n = b.slice(); n[i] = turn; visit(n, turn === 'O' ? 'X' : 'O'); }
+};
+visit(B('.........'), 'X');
+visit(B('.........'), 'O');
+assert.equal(positions, 4520);
+
 // ---- Acceptance: page opens on an empty 3x3 board, tally 0/0/0, both toggles off, "Your move." ----
 g = game();
 assert.equal(g.cells().length, 9);
@@ -139,6 +178,10 @@ const els0 = [...g.cells()];
 let s0 = g.touches.sets;
 g.run('render(); render()');
 assert.equal(g.touches.sets, s0, 'idle render wrote');
+// render() is read-only: game state unchanged across a call
+const state = () => g.run('JSON.stringify([board, computerFirst, easy, wins, losses, draws, note])');
+const readOnly = () => { const before = state(); g.run('render()'); assert.equal(state(), before, 'render changed state'); };
+readOnly();
 
 // ---- Human move: X placed, O replies at once, status names the computer's cell ----
 const d0 = randomCalls;
@@ -168,6 +211,7 @@ assert.equal(g.status(), 'Computer took row 3, column 1. Computer wins.');
 assert.equal(g.cells()[6].getAttribute('aria-label'), 'Row 3, column 1, O, winning line');
 assert.equal(g.cells()[6].className, 'cell o win');
 assert.ok(g.cells().every(c => c.getAttribute('aria-disabled') === 'true'), 'round over: every cell disabled');
+readOnly();
 // Ignored click: round over
 s0 = g.touches.sets;
 g.tap(8);
@@ -204,6 +248,9 @@ for (const code of ['Space', 'Enter', 'NumpadEnter']) {
 const p0 = g.prevented();
 g.key('Enter');
 assert.equal(g.prevented(), p0, 'a fresh Enter still clicks');
+// Only those: a held Tab or arrow, and a fresh Space, keep their default
+g.key('Tab', { repeat: true }); g.key('ArrowDown', { repeat: true }); g.key('Space');
+assert.equal(g.prevented(), p0, 'preventDefault beyond held Space / Enter');
 
 // ---- Computer starts: new round with O at 0, human to move; abandoned round not tallied ----
 g.tap(1);
@@ -250,7 +297,12 @@ assert.deepEqual(g.winCells(), [0, 3, 6]);
 assert.deepEqual(g.tally(), ['1', '1', '1']);
 assert.equal(g.status(), 'You win!');
 assert.equal(g.cells()[3].getAttribute('aria-label'), 'Row 2, column 1, X, winning line');
-// Tally survives Restart and both toggles
+// Winning ninth mark: a win, not a draw. Easy picks O at 3, 4, 7, 8 (empty[2] of 8, [1] of 6, [2] of 4, [1] of 2)
+g.button('restart');
+for (const [i, r] of [[0, 2.5 / 8], [1, 1.5 / 6], [5, 2.5 / 4], [6, 1.5 / 2]]) { queue = [0, r]; g.tap(i); }
+g.tap(2);
+assert.equal(g.shown(), 'XXXOOXXOO');
+assert.deepEqual([g.status(), g.tally(), g.winCells()], ['You win!', ['2', '1', '1'], [0, 1, 2]]);
 // Easy + Computer starts: the opening move goes through the random pick too
 g.button('first'); // rand 0 when the queue is empty: random empty[0]
 queue = [0.39, 0.5];
@@ -263,8 +315,9 @@ assert.equal(g.els.easy.getAttribute('aria-pressed'), 'false');
 const r0 = randomCalls;
 g.tap(4);
 assert.deepEqual([g.shown(), randomCalls], ['O...X....', r0], 'Easy off draws nothing');
+// Tally survives Restart and both toggles
 g.button('restart');
-assert.deepEqual(g.tally(), ['1', '1', '1']);
+assert.deepEqual(g.tally(), ['2', '1', '1']);
 
 // #status is written only on change: restarts showing the same text don't rewrite it
 const w0 = g.writes.status;

@@ -5,7 +5,7 @@ Small retro browser games. Each game is one self-contained HTML file with no bui
 | Game | File | What it is |
 |---|---|---|
 | Bricklash | `bricklash.html` | An original brick-breaker: bounce the ball off the paddle to clear a 6x10 wall, with faster levels and wide-paddle and multi-ball power-ups (mouse, touch or keyboard) |
-| Crossline | `crossline.html` | An original noughts-and-crosses game on a 3x3 board against a computer that never loses, with a Computer starts toggle, an Easy mode and a wins / losses / draws tally (mouse, touch or keyboard) |
+| Crossline | `crossline.html` | An original noughts-and-crosses game on a 3x3 board against a computer that never loses a round played entirely with Easy off, with a Computer starts toggle, an Easy mode and a wins / losses / draws tally (mouse, touch or keyboard) |
 | Echopad | `echopad.html` | An original repeat-the-pattern memory game: watch and hear a growing sequence on four tone pads, then play it back, with a Strict toggle and a saved best round (mouse, touch or keyboard) |
 | Gapwing | `gapwing.html` | An original one-button flyer: flap a bird through gaps between scrolling pillars |
 | Minefield | `minefield.html` | A mine-sweeping puzzle in three sizes, with a safe first click, flags and question marks, chording and a timer (mouse, touch or keyboard) |
@@ -42,7 +42,7 @@ The wall has 6 rows of 10 bricks; a brick in the top row scores 60, and each row
 | Easy button | On: the computer plays a random free cell 40% of the time, from its next move |
 | R / Restart button | Start a new round with the current settings |
 
-You are X, the computer is O. Three marks in a row, column or diagonal win the round and are highlighted; a full board with no line is a draw. In normal mode the computer looks ahead to the end of the game (minimax), takes the fastest win and puts off a loss as long as it can, so the best you can do is draw. On a tie between equally good cells it takes the first one, reading row by row, so when it starts it always opens in the top-left corner. Wins, losses and draws are counted from your side and kept across rounds and toggles until the page is closed; a round abandoned by toggling Computer starts is not counted. Nothing is saved.
+You are X, the computer is O. Three marks in a row, column or diagonal win the round and are highlighted; a full board with no line is a draw. With Easy off the computer looks ahead to the end of the game (minimax), takes the fastest win and puts off a loss as long as it can, so in a round played entirely with Easy off the best you can do is draw. Switching Easy off mid-round doesn't undo random replies that already left you a winning move. On a tie between equally good cells it takes the first one, reading row by row, so when it starts it always opens in the top-left corner. Wins, losses and draws are counted from your side and kept across rounds and toggles until the page is closed; an unfinished round dropped by Restart, R or toggling Computer starts is not counted. Nothing is saved.
 
 Crossline is DOM-based and turn-based: each cell is a `<button>`, there is no canvas and no animation loop. Each cell has a label with its row, column, mark and, when it is part of the winning line, that too, and `#status` names the computer's move and the result.
 
