@@ -16,7 +16,7 @@
             font-family: Arial, sans-serif;
             user-select: none;
         }
-        #game-container { width: min(452px, 96vw, max(220px, calc(100vh - 130px))); padding: 12px 0; } /* height cap: whole board on screen on landscape phones */
+        #game-container { width: min(452px, 96vw, max(220px, calc(100vh - 130px))); width: min(452px, 96vw, max(220px, calc(100dvh - 130px))); padding: 12px 0; } /* height cap: whole board on screen on landscape phones; dvh, where supported, leaves out the area behind mobile toolbars */
         h1 { margin: 0 0 10px; font-size: 28px; letter-spacing: 2px; color: #ff9f1c; }
         .buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
         button, select { font: inherit; cursor: pointer; }
@@ -26,7 +26,7 @@
         }
         .buttons button:disabled { opacity: 0.45; cursor: default; }
         .buttons label { margin-left: auto; font-size: 14px; }
-        select { font-size: 14px; border-radius: 6px; padding: 4px; }
+        select { font-size: 16px; border-radius: 6px; padding: 4px; } /* under 16px, iOS Safari zooms the page when the select gets focus */
         button:focus-visible, select:focus-visible { outline: 3px solid #ff9f1c; outline-offset: 2px; }
         @media (forced-colors: active) {
             .buttons button { border: 1px solid ButtonText; }
@@ -127,6 +127,7 @@ function search(board, depth, turn, alpha, beta) {
 }
 
 // best column for player 2 looking `depth` plies ahead (its own move included); -1 once the game is over
+// shortcut: the search runs on the main thread and blocks the page (worst about 200 ms seen in Node, unmeasured on phones), upgrade only if a device visibly stalls
 function bestMove(board, depth) {
   if (winLine(board) || isFull(board)) return -1;
   let best = -1, bestValue = -Infinity;

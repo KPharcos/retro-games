@@ -18,13 +18,17 @@ assert.match(html, /<button id="new">New game<\/button>/);
 assert.match(html, /<button id="undo" disabled>Undo<\/button>/);
 assert.match(html, /<select id="depth" autocomplete="off">\s*<option value="2">[^<]+<\/option>\s*<option value="5" selected>[^<]+<\/option>\s*<option value="7">[^<]+<\/option>\s*<\/select>/);
 // option labels must not start with a digit, N or U: type-ahead on a focused select would change it on a game key
-for (const [, label] of html.matchAll(/<option value="\d">([^<]+)</g)) assert.ok(!/^[\dNnUu]/.test(label), label);
+for (const [, label] of html.matchAll(/<option value="\d"[^>]*>([^<]+)</g)) assert.ok(!/^[\dNnUu]/.test(label), label);
 assert.match(html, /:focus-visible \{ outline/);
 // layout the stub DOM can't see: the width is capped by the viewport height (whole board on screen on a landscape phone),
 // and #status / the move list reserve their lines so the centred page doesn't move mid-game
 assert.match(html, /#game-container \{ width: min\(452px, 96vw, max\(220px, calc\(100vh - 130px\)\)\);/);
 assert.match(html, /#status \{ min-height: 40px; line-height: 20px;/);
 assert.match(html, /\.history \{ min-height: 64px; line-height: 16px;/);
+// the dvh width (where supported) comes after the vh one, so older browsers keep the vh width
+assert.match(html, /calc\(100vh - 130px\)\)\); width: min\(452px, 96vw, max\(220px, calc\(100dvh - 130px\)\)\);/);
+// a select under 16px makes iOS Safari zoom the page on focus
+assert.match(html, /^\s*select \{ font-size: 16px;/m);
 
 // ---- Stubs ----
 // one persistent element per id (every id must exist in the markup); the canvas context records draws
@@ -285,7 +289,7 @@ g.key('Digit4');
 assert.deepEqual(g.json('falling'), { col: 3, row: 5, who: 1, t: 0 });
 readOnly();
 // the falling disc: the fill after the 42 cells, light, in column 4, moving down, never past the bottom row (y 56 + 5*64 + 32)
-const fallY = () => { g.fills.length = 0; g.run('render()'); assert.equal(g.fills.length, 43, 'cells + falling disc'); const f = g.fills[42]; assert.deepEqual([f.style, f.arc[0]], ['#f1ece0', 3 * 64 + 32]); return f.arc[1]; };
+const fallY = (style = '#f1ece0', x = 3 * 64 + 32) => { g.fills.length = 0; g.run('render()'); assert.equal(g.fills.length, 43, 'cells + falling disc'); const f = g.fills[42]; assert.deepEqual([f.style, f.arc[0]], [style, x]); return f.arc[1]; };
 const y0 = fallY();
 g.run('step(100)');
 const y1 = fallY();
@@ -325,6 +329,11 @@ assert.equal(g.fire(), 1);
 const thinkingDrawn = () => { g.texts.length = 0; g.calls.length = 0; g.run('render()'); bandClear(); return g.texts.includes('Computer is thinking...'); };
 assert.equal(thinkingDrawn(), false, 'no thinking text once the computer disc falls');
 assert.deepEqual(g.json('falling'), { col: expected, row: expected === 3 ? 4 : 5, who: 2, t: 0 });
+// the computer's falling disc: teal, in its column, moving down, still in the air after 200 ms, never past its row (at most y 408)
+const cY = [fallY('#238a7e', expected * 64 + 32)];
+for (const _ of [1, 2]) { g.run('step(100)'); cY.push(fallY('#238a7e', expected * 64 + 32)); }
+assert.ok(g.run('falling'), 'computer disc still falling at 200 ms');
+assert.ok(cY[0] < cY[1] && cY[1] < cY[2] && cY[2] <= 56 + g.run('falling.row') * 64 + 32 && cY[2] <= 408, `computer fall ${cY}`);
 g.key('Digit1');
 assert.equal(g.json('falling').who, 2, 'input ignored while the computer disc falls');
 g.click('undo');
@@ -405,6 +414,12 @@ g.fire();
 assert.equal(g.json('falling').col, 6);
 g.land();
 assert.equal(g.status(), 'Computer played column 7. Computer wins.');
+// the computer's four get the same rings and centre marks
+const cpuCentres = [...winLine(g.json('board'))].map(i => [(i % 7) * 64 + 32, 56 + Math.floor(i / 7) * 64 + 32]);
+g.strokes.length = 0; g.fills.length = 0;
+g.run('render()');
+assert.deepEqual(g.strokes.map(st => [st.style, ...st.arc.slice(0, 2)]), cpuCentres.map(([x, y]) => ['#ff9f1c', x, y]), 'computer win rings');
+assert.deepEqual(g.fills.filter(f => f.arc[2] === 7).map(f => [f.style, ...f.arc.slice(0, 2)]), cpuCentres.map(([x, y]) => ['#0d1015', x, y]), 'computer win centre marks');
 assert.equal(g.timers.size, 0);
 g.key('Digit1');
 assert.equal(g.run('falling'), null);

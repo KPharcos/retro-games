@@ -66,6 +66,20 @@ deferred:
     location: >-
       docs/CODEBASE_MAP.md:538
     severity: low
+  - summary: >-
+      docs/CODEBASE_MAP.md calls search fail-hard, but a cutoff returns a child value outside the window, so it is fail-soft.
+    evidence: |-
+      Review pass 3 (blind-hunter). The max node returns alpha after alpha = Math.max(alpha, v), which can exceed beta; fail-hard would clamp to beta. Agent-context doc: fix at the next cartographer refresh.
+    location: >-
+      docs/CODEBASE_MAP.md (Pure rules row)
+    severity: low
+  - summary: >-
+      The board's 448 px canvas is stretched to phone width, so discs and digits blur on 2-3x screens; no game sets devicePixelRatio.
+    evidence: |-
+      Review pass 3 (blind-hunter). grep finds devicePixelRatio in no root game. Wordfall and the other canvas games share the fixed backing store, so the fix is a cross-game change, not this story's.
+    location: >-
+      dropfour.html (canvas size and render)
+    severity: low
 ---
 
 <intent-contract>
@@ -208,6 +222,61 @@ deferred:
   - `[medium]` `[defer]` (verification-gap, other) Swipe drops a disc — same root as the edge-case swipe row.
   - `[low]` `[defer]` (verification-gap, other) Map's test paragraph is behind the test — confirmed; agent-context doc.
 
+### 2026-11-30 — Review pass
+- verdicts: 51 findings — high 0, medium 4, low 26, false 20, maybe-false 1
+- findings:
+  - `[false]` `[reject]` (intent-alignment) Depth 5 read as five plies including the computer's own root move, not five after it — defensible reading; bestMove documents it and the README depth line says so; the contract does not select the other reading; no wrong outcome.
+  - `[false]` `[reject]` (intent-alignment) Busy rule blocks only column drops, so New game and Undo work while a disc falls or the computer thinks — the Undo row allows undo while thinking and the acceptance criterion pins New game mid-think; the generic busy row does not override them.
+  - `[false]` `[reject]` (intent-alignment) New game during a falling disc resets at once rather than being blocked as busy — contract says New game clears the board and any pending timer; reset() clears the falling disc; covered by the test.
+  - `[low]` `[reject]` (intent-alignment) Full column writes "Column N is full." against the matrix's "nothing happens" — carried: same claim as the pass-2 full-column row; keep reject, the user decides.
+  - `[false]` `[reject]` (intent-alignment) Computer results carry a "Computer played column N." prefix — carried: same as the pass-2 result-prefix row.
+  - `[false]` `[reject]` (intent-alignment) #history lags a falling disc because moves gains a column only on landing — Undo is blocked while falling, so board and list never disagree about what Undo removes; the Undo row holds.
+  - `[false]` `[reject]` (intent-alignment) Difficulty cached on change, not read at fire — a user's select change always fires change, so the depth used is the same; no observable difference.
+  - `[false]` `[reject]` (intent-alignment) Difficulty kept across New game — contract is silent; keeping the setting is a defensible reading with no bad outcome.
+  - `[false]` `[reject]` (intent-alignment) render() moves focus and sets DOM properties besides #status and #history — carried: same as the pass-2 render-focus row; no game state is written.
+  - `[low]` `[reject]` (intent-alignment) Only the first winning four is ringed when one disc completes two — carried: same claim as the pass-1 row; winLine and the ring loop are unchanged.
+  - `[false]` `[reject]` (intent-alignment) Luminance difference not computed in tests — carried: same as the pass-2 row; the discs differ at about 3.56:1 and the test pins both colours.
+  - `[false]` `[reject]` (intent-alignment) Additions the contract does not ask for (held-key preventDefault, focus move, primary-button pointer, canvas thinking text, constants, labels, CSS) — carried: same as the pass-2 additions row; no Never rule is broken.
+  - `[false]` `[reject]` (intent-alignment) Stub keeps only the last listener per type, so a duplicate listener would pass — no duplicate exists: the page registers one each for keydown, pointerdown, click and change.
+  - `[false]` `[reject]` (intent-alignment) Ring and centre-mark draw order is not asserted — render() draws discs before the win loop and nothing reorders them; a reorder would be a new defect, not a present one.
+  - `[false]` `[reject]` (intent-alignment) The undo test in the human-win flow does not isolate the falling guard — mutant run: removing undo's falling guard fails the suite (AssertionError on the moves deep-equal in the later flow); the guard is caught.
+  - `[false]` `[reject]` (intent-alignment) Tests pin names the contract never gives (falling, timer, note, depth) — the harness reads top-level lets by name by design, as other games' tests do; a rename fails loudly.
+  - `[false]` `[reject]` (intent-alignment) winLine returns a shared WINDOWS entry by reference — no caller mutates the result: render iterates it and tests copy via sorted().
+  - `[maybe-false]` `[defer]` (intent-alignment) Node suite cannot see pixels, CSS, real focus, screen-reader output, real events, paint order or real pointer coordinates — carried: same claim as the pass-1 no-real-browser row; settle with a browser and screen-reader pass.
+  - `[low]` `[defer]` (blind-hunter) CODEBASE_MAP total_files 44 and metadata not refreshed — carried: pass-1 and pass-2 map rows; agent-context doc.
+  - `[low]` `[defer]` (blind-hunter) CODEBASE_MAP spec line says in-progress with no review passes — carried: pass-1 stale-map row; agent-context doc.
+  - `[low]` `[defer]` (blind-hunter) CODEBASE_MAP says canvas games draw their score — carried: pass-2 map row; agent-context doc.
+  - `[low]` `[defer]` (blind-hunter) CODEBASE_MAP calls search fail-hard, but a cutoff returns a child value outside the window, so it is fail-soft — new; the max node returns alpha after alpha = Math.max(alpha, v), which can exceed beta; agent-context doc, added to the deferred list.
+  - `[low]` `[defer]` (blind-hunter) CODEBASE_MAP test paragraph names only the depth-4 reference — carried: pass-2 map row; agent-context doc.
+  - `[low]` `[defer]` (blind-hunter) CODEBASE_MAP gives about 20 ms for depth 7 — carried: pass-2 deferred item. The figure is the empty board; measured median 4.3 ms, worst 208 ms over 2,406 positions. The working tree now edits this gotcha; the item stays listed, append-only.
+  - `[low]` `[reject]` (blind-hunter) Full-column message conflicts with the matrix — carried: same as the pass-2 row.
+  - `[false]` `[reject]` (blind-hunter) Spec shows modified and uncommitted — the working copy differs only by the status change; the Finalize step commits the spec with the reviewed files.
+  - `[low]` `[reject]` (blind-hunter) Two-line win rings only one four — carried: same as the pass-1 and pass-2 rows.
+  - `[low]` `[reject]` (blind-hunter) Undo shows enabled but does nothing while a disc falls — carried: same as the pass-1 row; a 0.45 s window.
+  - `[low]` `[reject]` (blind-hunter) New game sits one tap from Undo and clears the game with no confirm or restore — new; the accidental loss is real, but the contract says New game clears the board at once (Boundaries and the mid-think acceptance criterion); a confirm or restore changes the contract, so the user decides.
+  - `[medium]` `[defer]` (blind-hunter) Touch scroll starting on the canvas drops a disc — carried: same as the pass-2 row; the fix changes CLAUDE.md's pointer rule (agent-context).
+  - `[low]` `[patch]` (blind-hunter) Landscape height cap uses 100vh, which counts the area behind mobile toolbars, so the board can be cut off — new; patched: a second width declaration with 100dvh after the 100vh one, so older browsers keep the 100vh line. Not checkable here (headless Chrome makes dvh equal vh). echopad.html:19 has the same rule and is left alone.
+  - `[low]` `[patch]` (blind-hunter) Depth select is 14px, so iOS Safari zooms the page on focus — new; patched: select font-size 16px, pinned by a test. dropfour.html is the only root game with a select (grep).
+  - `[low]` `[reject]` (blind-hunter) No prefers-reduced-motion path for the fall — carried: same as the pass-1 row.
+  - `[low]` `[defer]` (blind-hunter) 448 px canvas is stretched to phone width, so the board blurs on 2-3x screens — new; no root game uses devicePixelRatio, so this is the shared canvas pattern and a cross-game change; added to the deferred list.
+  - `[false]` `[reject]` (blind-hunter) think() has no guard for a -1 column — unreachable: the timer is set only after a human landing that leaves the game open, and drop, undo and reset block or clear it while pending, so the board cannot finish before think() runs.
+  - `[low]` `[patch]` (blind-hunter) README difficulty wording: "looks 2 moves ahead", bare (5) and (7) against the select's depth; "earliest win" is vague — new; patched: README difficulty row names depth 2/5/7 in plies, and earliest becomes fastest.
+  - `[low]` `[patch]` (blind-hunter) Known limit (search blocks the page) has no code note — new; patched: shortcut comment at bestMove with the limit and when to upgrade; no Worker, the spec bans them.
+  - `[false]` `[reject]` (blind-hunter) No last-move marker after the computer's reply — the status line names the computer's column every move, so nobody must scan the board for the change; a marker is a feature the contract does not ask for.
+  - `[low]` `[reject]` (edge-case) Hard search has no time budget and can block the page — new verdict, not a carry: the block is real (median 4 ms, worst 208 ms in Node). A clock-capped iterative deepening makes the depth-7 pick clock-dependent and breaks the contract's 2/5/7 depths; the trade-off is noted in the shortcut comment. Pass-1's refutation used a figure now corrected.
+  - `[low]` `[reject]` (edge-case) Repeated presses on a full column give the same text, so there is no re-announcement — new; the fix adds a counter (state), and the message itself is the user's call (the full-column row).
+  - `[false]` `[reject]` (edge-case) Status still says "Computer is thinking..." for up to 0.45 s of the computer's fall — carried: same as the pass-2 status row; the computer's turn ends at landing.
+  - `[low]` `[reject]` (edge-case) One disc completing two fours rings only the first — carried: same as the pass-1 and pass-2 rows.
+  - `[low]` `[patch]` (edge-case) Option-label check skips the selected option — new; patched: regex widened to match options with attributes. The default label was already valid, so no defect today.
+  - `[false]` `[reject]` (edge-case) Seed arithmetic loses precision past 2^53 and could repeat within the test run — measured: the test seed (11) first repeats a state at draw 15,338; the test makes 7,307 draws, so no repeat occurs in the run.
+  - `[low]` `[reject]` (edge-case) Intent-claim form of the two-fours highlight — carried: same as the pass-1 row.
+  - `[medium]` `[patch]` (verification-gap) Computer's falling disc is not checked mid-fall; a mutant hiding it or drawing it light passes — new; pre-verified by the layer; patched: after fire(), the falling disc is teal at the computer's column, moving down, still in the air at 200 ms. The hiding mutant now fails.
+  - `[medium]` `[patch]` (verification-gap) Computer's winning four gets no ring or centre-mark check; a mutant ringing only the human's discs passes — new; pre-verified; patched: 4 rings and 4 centre marks on winLine's cells after the computer win. The mutant now fails.
+  - `[low]` `[reject]` (verification-gap) Canvas sizing and forced-colors CSS are neither run nor pinned — carried: same as the pass-2 CSS-tests row; source pins cannot check layout.
+  - `[low]` `[reject]` (verification-gap) One move completing two fours (other finding) — carried: same as the pass-1 and pass-2 rows.
+  - `[medium]` `[defer]` (verification-gap) Touch scroll drops a disc (other finding) — carried: same as the pass-2 row.
+  - `[low]` `[defer]` (verification-gap) CODEBASE_MAP says in-progress, 44 files, canvas games draw a score (other finding) — carried: pass-1 and pass-2 map rows.
+
 ## Verification
 
 **Commands:**
@@ -215,31 +284,32 @@ deferred:
 
 ## Auto Run Result
 
-**Summary:** Dropfour is an original four-in-a-row game on a 7x6 canvas board: click or 1-7 to drop with a short fall, an alpha-beta computer behind a `setTimeout` "thinking" indicator, ringed winning four, draw on a full board, difficulty select (depth 2 / 5 / 7), move history and undo. This follow-up review pass fixed a held-Enter bug that wiped the game, made the board fit a landscape phone, stopped the board moving mid-game, corrected README claims and closed test gaps.
+**Summary:** Dropfour is an original four-in-a-row game on a 7x6 canvas board: click or 1-7 to drop with a short fall, an alpha-beta computer behind a `setTimeout` "thinking" indicator, a ringed winning four, a draw on a full board, a difficulty select (depth 2 / 5 / 7), a numbered move list and undo. Pass 3 of the follow-up review fixed: the computer's falling disc and its winning four are now tested; the depth select no longer zooms on iOS; the landscape height cap uses `100dvh` where supported; the README difficulty wording is clear; the blocking search has a shortcut note; and the option-label check covers the selected option.
 
 **Files changed (whole change since the baseline):**
-- `dropfour.html` -- the game; this pass: held Space/Enter/NumpadEnter cancelled, width capped by viewport height, move list height reserved.
-- `tests/test-dropfour.mjs` -- rule and shell tests; this pass: drawing positions and win highlight, two full-board search picks, per-depth picks, thinking-text removal, 42nd-disc win, draw status, full-column tap, held keys, CSS pins.
-- `README.md` -- listings and controls section; this pass: winning-move status, which input is ignored, screen-reader limit, landscape and held-key notes.
-- `CLAUDE.md` -- game count, lists and test command (unchanged in this pass).
-- `docs/CODEBASE_MAP.md` -- map entries; this pass: the implementer also updated the Input and Layout rows, unasked, which the patches had made false.
+- `dropfour.html` -- the game; pass 3: select 16px, a `100dvh` width line after the `100vh` one, a shortcut comment at `bestMove`.
+- `tests/test-dropfour.mjs` -- rule and shell tests; pass 3: the option-label regex, select and dvh pins, the computer's falling disc, the computer's ring and centre marks.
+- `README.md` -- listings and controls; pass 3: the difficulty row and "fastest win".
+- `CLAUDE.md` -- game count, lists and test command (unchanged in pass 3).
+- `docs/CODEBASE_MAP.md` -- map entries; pass 3: the implementer also updated the Layout row and the timing gotcha, because both quoted values the patches changed.
+- `_bmad-output/implementation-artifacts/spec-dropfour-four-in-a-row.md` -- this spec.
 
-**Review findings:** 46 rows.
-- Patched: 13 entries (18 rows). Medium 6: held Enter, landscape height, drawing and highlight asserts, full-board search picks, thinking-text removal, per-depth picks. Low 7: move list shift, README winning move, README input rule, README screen-reader limit, full-column tap assert, 42nd-disc win, draw status.
-- Deferred: 5 items added (swipe drops a disc, medium; map alphabetical order, CLAUDE.md timer pattern, map test paragraph, map search timing, all low). The last came from verification, not from a reviewer. 8 rows carried to pass-1 deferrals.
-- Rejected, 14 rows: full-column message vs the matrix (matching them means a spec edit; user's call); status during the computer's fall, result prefix, unasked additions, focus in `render()`, extra docs, no luminance assert, extra tests (all false); late first fall frame (imperceptible); NumLock-off numpad on the select (needs three rare conditions); macOS Ctrl+click (unverified, low if true); multi-line ring (carried); frame contrast (states stay distinct, no single colour fixes it); CSS pins (cannot check layout).
+**Review findings (pass 3):** 51 rows.
+- Patched: 7 entries (2 medium, 5 low). Rows are in the triage log with the fix applied.
+- Deferred: 2 new items added to the frontmatter (map calls search fail-hard; shared canvas blurs on high-DPI). The rest are carried from earlier passes and not re-deferred.
+- Rejected: the rest, reasons in the log. Decisions left to the user: the full-column message against the matrix's "nothing happens"; a confirm or restore for New game beside Undo; the blocking search (the contract requires depth 7); the touch-scroll drop (deferred, medium).
+- The pass-2 deferred item about the map's search timing is now edited in the working tree; it stays listed (append-only).
 
-**Follow-up review recommendation:** `false`. Follow-up pass with no `high` patched. Patched: high 0, medium 6, low 7.
+**Follow-up review recommendation:** `false`. No high was patched; patched counts by verdict: medium 2, low 5.
 
 **Verification:**
 - `for f in tests/test-*.mjs; do node "$f" || exit 1; done` -- all 13 suites pass after the patches.
-- Implementer reports 13 deliberate breakages, each failing the new tests.
-- Headless Chrome, after the patches: held Enter and held Space on Undo each leave 8 of 10 moves (held Enter left 0 before). Board position is the same at 0, 8, 24 and 42 moves at 1000x900, 1366x650, 844x390, 667x375, 568x320, 390x844 and 360x640, with no horizontal overflow; the whole board is on screen at all of these except 568x320 (bottom at 344 of 320 px). One round played through key events at 844x390 ended in a computer win with ring and mark on the right four (screenshot checked, not kept in the repo).
+- Spot mutants in scratch copies: hidden computer disc, computer ring only on human discs, default option renamed to start with N, undo falling guard removed. Each fails the suite.
+- Seed period measured: the test seed first repeats a state at draw 15,338; the test makes 7,307 draws.
+- Implementer's headless Chrome re-check: the board fits at 844x390 (about 129 to 384 px) and stays put as the move list grows at 1000x900 and 390x844 (buttons wrap to two rows at phone width).
 
-**Corrections to the first pass:**
-- Its "7-21 ms" depth-7 timing covered the empty board and one other position. Across 2,406 random positions: median 4.3 ms, p99 58.9 ms, max 208.2 ms in Node.
-- Its full-column message departs from the matrix row "nothing happens"; the test was written to the new behaviour and the departure was not reported then.
-- Its review diff included this spec, which only the edge-case reviewer should see. This pass left it out.
-- In both passes the platform ran reviewers in the background, though the workflow asks for blocking calls; each pass waited for every reviewer before triage.
+**Corrections to earlier passes:**
+- Pass 1 rejected "page freezes" on a 7-21 ms timing. Measured since: median 4.3 ms, worst 208 ms over 2,406 positions.
+- The map's "about 20 ms" was the empty-board figure; the gotcha now says so.
 
-**Residual risks:** a swipe starting on the board still drops a disc (deferred). Safari, Firefox, a real phone and a screen reader are untested; on mobile browsers `100vh` can include the area behind the address bar, so the landscape fit may fall short there. Screens about 360 px tall or less may still need a scroll to see the whole board. A second press on the same full column is not re-announced. A disc that completes two lines rings only one.
+**Residual risks:** a swipe starting on the board still drops a disc (deferred, medium); the `100dvh` line and the iOS zoom fix are unverified on real devices; the blocking search can stall Hard on slow phones; the canvas blurs on high-DPI screens; a second press on the same full column is not re-announced; a disc that completes two fours rings only one.
