@@ -20,18 +20,26 @@ assert.match(html, /<select id="depth" autocomplete="off">\s*<option value="2">[
 // option labels must not start with a digit, N or U: type-ahead on a focused select would change it on a game key
 for (const [, label] of html.matchAll(/<option value="\d">([^<]+)</g)) assert.ok(!/^[\dNnUu]/.test(label), label);
 assert.match(html, /:focus-visible \{ outline/);
+// layout the stub DOM can't see: the width is capped by the viewport height (whole board on screen on a landscape phone),
+// and #status / the move list reserve their lines so the centred page doesn't move mid-game
+assert.match(html, /#game-container \{ width: min\(452px, 96vw, max\(220px, calc\(100vh - 130px\)\)\);/);
+assert.match(html, /#status \{ min-height: 40px; line-height: 20px;/);
+assert.match(html, /\.history \{ min-height: 64px; line-height: 16px;/);
 
 // ---- Stubs ----
 // one persistent element per id (every id must exist in the markup); the canvas context records draws
 function makeDoc() {
-  // draws: every other call by name; arcs: arc args; fills: { style, arc } per fill (the fillStyle then, the last arc)
-  const els = {}, listeners = {}, writes = {}, texts = [], draws = [], arcs = [], fills = [], focused = { el: null }, pen = {};
+  // calls: every call with its args; texts: fillText strings; draws: other call names; arcs: arc args;
+  // fills / strokes: { style, arc } per fill / stroke (the style then, the last arc)
+  const els = {}, listeners = {}, writes = {}, texts = [], draws = [], arcs = [], fills = [], strokes = [], calls = [], focused = { el: null }, pen = {};
   const ctx = new Proxy({}, {
-    get: (_, k) => {
-      if (k === 'fillText') return (t) => texts.push(t);
-      if (k === 'arc') return (...a) => { draws.push(k); arcs.push(a); };
-      if (k === 'fill') return () => { draws.push(k); fills.push({ style: pen.fillStyle, arc: arcs.at(-1) }); };
-      return () => draws.push(k);
+    get: (_, k) => (...a) => {
+      calls.push([k, ...a]);
+      if (k === 'fillText') texts.push(a[0]);
+      else draws.push(k);
+      if (k === 'arc') arcs.push(a);
+      if (k === 'fill') fills.push({ style: pen.fillStyle, arc: arcs.at(-1) });
+      if (k === 'stroke') strokes.push({ style: pen.strokeStyle, arc: arcs.at(-1) });
     },
     set: (_, k, v) => { pen[k] = v; return true; },
   });
@@ -57,7 +65,7 @@ function makeDoc() {
     get activeElement() { return focused.el; },
     addEventListener: (type, fn) => { listeners[type] = fn; },
   };
-  return { document, els, listeners, writes, texts, draws, arcs, fills, focused };
+  return { document, els, listeners, writes, texts, draws, arcs, fills, strokes, calls, focused };
 }
 
 let randomCalls = 0;
@@ -75,7 +83,8 @@ function game() {
     requestAnimationFrame: (fn) => { frames.push(fn); },
   });
   const json = (expr) => JSON.parse(g.run(`JSON.stringify(${expr})`)); // arrays cross the vm boundary badly
-  const key = (code, o = {}) => d.listeners.keydown({ code, repeat: false, ...o });
+  let prevented = 0;
+  const key = (code, o = {}) => d.listeners.keydown({ code, repeat: false, preventDefault: () => prevented++, ...o });
   const click = (id) => d.listeners.click({ target: d.document.getElementById(id) });
   const tap = (x, o = {}) => d.listeners.pointerdown({ target: d.els.board, button: 0, clientX: x, ...o });
   const fire = () => { const fns = [...timers.values()]; timers.clear(); fns.forEach(fn => fn()); return fns.length; };
@@ -83,7 +92,7 @@ function game() {
   const status = () => { g.run('render()'); return d.els.status.textContent; };
   const history = () => { g.run('render()'); return d.els.history.textContent; };
   const set = (moves) => g.run(`moves = ${JSON.stringify(moves)}; board = replay(moves); note = 'set'`);
-  return { ...g, ...d, timers, delays, frames, json, key, click, tap, fire, land, status, history, set };
+  return { ...g, ...d, prevented: () => prevented, timers, delays, frames, json, key, click, tap, fire, land, status, history, set };
 }
 
 // ---- Pure rules ----
@@ -158,6 +167,11 @@ assert.equal(bestMove(slow, 5), 6, 'takes the move that loses latest');
 assert.equal(bestMove(at([[5, 0], [5, 1], [5, 2], [5, 3]]), 5), -1);
 assert.equal(bestMove(at([[5, 0], [4, 0], [3, 0], [2, 0]], 2), 5), -1);
 assert.equal(bestMove(drawn, 5), -1);
+// near-full boards where the full-board draw (checked after a line, before the depth cutoff) decides the pick
+assert.equal(bestMove(replay([5, 0, 3, 1, 2, 5, 0, 1, 0, 3, 6, 3, 5, 3, 2, 4, 0, 6, 6, 6, 6, 5, 6, 5, 2, 0, 0, 1, 4, 2, 3, 4, 5, 3, 1, 1, 4, 4, 4]), 5), 2);
+assert.equal(bestMove(replay([0, 0, 1, 1, 1, 4, 2, 3, 4, 1, 0, 1, 3, 4, 5, 6, 1, 6, 4, 4, 6, 3, 0, 5, 6, 0, 2, 5, 0, 5, 2, 2, 5, 5, 2, 6, 3, 2, 6]), 5), 4);
+// the depth is used as given: one position, a different pick at each difficulty
+assert.deepEqual([2, 5, 7].map(d => bestMove(replay([1, 0, 1, 1, 1, 2, 5]), d)), [3, 0, 2]);
 // a single empty cell: the only column
 assert.equal(bestMove(replay(DRAW.slice(0, 41)), 5), DRAW[41]);
 
@@ -245,6 +259,19 @@ assert.equal(g.frames.length, 1, 'frame re-queued');
 for (let c = 1; c <= 7; c++) assert.ok(g.texts.includes(String(c)), `column number ${c}`);
 assert.ok(!g.texts.includes('Computer is thinking...'));
 
+// where things are drawn: cell i at ((i%7)*64+32, 56+floor(i/7)*64+32) radius 26, label c at x (c-1)*64+32,
+// and the number band cleared with fillRect(0, 0, 448, 56) before any text
+g.calls.length = 0; g.arcs.length = 0;
+g.run('render()');
+assert.equal(g.arcs.length, 42);
+g.arcs.forEach((a, i) => assert.deepEqual(a.slice(0, 3), [(i % 7) * 64 + 32, 56 + Math.floor(i / 7) * 64 + 32, 26], `cell ${i}`));
+for (let c = 1; c <= 7; c++) assert.equal(g.calls.find(([k, t]) => k === 'fillText' && t === String(c))[2], (c - 1) * 64 + 32, `label ${c}`);
+const bandClear = () => {
+  const clear = g.calls.findIndex(([k, ...a]) => k === 'fillRect' && a.join() === '0,0,448,56');
+  assert.ok(clear >= 0 && clear < g.calls.findIndex(([k]) => k === 'fillText'), 'band cleared before text');
+};
+bandClear();
+
 // render() is read-only, and writes #status / #history only on change
 const state = () => g.run('JSON.stringify([board, moves, falling, note, timer, depth])');
 const readOnly = () => { const before = state(); g.run('render()'); assert.equal(state(), before, 'render changed state'); };
@@ -295,6 +322,8 @@ assert.deepEqual([g.run('falling'), g.timers.size, g.json('moves')], [null, 1, [
 // ---- Computer reply: the timer fires, bestMove's disc falls, the status names its column ----
 const expected = bestMove(g.json('board'), 5);
 assert.equal(g.fire(), 1);
+const thinkingDrawn = () => { g.texts.length = 0; g.calls.length = 0; g.run('render()'); bandClear(); return g.texts.includes('Computer is thinking...'); };
+assert.equal(thinkingDrawn(), false, 'no thinking text once the computer disc falls');
 assert.deepEqual(g.json('falling'), { col: expected, row: expected === 3 ? 4 : 5, who: 2, t: 0 });
 g.key('Digit1');
 assert.equal(g.json('falling').who, 2, 'input ignored while the computer disc falls');
@@ -302,6 +331,7 @@ g.click('undo');
 assert.equal(g.json('falling').who, 2, 'undo ignored while a disc falls');
 g.land();
 assert.equal(g.status(), `Computer played column ${expected + 1}. Your move.`);
+assert.equal(thinkingDrawn(), false, 'no thinking text after the computer disc lands');
 assert.deepEqual(g.json('moves'), [3, expected]);
 assert.equal(g.history(), `1. 4 ${expected + 1}`);
 assert.equal(g.els.undo.disabled, false);
@@ -317,8 +347,10 @@ g.set([0, 0, 0, 0, 0, 0]);
 g.key('Digit1');
 assert.equal(g.run('falling'), null);
 assert.equal(g.status(), 'Column 1 is full.');
+g.run("note = 'set'");
 g.tap(10 + 5); // left edge of the half-size canvas: column 1
 assert.equal(g.run('falling'), null);
+assert.equal(g.status(), 'Column 1 is full.', 'a tap on a full column says so too');
 
 // ---- Pointer: column from getBoundingClientRect; other buttons and targets ignored ----
 g.click('new');
@@ -346,6 +378,11 @@ assert.equal(g.draws.filter(k => k === 'stroke').length, 4, 'one ring per winnin
 const markFills = () => { g.fills.length = 0; g.run('render()'); return g.fills.filter(f => f.arc[2] === 7).length; };
 assert.equal(markFills(), 4, 'one centre mark per winning disc');
 assert.equal(g.fills.length, 42 + 4);
+const winCentres = [[32, 408], [96, 408], [160, 408], [224, 408]];
+g.strokes.length = 0; g.fills.length = 0;
+g.run('render()');
+assert.deepEqual(g.strokes.map(st => [st.style, ...st.arc.slice(0, 3)]), winCentres.map(([x, y]) => ['#ff9f1c', x, y, 29]), 'rings');
+assert.deepEqual(g.fills.filter(f => f.arc[2] === 7).map(f => [f.style, ...f.arc.slice(0, 2)]), winCentres.map(([x, y]) => ['#0d1015', x, y]), 'centre marks');
 g.key('Digit5'); g.tap(200);
 assert.equal(g.run('falling'), null, 'input ignored after the game ends');
 readOnly();
@@ -388,8 +425,17 @@ assert.equal(g.status(), `Computer played column ${DRAW[41] + 1}. Draw.`);
 assert.ok(g.status().endsWith('Draw.'));
 for (let c = 1; c <= 7; c++) g.key(`Digit${c}`);
 assert.equal(g.run('falling'), null, 'input ignored after a draw');
+assert.equal(g.status(), `Computer played column ${DRAW[41] + 1}. Draw.`, 'still the draw after the keys');
 g.key('KeyU');
 assert.deepEqual(g.json('moves'), DRAW.slice(0, 40), 'undo after a draw pops the pair');
+
+// ---- A computer win with the 42nd disc is a win, not a draw ----
+const W42 = [0, 4, 6, 6, 0, 6, 2, 2, 3, 5, 6, 1, 1, 0, 4, 3, 0, 3, 2, 2, 0, 0, 1, 1, 4, 3, 6, 2, 3, 5, 6, 5, 4, 4, 4, 2, 5, 5, 1, 5, 1, 3];
+g.click('new');
+g.set(W42.slice(0, 40));
+g.key(`Digit${W42[40] + 1}`);
+g.land(); g.fire(); g.land();
+assert.equal(g.status(), 'Computer played column 4. Computer wins.');
 
 // ---- Undo: after a pair, while thinking, ignored with no moves ----
 g.click('new');
@@ -484,6 +530,16 @@ for (const o of [{ repeat: true }, { ctrlKey: true }, { metaKey: true }, { altKe
   g.key('Digit2', o);
   assert.equal(g.run('falling'), null, `Digit2 ${JSON.stringify(o)}`);
 }
+// a held Space / Enter is swallowed so it can't click a focused Undo again and again; a fresh one is left alone
+for (const code of ['Space', 'Enter', 'NumpadEnter']) {
+  const p = g.prevented();
+  g.key(code, { repeat: true });
+  assert.equal(g.prevented(), p + 1, `held ${code}`);
+}
+const p0 = g.prevented();
+g.key('Enter'); g.key('Space'); g.key('Digit3', { repeat: true }); g.key('Tab', { repeat: true });
+g.run('falling = null');
+assert.equal(g.prevented(), p0, 'preventDefault beyond held Space / Enter');
 for (const code of ['Digit8', 'Digit0', 'Numpad8', 'KeyA', 'Space', undefined]) { g.key(code); assert.equal(g.run('falling'), null, String(code)); }
 g.key('Numpad7');
 assert.equal(g.json('falling').col, 6);

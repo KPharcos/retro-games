@@ -16,7 +16,7 @@
             font-family: Arial, sans-serif;
             user-select: none;
         }
-        #game-container { width: min(452px, 96vw); padding: 12px 0; }
+        #game-container { width: min(452px, 96vw, max(220px, calc(100vh - 130px))); padding: 12px 0; } /* height cap: whole board on screen on landscape phones */
         h1 { margin: 0 0 10px; font-size: 28px; letter-spacing: 2px; color: #ff9f1c; }
         .buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
         button, select { font: inherit; cursor: pointer; }
@@ -43,7 +43,7 @@
             cursor: pointer;
         }
         #status { min-height: 40px; line-height: 20px; margin-top: 8px; font-size: 16px; } /* two lines kept, so a wrap doesn't re-centre the page */
-        .history { font-size: 14px; color: #c3c8d2; }
+        .history { min-height: 64px; line-height: 16px; font-size: 14px; color: #c3c8d2; } /* four lines kept, so a full game's moves don't re-centre the page */
         #hint { margin-top: 8px; font-size: 14px; color: #a9b0bc; }
     </style>
 </head>
@@ -208,6 +208,7 @@ function undo() {
 }
 
 function onKey(e) {
+  if (e.repeat && (e.code === 'Space' || e.code === 'Enter' || e.code === 'NumpadEnter')) e.preventDefault(); // a held key must not click a focused Undo again and again
   if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
   const digit = /^(?:Digit|Numpad)([1-7])$/.exec(e.code);
   if (digit) drop(digit[1] - 1);
