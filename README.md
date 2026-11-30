@@ -6,6 +6,7 @@ Small retro browser games. Each game is one self-contained HTML file with no bui
 |---|---|---|
 | Bricklash | `bricklash.html` | An original brick-breaker: bounce the ball off the paddle to clear a 6x10 wall, with faster levels and wide-paddle and multi-ball power-ups (mouse, touch or keyboard) |
 | Crossline | `crossline.html` | An original noughts-and-crosses game on a 3x3 board against a computer that never loses a round played entirely with Easy off, with a Computer starts toggle, an Easy mode and a wins / losses / draws tally (mouse, touch or keyboard) |
+| Dropfour | `dropfour.html` | An original four-in-a-row game on a 7x6 board against a computer that looks ahead with alpha-beta minimax, with three difficulties, a move history and undo (mouse, touch or keyboard) |
 | Echopad | `echopad.html` | An original repeat-the-pattern memory game: watch and hear a growing sequence on four tone pads, then play it back, with a Strict toggle and a saved best round (mouse, touch or keyboard) |
 | Gapwing | `gapwing.html` | An original one-button flyer: flap a bird through gaps between scrolling pillars |
 | Minefield | `minefield.html` | A mine-sweeping puzzle in three sizes, with a safe first click, flags and question marks, chording and a timer (mouse, touch or keyboard) |
@@ -19,9 +20,9 @@ Small retro browser games. Each game is one self-contained HTML file with no bui
 
 ## Play
 
-Play online: [Bricklash](https://kpharcos.github.io/retro-games/bricklash.html) · [Crossline](https://kpharcos.github.io/retro-games/crossline.html) · [Echopad](https://kpharcos.github.io/retro-games/echopad.html) · [Gapwing](https://kpharcos.github.io/retro-games/gapwing.html) · [Minefield](https://kpharcos.github.io/retro-games/minefield.html) · [Molebop](https://kpharcos.github.io/retro-games/molebop.html) · [Pairflip](https://kpharcos.github.io/retro-games/pairflip.html) · [Rallyline](https://kpharcos.github.io/retro-games/rallyline.html) · [Snake](https://kpharcos.github.io/retro-games/snake.html) · [Stackfall](https://kpharcos.github.io/retro-games/stackfall.html) · [Twofold](https://kpharcos.github.io/retro-games/twofold.html) · [Wordfall](https://kpharcos.github.io/retro-games/wordfall.html)
+Play online: [Bricklash](https://kpharcos.github.io/retro-games/bricklash.html) · [Crossline](https://kpharcos.github.io/retro-games/crossline.html) · [Dropfour](https://kpharcos.github.io/retro-games/dropfour.html) · [Echopad](https://kpharcos.github.io/retro-games/echopad.html) · [Gapwing](https://kpharcos.github.io/retro-games/gapwing.html) · [Minefield](https://kpharcos.github.io/retro-games/minefield.html) · [Molebop](https://kpharcos.github.io/retro-games/molebop.html) · [Pairflip](https://kpharcos.github.io/retro-games/pairflip.html) · [Rallyline](https://kpharcos.github.io/retro-games/rallyline.html) · [Snake](https://kpharcos.github.io/retro-games/snake.html) · [Stackfall](https://kpharcos.github.io/retro-games/stackfall.html) · [Twofold](https://kpharcos.github.io/retro-games/twofold.html) · [Wordfall](https://kpharcos.github.io/retro-games/wordfall.html)
 
-You can also clone the repo and open `bricklash.html`, `crossline.html`, `echopad.html`, `gapwing.html`, `minefield.html`, `molebop.html`, `pairflip.html`, `rallyline.html`, `snake.html`, `stackfall.html`, `twofold.html` or `wordfall.html` in a browser.
+You can also clone the repo and open `bricklash.html`, `crossline.html`, `dropfour.html`, `echopad.html`, `gapwing.html`, `minefield.html`, `molebop.html`, `pairflip.html`, `rallyline.html`, `snake.html`, `stackfall.html`, `twofold.html` or `wordfall.html` in a browser.
 
 ### Bricklash controls
 
@@ -48,6 +49,23 @@ You are X, the computer is O. Three marks in a row, column or diagonal win the r
 Crossline is DOM-based and turn-based: each cell is a `<button>`, there is no canvas and no animation loop. Each cell has a label with its row, column, mark and, when it is part of the winning line, that too, and `#status` names the computer's move and the result.
 
 Crossline needs a browser from about 2022 or later (it uses `?.`, `aspect-ratio`, `min()` and `:focus-visible`).
+
+### Dropfour controls
+
+| Input | Action |
+|---|---|
+| Click / tap a column, or 1-7 / Numpad 1-7 | Drop your disc into that column |
+| U / Undo button | Take back your last move and the computer's reply, so it is your move again |
+| N / New game button | Start a new game |
+| Difficulty select | Easy (depth 2), Medium (depth 5, the default) or Hard (depth 7): how many plies the computer looks ahead, each move counted, its own included; from the computer's next move |
+
+You are the light discs and always move first; the computer plays the teal discs. A disc falls to the lowest empty row of its column. Four in a row across, down or diagonally wins, and the winning four get a ring and a centre mark; a full board with no line is a draw. After each of your moves that doesn't end the game, the status line names your column and says "Computer is thinking..." while the computer searches (minimax with alpha-beta pruning over every line of four, plus a bonus for the centre column); then its disc falls and the status line names its column. Within its search depth it takes the fastest win it sees and puts off a loss as long as it can see; beyond that depth it plays by the heuristic, and on a tie it prefers columns nearer the centre, so it plays the same way every time. Disc drops (column clicks and 1-7) are ignored while a disc falls, while the computer thinks, on a full column (the status line says so) and after the game ends. New game works at any time, Undo also while the computer thinks and after the game ends (not while a disc falls), and the difficulty can change mid-game. Keys held down or pressed with Ctrl, Alt or Meta are ignored, and holding Enter or Space on a focused button clicks it only once. The move list under the board shows each round as a numbered pair of columns, yours first. There is no sound, two-player mode or score tally, and nothing is saved.
+
+Dropfour draws the board on a canvas; the buttons and the select are ordinary page controls. Screen readers get the moves from `#status` and the move list; the board itself and which four won are not read out.
+
+On a landscape phone the board shrinks so it fits the screen height.
+
+Dropfour needs a browser from about 2022 or later (it uses `?.`, `min()`, `max()` and `:focus-visible`).
 
 ### Echopad controls
 
@@ -191,7 +209,7 @@ Wordfall needs a browser from about 2020 or later (it uses `??` and Unicode prop
 The tests need Node 18+ and nothing else:
 
 ```sh
-node tests/test-bricklash.mjs && node tests/test-crossline.mjs && node tests/test-echopad.mjs && node tests/test-gapwing.mjs && node tests/test-minefield.mjs && node tests/test-molebop.mjs && node tests/test-pairflip.mjs && node tests/test-rallyline.mjs && node tests/test-snake.mjs && node tests/test-stackfall.mjs && node tests/test-twofold.mjs && node tests/test-wordfall.mjs
+node tests/test-bricklash.mjs && node tests/test-crossline.mjs && node tests/test-dropfour.mjs && node tests/test-echopad.mjs && node tests/test-gapwing.mjs && node tests/test-minefield.mjs && node tests/test-molebop.mjs && node tests/test-pairflip.mjs && node tests/test-rallyline.mjs && node tests/test-snake.mjs && node tests/test-stackfall.mjs && node tests/test-twofold.mjs && node tests/test-wordfall.mjs
 ```
 
 `tests/harness.mjs` loads a game's inline `<script>` into `node:vm` with a stub DOM, so the tests can drive game state and key presses directly. GitHub Actions (`.github/workflows/test.yml`) runs every `tests/test-*.mjs` on pushes to `main` and on pull requests.
