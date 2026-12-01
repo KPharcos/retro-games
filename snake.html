@@ -41,7 +41,7 @@
     <div id="game-container">
         <canvas id="gameCanvas" width="400" height="400" role="img" aria-label="Snake game: steer the snake to eat food without hitting walls or itself"></canvas>
         <div id="status" aria-live="polite"></div>
-        <div id="hint">Arrows / WASD: steer · P: pause · T: wrap walls · Space: restart after game over</div>
+        <div id="hint">Arrows / WASD: steer · P: pause · T: wrap walls · Space: start, or restart after game over</div>
     </div>
 
 <script>
@@ -54,6 +54,7 @@ const DIRS = {
 
 let snake, dir, nextDir, food, score, speed, acc, over, won, paused;
 let wrap = false; // survives restart
+let started = false; // set once by the first Space; restarts play at once
 let high = 0;
 try { high = Number(localStorage.getItem(HS_KEY)) || 0; } catch {} // blocked or missing storage: high stays 0
 
@@ -100,13 +101,14 @@ function tick() {
 }
 
 function step(dt) {
-  if (over || paused) return;
+  if (!started || over || paused) return;
   acc += dt;
   while (!over && acc >= 1000 / speed) { acc -= 1000 / speed; tick(); }
 }
 
 function onKey(e) {
   if (e.code === 'Space' || String(e.code).startsWith('Arrow')) e.preventDefault(); // String(): synthetic events may lack code
+  if (!started) { if (e.code === 'Space' && !e.repeat) started = true; return; }
   if (over) { if (e.code === 'Space') reset(); return; }
   if (e.code === 'KeyP' && !e.repeat) paused = !paused;
   else if (e.code === 'KeyT' && !e.repeat) wrap = !wrap;
@@ -143,13 +145,14 @@ function render() {
   ctx.fillText('High: ' + Math.max(high, score), W - 6, 16); // a run beating the record shows it live; saved only in end()
   if (wrap) { ctx.textAlign = 'center'; ctx.fillText('Wrap', W / 2, 16); }
 
-  if (over || paused) {
+  if (!started || over || paused) {
     ctx.fillStyle = 'rgba(0,0,0,0.6)';
     ctx.fillRect(0, 0, W, W);
     ctx.fillStyle = '#fff';
     ctx.textAlign = 'center';
     ctx.font = 'bold 36px Arial';
-    if (paused) ctx.fillText('Paused', W / 2, W / 2);
+    if (!started) { ctx.font = 'bold 26px Arial'; ctx.fillText('Press Space to start', W / 2, W / 2 - 20); }
+    else if (paused) ctx.fillText('Paused', W / 2, W / 2);
     else {
       ctx.fillText(won ? 'You win!' : 'Game over', W / 2, 160);
       ctx.font = '22px Arial';
@@ -158,7 +161,8 @@ function render() {
     }
   }
 
-  setText('status', over ? (won ? 'You win!' : 'Game over.') + ' Score: ' + score + '. Press Space to restart.'
+  setText('status', !started ? 'Ready. Press Space to start.'
+    : over ? (won ? 'You win!' : 'Game over.') + ' Score: ' + score + '. Press Space to restart.'
     : paused ? 'Paused. Press P to resume.'
     : 'Playing. Wrap ' + (wrap ? 'on' : 'off') + '.');
 }

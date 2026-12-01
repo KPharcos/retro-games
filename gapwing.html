@@ -51,8 +51,11 @@ const GRAVITY = 0.5, FLAP_VY = -8, SPEED = 2;   // per frame
 const BIRD_X = 100, BIRD_R = 12, START_Y = 260;
 const PIPE_W = 60, SPAWN_EVERY = 90, MARGIN = 60;
 const GAP0 = 150, GAP_MIN = 100, RESTART_MS = 500;
+const BEST_KEY = 'gapwing-best';
 
 let state, y, vy, pipes, score, acc, spawnT, overTime, dist;
+let best = 0;
+try { best = Number(localStorage.getItem(BEST_KEY)) || 0; } catch {} // blocked or missing storage: best stays 0
 
 function reset() {
   state = 'ready';
@@ -77,7 +80,14 @@ function hits(p) {
   return dx * dx + dy * dy < BIRD_R * BIRD_R;
 }
 
-function die() { state = 'over'; overTime = 0; }
+function die() {
+  state = 'over'; overTime = 0;
+  try { best = Math.max(best, Number(localStorage.getItem(BEST_KEY)) || 0); } catch {} // another tab may have raised it since load
+  if (score > best) {
+    best = score;
+    try { localStorage.setItem(BEST_KEY, String(best)); } catch {}
+  }
+}
 
 function tick() {
   vy += GRAVITY;
@@ -170,6 +180,7 @@ function render() {
     ctx.fillText('Gapwing', W / 2, 160);
     ctx.font = '20px Arial';
     ctx.fillText('tap or Space to flap', W / 2, 340);
+    ctx.fillText('Best: ' + best, W / 2, 380);
   } else {
     ctx.fillStyle = 'rgba(0,0,0,0.6)';
     ctx.fillRect(0, 0, W, H);
@@ -178,12 +189,13 @@ function render() {
     ctx.fillText('Game Over', W / 2, 250);
     ctx.font = '22px Arial';
     ctx.fillText('Score: ' + score, W / 2, 290);
-    if (overTime >= RESTART_MS) ctx.fillText('tap or Space to restart', W / 2, 330);
+    ctx.fillText('Best: ' + best, W / 2, 325);
+    if (overTime >= RESTART_MS) ctx.fillText('tap or Space to restart', W / 2, 365);
   }
 
   setText('status', state === 'ready' ? 'Ready. Tap or press Space to flap.'
     : state === 'playing' ? 'Flying.'
-    : 'Game Over. Score: ' + score + '. Tap or press Space to restart.');
+    : 'Game Over. Score: ' + score + '. Best: ' + best + '. Tap or press Space to restart.');
 }
 
 let last = null;

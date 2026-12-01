@@ -8,7 +8,7 @@ Small retro browser games. Each game is one self-contained HTML file with no bui
 | Crossline | `crossline.html` | An original noughts-and-crosses game on a 3x3 board against a computer that never loses a round played entirely with Easy off, with a Computer starts toggle, an Easy mode and a wins / losses / draws tally (mouse, touch or keyboard) |
 | Dropfour | `dropfour.html` | An original four-in-a-row game on a 7x6 board against a computer that looks ahead with alpha-beta minimax, with three difficulties, a move history and undo (mouse, touch or keyboard) |
 | Echopad | `echopad.html` | An original repeat-the-pattern memory game: watch and hear a growing sequence on four tone pads, then play it back, with a Strict toggle and a saved best round (mouse, touch or keyboard) |
-| Gapwing | `gapwing.html` | An original one-button flyer: flap a bird through gaps between scrolling pillars |
+| Gapwing | `gapwing.html` | An original one-button flyer: flap a bird through gaps between scrolling pillars, with a saved best score (mouse, touch or keyboard) |
 | Minefield | `minefield.html` | A mine-sweeping puzzle in three sizes, with a safe first click, flags and question marks, chording and a timer (mouse, touch or keyboard) |
 | Molebop | `molebop.html` | An original 30-second whack-the-mole game on a 3x3 field, with golden moles, bombs and a saved best score (mouse, touch or keyboard) |
 | Pairflip | `pairflip.html` | An original memory game: find the matching letter pairs on a 4x4 or 6x6 board, with a moves counter and a timer (mouse, touch or keyboard) |
@@ -88,7 +88,7 @@ Echopad needs a browser from about 2021 or later (it uses `??=`, `?.`, `aspect-r
 |---|---|
 | Space / click / tap | Flap; starts a run; from 0.5 s after game over, returns to the ready screen |
 
-Each pillar scores 1 point when its right edge passes the bird's centre. The gap starts at 150 px and shrinks by 5 px every 5 points, down to 100 px. There is no ceiling: the bird can fly above the top of the screen, but a pillar still ends the run if the bird is over it.
+Each pillar scores 1 point when its right edge passes the bird's centre. The gap starts at 150 px and shrinks by 5 px every 5 points, down to 100 px. There is no ceiling: the bird can fly above the top of the screen, but a pillar still ends the run if the bird is over it. The best score is kept in `localStorage` and shown on the ready and game-over screens.
 
 ### Minefield controls
 
@@ -155,9 +155,9 @@ The game runs on a fixed step of 1/60 s whatever the display's refresh rate, and
 | Arrow keys / WASD | Steer (180° turns are ignored) |
 | P | Pause / resume |
 | T | Toggle wrap-around walls (kept across restarts) |
-| Space | Restart after the run ends |
+| Space | Start the first run after the page loads; restart after the run ends |
 
-The snake starts at length 3 and 8 moves per second. Each food adds 1 length and 10 points, and every 50 points the snake speeds up by 0.5 moves per second. Hitting a wall (with wrap off) or the body ends the run, but moving into the cell the tail is leaving is allowed; filling the whole board wins it. The high score is kept in `localStorage`.
+Nothing moves until Space starts the first run; arrows / WASD, P and T wait for the start. A restart plays at once. The snake starts at length 3 and 8 moves per second. Each food adds 1 length and 10 points, and every 50 points the snake speeds up by 0.5 moves per second. Hitting a wall (with wrap off) or the body ends the run, but moving into the cell the tail is leaving is allowed; filling the whole board wins it. The high score is kept in `localStorage`.
 
 ### Stackfall controls
 
@@ -166,13 +166,13 @@ The snake starts at length 3 and 8 moves per second. Each food adds 1 length and
 | ← / → | Move one column |
 | ↑ | Rotate clockwise (tries one column left, then right, if blocked) |
 | ↓ | Soft drop one row |
-| Space | Hard drop and lock |
+| Space | Start the first game after the page loads (that press does not drop); then hard drop and lock |
 | C / Shift | Hold (once per piece) |
 | R | Restart after game over |
 
 Pieces come from a 7-bag: each bag holds all seven shapes once, in random order, and a held piece can reappear sooner. The level is 1 + lines / 10 (rounded down), and pieces fall one row every max(50, round(1000 · 0.8^(level-1))) ms. A piece locks after 500 ms of total resting time since it last fell a row; time in the air does not count, and sliding on a rest spot does not restart the timer. Clearing 1 / 2 / 3 / 4 rows scores 100 / 300 / 500 / 800 × level, using the level before the clear; soft and hard drops score nothing. The game ends when a new piece has no room to spawn. The ghost is an outline of where the piece would land.
 
-←, → and ↓ repeat while held; ↑, Space and hold act once per press. There is no pause. There is no high score; nothing is saved between runs.
+Nothing falls until Space starts the first game, and every other key waits for it; R restarts straight into play. ←, → and ↓ repeat while held; ↑, Space and hold act once per press. There is no pause. There is no high score; nothing is saved between runs.
 
 Rotation only tries one column of shift sideways and never shifts up, so a piece resting flat on the floor or on a flat stack cannot rotate, and an upright I flush against either wall cannot rotate from one of its two vertical positions; move it one column away from the wall first.
 

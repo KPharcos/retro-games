@@ -99,6 +99,8 @@ deferred:
 
 ## Spec Change Log
 
+- 2026-12-01 — superseded: the acceptance criterion "Given the page opens, when nothing is pressed, then a piece falls at level-1 speed" (line 97). On load the piece now waits on a `Press Space to start` screen until Space (that press does not hard-drop); R restarts still play at once; see `spec-game-polish-scores-hints-start.md`.
+
 ## Review Triage Log
 
 ### 2026-11-22 — Review pass
