@@ -134,6 +134,8 @@ deferred:
 
 ## Spec Change Log
 
+- 2026-12-01 — superseded: the review rejection "another tab's higher best can be overwritten — needs two tabs playing at once; the fix adds a re-read path" and the matrix row "best = max(best, round), saved to `echopad-best`". A completed round now re-reads `localStorage['echopad-best']` before comparing, so another tab's higher record is kept and raises the in-memory best; see `spec-saved-best-scores.md`.
+
 ## Review Triage Log
 
 ### 2026-11-28 — Review pass

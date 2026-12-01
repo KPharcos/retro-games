@@ -73,6 +73,8 @@ deferred:
 
 ## Spec Change Log
 
+- 2026-12-01 — superseded: the review rejection "Two tabs: a stale lower best can overwrite a higher one (edge-case) — needs two tabs playing at once; the fix adds a re-read guard". `end()` now re-reads `localStorage['molebop-best']` before comparing, so another tab's higher record is kept and raises the in-memory best; see `spec-saved-best-scores.md`.
+
 - 2026-11-24 — user decision after review: Start, Space, Enter and NumpadEnter are ignored for 500 ms after a round ends (`LOCK`), so a mashed key cannot skip the end screen. Start still begins a round from `over` once the lock has passed. Press scoring and several moles at once are kept (user confirmed). The intent contract above is unchanged; this entry is the amendment.
 
 ## Review Triage Log

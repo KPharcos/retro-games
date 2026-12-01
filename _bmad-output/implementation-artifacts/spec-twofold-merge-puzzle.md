@@ -105,6 +105,8 @@ deferred:
 
 ## Spec Change Log
 
+- 2026-12-01 — superseded: "Best score (stretch): `localStorage['twofoldBest']`, updated whenever score exceeds it; every access in try/catch." Every move that changes the board now re-reads `localStorage['twofoldBest']` before comparing, so another tab's higher record is kept and raises the in-memory best; the key is unchanged; see `spec-saved-best-scores.md`.
+
 ## Review Triage Log
 
 ### 2026-11-22 — Review pass

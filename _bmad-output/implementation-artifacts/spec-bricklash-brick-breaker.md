@@ -95,6 +95,8 @@ deferred:
 
 ## Spec Change Log
 
+- 2026-12-01 — superseded: "saved high score" under Never (line 53). Bricklash now keeps a best score in `localStorage['bricklash-best']`, shown on the serve and game-over screens and in the game-over status; see `spec-saved-best-scores.md`.
+
 ## Review Triage Log
 
 ### 2026-11-24 — Review pass

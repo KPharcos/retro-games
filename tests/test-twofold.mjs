@@ -471,6 +471,14 @@ h.key('KeyN');
 assert.deepEqual([h.run('score'), h.els.best.textContent], [0, '12']);
 // reload sees it
 assert.equal(game({ localStorage: memStorage(store) }).run('best'), 12);
+// another tab raised the record to 20 after load: a 16 here keeps it and raises the in-memory best
+const t2 = game({ localStorage: memStorage(store) });
+store.twofoldBest = '20';
+t2.setBoard([[2, 2, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]);
+t2.run('score = 12');
+t2.key('ArrowLeft');
+assert.deepEqual([t2.run('score'), store.twofoldBest, t2.run('best'), t2.els.best.textContent], [16, '20', 20, '20']);
+store.twofoldBest = '12';
 // junk reads as 0; throwing or missing storage is swallowed and play goes on
 assert.equal(game({ localStorage: { getItem: () => 'junk', setItem() {} } }).run('best'), 0);
 const boom = () => { throw new Error('SecurityError'); };

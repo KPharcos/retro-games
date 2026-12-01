@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Driftrock</title>
+    <style>
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            background-color: #05060d;
+            font-family: Arial, sans-serif;
+            user-select: none;
+        }
+        canvas {
+            box-sizing: border-box;
+            border: 2px solid #2a2f45;
+            background-color: #0b0e1c;
+            max-width: 100%;
+            max-height: 80vh;
+        }
+        #game-container {
+            text-align: center;
+        }
+        #status {
+            color: white;
+            font-size: 16px;
+            min-height: 20px;
+            margin-top: 8px;
+        }
+        #hint {
+            color: #aaa;
+            font-size: 14px;
+            margin-top: 8px;
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <canvas id="gameCanvas" width="800" height="600" role="img" aria-label="Driftrock game: steer a drifting ship and shoot the rocks before they hit you"></canvas>
+        <div id="status" aria-live="polite"></div>
+        <div id="hint">← → / A D: turn · ↑ / W: thrust · Space: fire · Shift: hyperspace</div>
+    </div>
+
+<script>
+const W = 800, H = 600, TICK = 1000 / 60, RESTART_MS = 500;
+const SHIP_R = 12, ROT = 0.075, THRUST = 0.12, FRICTION = 0.99, MAX_V = 7;
+const BULLET_R = 2, BULLET_V = 8, BULLET_LIFE = 55, MAX_BULLETS = 4;
+const RADII = [40, 20, 10], SCORES = [20, 50, 100], SAFE = 150, WAVE_GAP = 120;
+const LIVES = 3, RESPAWN = 60, INVULN = 120, HYPER_CD = 60;
+const SAUCER_R = 15, SAUCER_V = 2, SAUCER_EVERY = 900, SAUCER_TURN = 60, SAUCER_FIRE = 90;
+const SAUCER_SPREAD = 0.25, SAUCER_BV = 5, SAUCER_BLIFE = 90, SAUCER_SCORE = 200;
+const BEST_KEY = 'driftrock-best';
+
+let state, score, lives, wave, ship, alive, invuln, respawn, hyperCD;
+let bullets, rocks, saucer, sBullets, saucerT, clear, acc, overTime;
+let keyL = false, keyR = false, keyU = false; // held keys survive a restart
+let best = 0;
+try { best = Number(localStorage.getItem(BEST_KEY)) || 0; } catch {} // blocked or missing storage: best stays 0
+
+function reset() {
+  state = 'ready';
+  score = 0; lives = LIVES; wave = 0;
+  spawnShip(); invuln = 0; respawn = 0;
+  bullets = []; rocks = []; saucer = null; sBullets = [];
+  saucerT = SAUCER_EVERY; clear = 0; acc = 0; overTime = 0;
+}
+
+function spawnShip() {
+  ship = { x: W / 2, y: H / 2, vx: 0, vy: 0, a: 0 };
+  alive = true; invuln = INVULN; hyperCD = 0;
+}
+const clearAt = (x, y) => rocks.every(r => !hit({ x, y }, SHIP_R, r, RADII[r.size])) && !(saucer && hit({ x, y }, SHIP_R, saucer, SAUCER_R)) && sBullets.every(b => !hit({ x, y }, SHIP_R, b, BULLET_R));
+
+// An object whose centre passes an edge by its radius reappears that far past the opposite edge.
+function wrapX(o, r) { if (o.x > W + r) o.x -= W + 2 * r; else if (o.x < -r) o.x += W + 2 * r; }
+function wrapY(o, r) { if (o.y > H + r) o.y -= H + 2 * r; else if (o.y < -r) o.y += H + 2 * r; }
+function wrap(o, r) { wrapX(o, r); wrapY(o, r); }
+
+// shortest signed offset across one wrapped axis: touching across an edge counts
+const shortest = (d, per) => { d = ((d % per) + per) % per; return d > per / 2 ? d - per : d; };
+const hit = (a, ra, b, rb) => shortest(a.x - b.x, W) ** 2 + shortest(a.y - b.y, H) ** 2 < (ra + rb) ** 2;
+
+// A player shot against a circle along the shot's path this tick (from b - v to b), so a fast shot can't skip a small rock.
+// shortcut: rocks and saucer count as still within a tick (they move at most 2.5 px), upgrade if faster objects appear
+function swept(b, o, r) {
+  const x0 = b.x - b.vx, y0 = b.y - b.vy; // start of this tick's path (after a wrap, measured back from the new side)
+  const dx = shortest(o.x - x0, W), dy = shortest(o.y - y0, H); // the object's offset from the path start, the shorter way round
+  const t = Math.max(0, Math.min(1, (dx * b.vx + dy * b.vy) / (b.vx ** 2 + b.vy ** 2 || 1))); // || 1: a still shot
+  return hit({ x: x0 + t * b.vx, y: y0 + t * b.vy }, BULLET_R, o, r); // the point of the path nearest the centre
+}
+
+function makeRock(x, y, size) {
+  const dir = Math.random() * Math.PI * 2, v = 0.5 + 0.5 * size + Math.random();
+  const pts = [];
+  for (let i = 0; i < 10; i++) {
+    const a = i * Math.PI / 5, m = RADII[size] * (0.75 + 0.25 * Math.random());
+    pts.push([Math.cos(a) * m, Math.sin(a) * m]);
+  }
+  return { x, y, vx: Math.cos(dir) * v, vy: Math.sin(dir) * v, size, pts };
+}
+
+// A random edge point at least 150 px from the ship, measured the shorter way round. If the drawn point is too
+// close (a ship near a corner), use the top or bottom edge point 400 px across from the ship: always far enough.
+function edgePoint() {
+  const far = (p) => Math.hypot(shortest(p[0] - ship.x, W), shortest(p[1] - ship.y, H)) >= SAFE;
+  const u = Math.random() * 2 * (W + H);
+  const p = u < W ? [u, 0] : u < 2 * W ? [u - W, H] : u < 2 * W + H ? [0, u - 2 * W] : [W, u - 2 * W - H];
+  if (far(p)) return p;
+  return [((ship.x + W / 2) % W + W) % W, ship.y < H / 2 ? H : 0];
+}
+
+function startWave(n) {
+  wave = n; clear = 0; saucerT = SAUCER_EVERY;
+  for (let i = 0; i < 3 + n; i++) { const [x, y] = edgePoint(); rocks.push(makeRock(x, y, 0)); }
+}
+
+function start() { state = 'playing'; startWave(1); }
+
+function press() {
+  if (state === 'ready') start();
+  else if (state === 'over') { if (overTime >= RESTART_MS) { reset(); start(); } }
+  else fire();
+}
+
+function fire() {
+  if (!alive || bullets.length >= MAX_BULLETS) return;
+  const s = Math.sin(ship.a), c = Math.cos(ship.a);
+  bullets.push({ x: ship.x + s * SHIP_R, y: ship.y - c * SHIP_R,
+    vx: s * BULLET_V + ship.vx, vy: -c * BULLET_V + ship.vy, life: BULLET_LIFE });
+}
+
+function hyperspace() {
+  if (state !== 'playing' || !alive || hyperCD > 0) return;
+  ship.x = Math.random() * W; ship.y = Math.random() * H;
+  ship.vx = ship.vy = 0;
+  hyperCD = HYPER_CD;
+}
+
+function spawnSaucer() {
+  const fromLeft = Math.random() < 0.5, x = fromLeft ? -SAUCER_R : W + SAUCER_R;
+  let y = Math.random() * H;
+  if (alive && Math.hypot(shortest(x - ship.x, W), shortest(y - ship.y, H)) < SAFE) y = (y + H / 2) % H; // a ship across the seam at this height
+  saucer = { x, y, vx: fromLeft ? SAUCER_V : -SAUCER_V,
+    vy: [-1, 0, 1][Math.floor(Math.random() * 3)], turn: SAUCER_TURN, fire: SAUCER_FIRE };
+}
+
+function moveSaucer() {
+  const s = saucer;
+  s.x += s.vx; s.y += s.vy;
+  wrapY(s, SAUCER_R);
+  if (s.vx > 0 ? s.x > W + SAUCER_R : s.x < -SAUCER_R) { saucer = null; saucerT = SAUCER_EVERY; return; }
+  if (--s.turn === 0) { s.turn = SAUCER_TURN; s.vy = [-1, 0, 1][Math.floor(Math.random() * 3)]; }
+  if (--s.fire === 0) {
+    s.fire = SAUCER_FIRE;
+    if (!alive) return;
+    const a = Math.atan2(shortest(ship.y - s.y, H), shortest(ship.x - s.x, W)) + (Math.random() * 2 - 1) * SAUCER_SPREAD;
+    sBullets.push({ x: s.x, y: s.y, vx: Math.cos(a) * SAUCER_BV, vy: Math.sin(a) * SAUCER_BV, life: SAUCER_BLIFE });
+  }
+}
+
+function moveShot(b) { b.x += b.vx; b.y += b.vy; wrap(b, BULLET_R); return --b.life > 0; }
+
+function killShip() {
+  alive = false;
+  if (--lives > 0) { respawn = RESPAWN; return; }
+  state = 'over'; overTime = 0;
+  try { best = Math.max(best, Number(localStorage.getItem(BEST_KEY)) || 0); } catch {} // another tab may have raised it since load
+  if (score > best) {
+    best = score;
+    try { localStorage.setItem(BEST_KEY, String(best)); } catch {}
+  }
+}
+
+function tick() {
+  if (!rocks.length && ++clear === WAVE_GAP) startWave(wave + 1); // saucer doesn't hold the next wave back
+
+  if (alive) {
+    if (invuln > 0) invuln--;
+    if (hyperCD > 0) hyperCD--;
+    if (keyL) ship.a -= ROT;
+    if (keyR) ship.a += ROT;
+    if (keyU) { ship.vx += Math.sin(ship.a) * THRUST; ship.vy -= Math.cos(ship.a) * THRUST; }
+    ship.vx *= FRICTION; ship.vy *= FRICTION;
+    const v = Math.hypot(ship.vx, ship.vy);
+    if (v > MAX_V) { ship.vx *= MAX_V / v; ship.vy *= MAX_V / v; }
+    ship.x += ship.vx; ship.y += ship.vy;
+    wrap(ship, SHIP_R);
+  } else { // dead: count RESPAWN down, then come back once the centre is clear
+    if (respawn > 0) respawn--;
+    if (respawn === 0 && clearAt(W / 2, H / 2)) spawnShip();
+  }
+
+  bullets = bullets.filter(moveShot);
+  for (const r of rocks) { r.x += r.vx; r.y += r.vy; wrap(r, RADII[r.size]); }
+  if (saucer) moveSaucer();
+  else if (wave >= 2 && --saucerT === 0) spawnSaucer();
+  sBullets = sBullets.filter(moveShot);
+
+  for (const b of bullets) {
+    const i = rocks.findIndex(r => swept(b, r, RADII[r.size]));
+    if (i >= 0) {
+      const r = rocks[i];
+      rocks.splice(i, 1);
+      score += SCORES[r.size];
+      if (r.size < 2) rocks.push(makeRock(r.x, r.y, r.size + 1), makeRock(r.x, r.y, r.size + 1));
+      b.life = 0;
+    } else if (saucer && swept(b, saucer, SAUCER_R)) {
+      score += SAUCER_SCORE;
+      saucer = null; saucerT = SAUCER_EVERY;
+      b.life = 0;
+    }
+  }
+  bullets = bullets.filter(b => b.life > 0);
+
+  // shortcut: hit circles are larger than the drawn shapes (rock outlines 0.75-1.0 of the radius, a narrow dart in the ship's 12 px, an 11 px diamond in the saucer's 15 px), upgrade to polygon tests if hits look unfair
+  if (!alive || invuln > 0) return; // an invulnerable ship passes through everything
+  if (rocks.some(r => hit(ship, SHIP_R, r, RADII[r.size]))) killShip();
+  else if (saucer && hit(ship, SHIP_R, saucer, SAUCER_R)) { saucer = null; saucerT = SAUCER_EVERY; killShip(); }
+  else {
+    const i = sBullets.findIndex(b => hit(ship, SHIP_R, b, BULLET_R));
+    if (i >= 0) { sBullets.splice(i, 1); killShip(); }
+  }
+}
+
+function step(dt) {
+  if (state === 'over') { overTime += dt; return; }
+  if (state !== 'playing') return;
+  acc += dt;
+  while (state === 'playing' && acc >= TICK) { acc -= TICK; tick(); }
+}
+
+function onKey(e) {
+  const code = String(e.code); // String(): synthetic events may lack code
+  if (code === 'Space' || code.startsWith('Arrow')) e.preventDefault();
+  if (code === 'ArrowLeft' || code === 'KeyA') keyL = true;
+  else if (code === 'ArrowRight' || code === 'KeyD') keyR = true;
+  else if (code === 'ArrowUp' || code === 'KeyW') keyU = true;
+  else if (e.repeat) return;
+  else if (code === 'Space') press();
+  else if (code === 'ShiftLeft' || code === 'ShiftRight') hyperspace();
+}
+
+function onKeyUp(e) {
+  const code = e.code;
+  if (code === 'ArrowLeft' || code === 'KeyA') keyL = false;
+  else if (code === 'ArrowRight' || code === 'KeyD') keyR = false;
+  else if (code === 'ArrowUp' || code === 'KeyW') keyU = false;
+}
+
+// keyup never arrives if the window loses focus mid-hold; bare global so the harness (no window) can load it
+onblur = () => { keyL = keyR = keyU = false; };
+
+// ---- rendering (reads state only; everything but the background and text is stroked) ----
+// shortcut: ignores devicePixelRatio, so the thin lines blur on high-DPI screens, upgrade by scaling the backing store if that matters
+const ctx = document.getElementById('gameCanvas').getContext('2d');
+
+function setText(id, v) { const el = document.getElementById(id); if (el.textContent !== v) el.textContent = v; }
+
+// Strokes the [x, y] offsets around (x, y), turned by angle a; closed unless open is set.
+function outline(x, y, a, pts, open = false) {
+  const s = Math.sin(a), c = Math.cos(a);
+  ctx.beginPath();
+  pts.forEach(([px, py], i) => {
+    const X = x + px * c - py * s, Y = y + px * s + py * c;
+    if (i) ctx.lineTo(X, Y); else ctx.moveTo(X, Y);
+  });
+  if (!open) ctx.closePath();
+  ctx.stroke();
+}
+
+const SHIP_PTS = [[0, -SHIP_R], [8, 10], [0, 5], [-8, 10]];
+const FLAME_PTS = [[-4, 8], [0, 17], [4, 8]];
+const SAUCER_PTS = [[-15, 0], [0, -11], [15, 0], [0, 11]];
+const STREAK = 4.8; // shot streak length, fixed so a shot fired against the drift stays visible
+
+function shot(b) {
+  const k = STREAK / Math.hypot(b.vx, b.vy); // a real shot never stands still (min speed 8 - 7)
+  ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(b.x - b.vx * k, b.y - b.vy * k); ctx.stroke();
+}
+
+function render() {
+  ctx.fillStyle = '#0b0e1c';
+  ctx.fillRect(0, 0, W, H);
+  ctx.lineWidth = 1.5;
+  ctx.lineJoin = 'round';
+
+  ctx.strokeStyle = '#d9b382';
+  for (const r of rocks) outline(r.x, r.y, 0, r.pts);
+
+  if (saucer) {
+    ctx.strokeStyle = '#ff6f91';
+    outline(saucer.x, saucer.y, 0, SAUCER_PTS);
+    ctx.beginPath(); ctx.arc(saucer.x, saucer.y, 4, 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.strokeStyle = '#ff6f91';
+  sBullets.forEach(shot);
+  ctx.strokeStyle = '#fff3a8';
+  bullets.forEach(shot);
+
+  if (alive && state === 'playing' && Math.floor(invuln / 6) % 2 === 0) {
+    ctx.strokeStyle = '#8ff0d4';
+    outline(ship.x, ship.y, ship.a, SHIP_PTS);
+    if (keyU) { ctx.strokeStyle = '#ffb35c'; outline(ship.x, ship.y, ship.a, FLAME_PTS, true); }
+  }
+
+  ctx.fillStyle = '#e6e8f0';
+  ctx.textAlign = 'center';
+  if (state === 'ready') {
+    ctx.font = 'bold 48px Arial';
+    ctx.fillText('Driftrock', W / 2, 250);
+    ctx.font = '22px Arial';
+    ctx.fillText('Press Space to start', W / 2, 310);
+    ctx.fillText('Best: ' + best, W / 2, 350);
+  } else {
+    ctx.font = 'bold 20px Arial';
+    ctx.textAlign = 'left';
+    ctx.fillText('Score ' + score, 16, 30);
+    ctx.textAlign = 'right';
+    ctx.fillText('Wave ' + wave, W - 16, 30);
+    ctx.textAlign = 'center';
+    ctx.fillText('Lives ' + lives, W / 2, 30);
+    if (state === 'over') {
+      ctx.font = 'bold 40px Arial';
+      ctx.fillText('Game over', W / 2, 250);
+      ctx.font = '22px Arial';
+      ctx.fillText('Score: ' + score, W / 2, 295);
+      ctx.fillText('Best: ' + best, W / 2, 330);
+      if (overTime >= RESTART_MS) ctx.fillText('Press Space to play again', W / 2, 375);
+    }
+  }
+
+  setText('status', state === 'ready' ? 'Ready. Press Space to start.'
+    : state === 'playing' ? 'Wave ' + wave + ', ' + lives + (lives === 1 ? ' life.' : ' lives.')
+    : 'Game over. Score: ' + score + '. Best: ' + best + '. Press Space to play again.');
+}
+
+let last = null;
+function frame(t) {
+  if (last !== null) step(Math.min(t - last, 100)); // cap: a backgrounded tab resumes with at most 100 ms of play
+  last = t;
+  render();
+  requestAnimationFrame(frame);
+}
+
+document.addEventListener('keydown', onKey);
+document.addEventListener('keyup', onKeyUp);
+reset();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

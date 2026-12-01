@@ -127,6 +127,7 @@ function end(why) {
   reason = why;
   lock = LOCK;
   holes.fill(null);
+  try { best = Math.max(best, Number(localStorage.getItem(BEST_KEY)) || 0); } catch {} // another tab may have raised it since load
   if (score > best) {
     best = score;
     try { localStorage.setItem(BEST_KEY, String(best)); } catch {}

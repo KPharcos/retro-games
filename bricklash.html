@@ -52,10 +52,13 @@ const COLS = 10, ROWS = 6, BW = 48, BH = 20, TOP = 80;
 const PADDLE_Y = 600, PADDLE_H = 12, PADDLE_W = 80, WIDE_W = 120, PADDLE_SPEED = 480;
 const BALL_R = 6, SERVE_ANGLE = Math.PI / 6, MAX_BOUNCE = Math.PI / 3, MULTI_ANGLE = Math.PI / 4;
 const CAP_W = 24, CAP_H = 10, CAP_SPEED = 150, DROP_P = 0.125, WIDE_TICKS = Math.round(10000 / TICK);
+const BEST_KEY = 'bricklash-best';
 const COLORS = ['#ef476f', '#f78c6b', '#ffd166', '#06d6a0', '#3fb8e8', '#9b7bea']; // row 0 (top) .. row 5
 
 let state, score, lives, level, bricks, balls, capsules, paddleX, paddleW, wide, acc;
 let keyL = false, keyR = false; // held arrows survive a restart
+let best = 0;
+try { best = Number(localStorage.getItem(BEST_KEY)) || 0; } catch {} // blocked or missing storage: best stays 0
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const speed = () => Math.min(720, 360 + 40 * (level - 1));
@@ -145,6 +148,11 @@ function loseLife() {
   if (--lives > 0) { serve(); return; }
   state = 'over';
   capsules = []; wide = 0; setWidth(PADDLE_W); // game-over screen shows no leftover power-ups
+  try { best = Math.max(best, Number(localStorage.getItem(BEST_KEY)) || 0); } catch {} // another tab may have raised it since load
+  if (score > best) {
+    best = score;
+    try { localStorage.setItem(BEST_KEY, String(best)); } catch {}
+  }
 }
 
 function nextLevel() {
@@ -248,6 +256,7 @@ function render() {
     ctx.fillText('Bricklash', W / 2, 320);
     ctx.font = '20px Arial';
     ctx.fillText('Space or click to launch', W / 2, 360);
+    ctx.fillText('Best: ' + best, W / 2, 400);
   } else if (state === 'over') {
     ctx.fillStyle = 'rgba(0,0,0,0.6)';
     ctx.fillRect(0, 0, W, H);
@@ -256,12 +265,13 @@ function render() {
     ctx.fillText('Game Over', W / 2, 290);
     ctx.font = '22px Arial';
     ctx.fillText('Score: ' + score, W / 2, 330);
-    ctx.fillText('Space or click to play again', W / 2, 370);
+    ctx.fillText('Best: ' + best, W / 2, 365);
+    ctx.fillText('Space or click to play again', W / 2, 410);
   }
 
   setText('status', state === 'serve' ? 'Level ' + level + ', ' + lives + (lives === 1 ? ' life' : ' lives') + '. Press Space or click to launch.'
     : state === 'playing' ? 'Playing.'
-    : 'Game Over. Score: ' + score + '. Press Space or click to play again.');
+    : 'Game Over. Score: ' + score + '. Best: ' + best + '. Press Space or click to play again.');
 }
 
 let last = null;

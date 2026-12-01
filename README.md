@@ -4,8 +4,9 @@ Small retro browser games. Each game is one self-contained HTML file with no bui
 
 | Game | File | What it is |
 |---|---|---|
-| Bricklash | `bricklash.html` | An original brick-breaker: bounce the ball off the paddle to clear a 6x10 wall, with faster levels and wide-paddle and multi-ball power-ups (mouse, touch or keyboard) |
+| Bricklash | `bricklash.html` | An original brick-breaker: bounce the ball off the paddle to clear a 6x10 wall, with faster levels, wide-paddle and multi-ball power-ups and a saved best score (mouse, touch or keyboard) |
 | Crossline | `crossline.html` | An original noughts-and-crosses game on a 3x3 board against a computer that never loses a round played entirely with Easy off, with a Computer starts toggle, an Easy mode and a wins / losses / draws tally (mouse, touch or keyboard) |
+| Driftrock | `driftrock.html` | An original line-art space shooter: steer a drifting ship on a wrapping screen and shoot rocks that split as they break, with growing waves, hyperspace, a shooting saucer and a saved best score (keyboard only) |
 | Dropfour | `dropfour.html` | An original four-in-a-row game on a 7x6 board against a computer that looks ahead with alpha-beta minimax, with three difficulties, a move history and undo (mouse, touch or keyboard) |
 | Echopad | `echopad.html` | An original repeat-the-pattern memory game: watch and hear a growing sequence on four tone pads, then play it back, with a Strict toggle and a saved best round (mouse, touch or keyboard) |
 | Gapwing | `gapwing.html` | An original one-button flyer: flap a bird through gaps between scrolling pillars, with a saved best score (mouse, touch or keyboard) |
@@ -14,15 +15,15 @@ Small retro browser games. Each game is one self-contained HTML file with no bui
 | Pairflip | `pairflip.html` | An original memory game: find the matching letter pairs on a 4x4 or 6x6 board, with a moves counter and a timer (mouse, touch or keyboard) |
 | Rallyline | `rallyline.html` | An original paddle-and-ball duel on an 800x500 court: first to 7, against a beatable AI with a speed slider or a second player (keyboard only) |
 | Snake | `snake.html` | Classic grid snake on a 20x20 board, with a saved high score, optional wrap-around walls (T) and pause (keyboard only) |
-| Stackfall | `stackfall.html` | An original falling-blocks puzzle on a 10x20 board, with a 7-bag, next preview, hold and ghost (keyboard only) |
+| Stackfall | `stackfall.html` | An original falling-blocks puzzle on a 10x20 board, with a 7-bag, next preview, hold, ghost and a saved best score (keyboard only) |
 | Twofold | `twofold.html` | An original sliding-merge number puzzle on a 4x4 board, with one-step undo and a saved best score (keyboard or swipe) |
-| Wordfall | `wordfall.html` | An original falling-words typing game: type each word before it reaches the line, with 5 lives, the gap between new words shrinking by 5% each time another 10 words are finished, WPM and accuracy at the end, and an English or Hungarian word list (keyboard only) |
+| Wordfall | `wordfall.html` | An original falling-words typing game: type each word before it reaches the line, with 5 lives, the gap between new words shrinking by 5% each time another 10 words are finished, WPM and accuracy at the end, an English or Hungarian word list and a saved best score (keyboard only) |
 
 ## Play
 
-Play online: [Bricklash](https://kpharcos.github.io/retro-games/bricklash.html) · [Crossline](https://kpharcos.github.io/retro-games/crossline.html) · [Dropfour](https://kpharcos.github.io/retro-games/dropfour.html) · [Echopad](https://kpharcos.github.io/retro-games/echopad.html) · [Gapwing](https://kpharcos.github.io/retro-games/gapwing.html) · [Minefield](https://kpharcos.github.io/retro-games/minefield.html) · [Molebop](https://kpharcos.github.io/retro-games/molebop.html) · [Pairflip](https://kpharcos.github.io/retro-games/pairflip.html) · [Rallyline](https://kpharcos.github.io/retro-games/rallyline.html) · [Snake](https://kpharcos.github.io/retro-games/snake.html) · [Stackfall](https://kpharcos.github.io/retro-games/stackfall.html) · [Twofold](https://kpharcos.github.io/retro-games/twofold.html) · [Wordfall](https://kpharcos.github.io/retro-games/wordfall.html)
+Play online: [Bricklash](https://kpharcos.github.io/retro-games/bricklash.html) · [Crossline](https://kpharcos.github.io/retro-games/crossline.html) · [Driftrock](https://kpharcos.github.io/retro-games/driftrock.html) · [Dropfour](https://kpharcos.github.io/retro-games/dropfour.html) · [Echopad](https://kpharcos.github.io/retro-games/echopad.html) · [Gapwing](https://kpharcos.github.io/retro-games/gapwing.html) · [Minefield](https://kpharcos.github.io/retro-games/minefield.html) · [Molebop](https://kpharcos.github.io/retro-games/molebop.html) · [Pairflip](https://kpharcos.github.io/retro-games/pairflip.html) · [Rallyline](https://kpharcos.github.io/retro-games/rallyline.html) · [Snake](https://kpharcos.github.io/retro-games/snake.html) · [Stackfall](https://kpharcos.github.io/retro-games/stackfall.html) · [Twofold](https://kpharcos.github.io/retro-games/twofold.html) · [Wordfall](https://kpharcos.github.io/retro-games/wordfall.html)
 
-You can also clone the repo and open `bricklash.html`, `crossline.html`, `dropfour.html`, `echopad.html`, `gapwing.html`, `minefield.html`, `molebop.html`, `pairflip.html`, `rallyline.html`, `snake.html`, `stackfall.html`, `twofold.html` or `wordfall.html` in a browser.
+You can also clone the repo and open `bricklash.html`, `crossline.html`, `driftrock.html`, `dropfour.html`, `echopad.html`, `gapwing.html`, `minefield.html`, `molebop.html`, `pairflip.html`, `rallyline.html`, `snake.html`, `stackfall.html`, `twofold.html` or `wordfall.html` in a browser.
 
 ### Bricklash controls
 
@@ -32,7 +33,7 @@ You can also clone the repo and open `bricklash.html`, `crossline.html`, `dropfo
 | ← / → | Move the paddle while held |
 | Space / click / tap | Launch the ball from the paddle; after game over, start a new game |
 
-The wall has 6 rows of 10 bricks; a brick in the top row scores 60, and each row below scores 10 less, down to 10 in the bottom row. Where the ball lands on the paddle sets its angle: the centre sends it straight up, the edges up to 60° to the side. The paddle only returns a ball that comes down onto its top, so a ball already level with the paddle is lost. You have 3 lives; a life is lost when the last ball falls past the bottom. Clearing the wall starts the next level with a full wall and a faster ball: 360 px/s at level 1, 40 px/s more per level, up to 720 px/s. A broken brick drops a capsule one time in eight: W widens the paddle from 80 to 120 px for 10 s, M adds two more balls. Losing a life or clearing a level ends any power-up and clears falling capsules. The game runs on a fixed 120 Hz step. There is no pause, sound or saved score.
+The wall has 6 rows of 10 bricks; a brick in the top row scores 60, and each row below scores 10 less, down to 10 in the bottom row. Where the ball lands on the paddle sets its angle: the centre sends it straight up, the edges up to 60° to the side. The paddle only returns a ball that comes down onto its top, so a ball already level with the paddle is lost. You have 3 lives; a life is lost when the last ball falls past the bottom. Clearing the wall starts the next level with a full wall and a faster ball: 360 px/s at level 1, 40 px/s more per level, up to 720 px/s. A broken brick drops a capsule one time in eight: W widens the paddle from 80 to 120 px for 10 s, M adds two more balls. Losing a life or clearing a level ends any power-up and clears falling capsules. The game runs on a fixed 120 Hz step. The best score is kept in `localStorage` and shown on the serve and game-over screens. There is no pause or sound.
 
 ### Crossline controls
 
@@ -49,6 +50,17 @@ You are X, the computer is O. Three marks in a row, column or diagonal win the r
 Crossline is DOM-based and turn-based: each cell is a `<button>`, there is no canvas and no animation loop. Each cell has a label with its row, column, mark and, when it is part of the winning line, that too, and `#status` names the computer's move and the result.
 
 Crossline needs a browser from about 2022 or later (it uses `?.`, `aspect-ratio`, `min()` and `:focus-visible`).
+
+### Driftrock controls
+
+| Input | Action |
+|---|---|
+| ← / → or A / D | Turn the ship while held |
+| ↑ or W | Thrust while held |
+| Space | Fire; on the ready screen, start; after game over, start a new game |
+| Shift | Hyperspace: jump to a random spot, standing still |
+
+The ship drifts: thrust pushes it along its nose up to a top speed, and it slows a little every tick, thrusting or not. The ship, shots, rocks and saucer shots wrap around all four edges. Objects that touch across an edge collide. Wave 1 starts with 4 large rocks and each wave adds one more; rocks enter on the screen edge, at least 150 px from the ship. A shot breaks a large rock (20 points) into two medium ones, a medium one (50) into two small ones, and a small one (100) is gone. Up to 4 of your shots fly at once, each for a bit under a second; holding Space fires once. The next wave starts 2 s after the last rock is gone. From wave 2 a saucer crosses the screen 15 s into a wave and 15 s after the last one left, was shot or was rammed, firing roughly at you every 1.5 s; shooting it scores 200, and flying into it costs a life with no points. Saucer shots fly through rocks, and your shots fly through saucer shots. You have 3 lives: a hit removes the ship for 1 s, then it comes back in the centre once nothing touches it there, standing still, blinking and untouchable for 2 s. Hyperspace has a 1 s cooldown and doesn't protect you where you land. After game over Space starts a new game only after 0.5 s, so a held fire key can't skip the screen. The game runs on a fixed 60 Hz step and everything is drawn in lines. The best score is kept in `localStorage` and shown on the ready and game-over screens. There is no pause, sound or touch control.
 
 ### Dropfour controls
 
@@ -172,7 +184,7 @@ Nothing moves until Space starts the first run; arrows / WASD, P and T wait for 
 
 Pieces come from a 7-bag: each bag holds all seven shapes once, in random order, and a held piece can reappear sooner. The level is 1 + lines / 10 (rounded down), and pieces fall one row every max(50, round(1000 · 0.8^(level-1))) ms. A piece locks after 500 ms of total resting time since it last fell a row; time in the air does not count, and sliding on a rest spot does not restart the timer. Clearing 1 / 2 / 3 / 4 rows scores 100 / 300 / 500 / 800 × level, using the level before the clear; soft and hard drops score nothing. The game ends when a new piece has no room to spawn. The ghost is an outline of where the piece would land.
 
-Nothing falls until Space starts the first game, and every other key waits for it; R restarts straight into play. ←, → and ↓ repeat while held; ↑, Space and hold act once per press. There is no pause. There is no high score; nothing is saved between runs.
+Nothing falls until Space starts the first game, and every other key waits for it; R restarts straight into play. ←, → and ↓ repeat while held; ↑, Space and hold act once per press. There is no pause. The best score is kept in `localStorage` and shown in the side panel and on the game-over screen; nothing else is saved.
 
 Rotation only tries one column of shift sideways and never shifts up, so a piece resting flat on the floor or on a flat stack cannot rotate, and an upright I flush against either wall cannot rotate from one of its two vertical positions; move it one column away from the wall first.
 
@@ -200,7 +212,7 @@ Twofold needs a browser from about 2022 or later (it uses CSS `scale` in keyfram
 | Enter | Start a game; after game over, start a new one |
 | L | Switch between the English and Hungarian word lists, on the start and game-over screens only (during a game L is a letter) |
 
-Words fall from the top at 50 px/s. The first word, in the order they appeared, that starts with what you typed becomes the target and lights up letter by letter (a word that appears after you typed its start becomes the target only on your next letter or Backspace); it stays the target until you finish it, it reaches the line, or you erase everything you typed. Wrong letters stay in the input line, shown in red, until you erase them. A finished word scores its length. A word that reaches the line costs one of 5 lives, and the game ends at 0. A new word appears every 2 s, and the gap between new words shrinks by 5% each time another 10 words are finished (2 s, 1.9 s, 1.805 s, …), with no lower limit; the fall speed stays 50 px/s. The game-over screen shows the score, words per minute (words finished per minute of play) and accuracy (correct letters as a share of all letters typed; Backspace does not count). Letters are read from the key's character, not its position, so accented letters such as ő and other keyboard layouts work, but accents must match. Uppercase is read as lowercase. During play, letters pressed with Ctrl, Alt or Meta held, and held-down letter repeats, are ignored. On the start and game-over screens, Enter and L are ignored with those keys held, as are their auto-repeats. Backspace works either way and repeats while held. There is no pause, sound, touch control or saved score.
+Words fall from the top at 50 px/s. The first word, in the order they appeared, that starts with what you typed becomes the target and lights up letter by letter (a word that appears after you typed its start becomes the target only on your next letter or Backspace); it stays the target until you finish it, it reaches the line, or you erase everything you typed. Wrong letters stay in the input line, shown in red, until you erase them. A finished word scores its length. A word that reaches the line costs one of 5 lives, and the game ends at 0. A new word appears every 2 s, and the gap between new words shrinks by 5% each time another 10 words are finished (2 s, 1.9 s, 1.805 s, …), with no lower limit; the fall speed stays 50 px/s. The game-over screen shows the score, words per minute (words finished per minute of play) and accuracy (correct letters as a share of all letters typed; Backspace does not count). Letters are read from the key's character, not its position, so accented letters such as ő and other keyboard layouts work, but accents must match. Uppercase is read as lowercase. During play, letters pressed with Ctrl, Alt or Meta held, and held-down letter repeats, are ignored. On the start and game-over screens, Enter and L are ignored with those keys held, as are their auto-repeats. Backspace works either way and repeats while held. The best score is kept in `localStorage`, one for both word lists, and shown on the start and game-over screens. There is no pause, sound or touch control.
 
 Wordfall needs a browser from about 2020 or later (it uses `??` and Unicode property escapes in regular expressions).
 
@@ -209,7 +221,7 @@ Wordfall needs a browser from about 2020 or later (it uses `??` and Unicode prop
 The tests need Node 18+ and nothing else:
 
 ```sh
-node tests/test-bricklash.mjs && node tests/test-crossline.mjs && node tests/test-dropfour.mjs && node tests/test-echopad.mjs && node tests/test-gapwing.mjs && node tests/test-minefield.mjs && node tests/test-molebop.mjs && node tests/test-pairflip.mjs && node tests/test-rallyline.mjs && node tests/test-snake.mjs && node tests/test-stackfall.mjs && node tests/test-twofold.mjs && node tests/test-wordfall.mjs
+node tests/test-bricklash.mjs && node tests/test-crossline.mjs && node tests/test-driftrock.mjs && node tests/test-dropfour.mjs && node tests/test-echopad.mjs && node tests/test-gapwing.mjs && node tests/test-minefield.mjs && node tests/test-molebop.mjs && node tests/test-pairflip.mjs && node tests/test-rallyline.mjs && node tests/test-snake.mjs && node tests/test-stackfall.mjs && node tests/test-twofold.mjs && node tests/test-wordfall.mjs
 ```
 
 `tests/harness.mjs` loads a game's inline `<script>` into `node:vm` with a stub DOM, so the tests can drive game state and key presses directly. GitHub Actions (`.github/workflows/test.yml`) runs every `tests/test-*.mjs` on pushes to `main` and on pull requests.
@@ -223,6 +235,7 @@ Copy the shape of `gapwing.html`:
 - `reset()`, `step(dt)` and a read-only `render()`
 - an `onKey(e)` handler that reads `e.code`
 - a `requestAnimationFrame` loop
+- if it has a points score, a best saved in `localStorage` under `<name>-best`, re-read before saving and shown at game over and in `#status`
 
 A turn-based DOM game like `twofold.html` may skip `step(dt)` and the loop: its moves update state and call `render()` directly, and CSS does the animation.
 

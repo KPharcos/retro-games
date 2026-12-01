@@ -460,6 +460,12 @@ g = fresh({ localStorage: memStorage(store) });
 assert.deepEqual([g.run('best'), g.text('best')], [3, '3']);
 g.key('Enter'); g.toInput(); g.key('Digit1'); // round 1 does not lower it
 assert.deepEqual([store['echopad-best'], g.run('best')], ['3', 3]);
+// another tab raised the record to 5 after load: round 4 here keeps it and raises the in-memory best
+store['echopad-best'] = '5';
+g.run('seq = [0, 0, 0, 0]; playback()');
+g.toInput();
+for (let k = 0; k < 4; k++) g.key('Digit1');
+assert.deepEqual([store['echopad-best'], g.run('best'), g.text('best')], ['5', 5, '5']);
 assert.deepEqual(Object.keys(store), ['echopad-best']);
 const boom = () => { throw new Error('SecurityError'); };
 for (const globals of [{}, { localStorage: { getItem: () => 'junk', setItem() {} } }, { localStorage: { getItem: boom, setItem: boom } }]) {
