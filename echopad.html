@@ -164,6 +164,7 @@ function press(i) {
     flashPad = i;
     flashLeft = PRESS;
     if (++pos === seq.length) {
+      try { best = Math.max(best, Number(localStorage.getItem(BEST_KEY)) || 0); } catch {} // another tab may have raised it since load
       if (seq.length > best) {
         best = seq.length;
         try { localStorage.setItem(BEST_KEY, String(best)); } catch {}

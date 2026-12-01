@@ -101,6 +101,8 @@ deferred:
 
 - 2026-12-01 — superseded: the acceptance criterion "Given the page opens, when nothing is pressed, then a piece falls at level-1 speed" (line 97). On load the piece now waits on a `Press Space to start` screen until Space (that press does not hard-drop); R restarts still play at once; see `spec-game-polish-scores-hints-start.md`.
 
+- 2026-12-01 — superseded: "high-score storage" under Never (line 54) and the README line "There is no high score; nothing is saved between runs." (Review Triage Log). Stackfall now keeps a best score in `localStorage['stackfall-best']`, shown in the side panel, on the game-over overlay and in the game-over status; the test's `localStorage` ban is dropped; see `spec-saved-best-scores.md`.
+
 ## Review Triage Log
 
 ### 2026-11-22 — Review pass

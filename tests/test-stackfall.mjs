@@ -14,11 +14,11 @@ const put = (k, x, y, m = `SHAPES.${k}`) => run(`piece = { k: '${k}', m: ${m}, x
 const T_RIGHT = '[[0,1,0],[0,1,1],[0,1,0]]';
 const I_VERT = '[[0,0,1,0],[0,0,1,0],[0,0,1,0],[0,0,1,0]]';
 
-// Page: 450x600 canvas with role="img" and a label, aria-live status, one bare <script>, no setInterval or storage
+// Page: 450x600 canvas with role="img" and a label, aria-live status, one bare <script>, no setInterval
 assert.match(html, /<canvas[^>]*\bwidth="450"[^>]*\bheight="600"[^>]*role="img"[^>]*aria-label="[^"]+"/);
 assert.match(html, /id="status" aria-live="polite"/);
 assert.equal(html.match(/<script/g).length, 1);
-assert.ok(!html.includes('setInterval') && !html.includes('localStorage'));
+assert.ok(!html.includes('setInterval'));
 
 // Not started: the piece waits for Space; other keys and a held (repeat) Space do nothing; the starting Space does not drop
 assert.equal(run('started'), false);
@@ -351,7 +351,7 @@ assert.equal(run('over'), true);
 for (const t of ['Game over', 'Press R to restart']) assert.ok(rendered().includes(t), t);
 run('score = 1234');
 assert.equal(rendered().filter(t => t === 'Score: 1234').length, 2, 'panel and overlay both show score');
-const snap = () => run('JSON.stringify([board, piece, nextK, holdK, canHold, score, lines, dropAcc, lockTimer, over])');
+const snap = () => run('JSON.stringify([board, piece, nextK, holdK, canHold, score, lines, dropAcc, lockTimer, over, best])');
 const overSnap = snap();
 for (const code of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space', 'KeyC', 'ShiftLeft', 'Enter']) key(code);
 run('step(5000)');
@@ -430,7 +430,7 @@ assert.deepEqual([els.status.textContent, writes.status], ['Level 1.', 2]);
 g.run('lines = 10; render(); render()');
 assert.deepEqual([els.status.textContent, writes.status], ['Level 2.', 3]);
 g.run('score = 70; board[1][4] = "Z"; spawn("T"); render(); render()');
-assert.deepEqual([els.status.textContent, writes.status], ['Game over. Score: 70. Press R to restart.', 4]);
+assert.deepEqual([els.status.textContent, writes.status], ['Game over. Score: 70. Best: 70. Press R to restart.', 4]);
 docListeners.keydown({ code: 'KeyR', repeat: false, preventDefault() {} }); g.run('render()');
 assert.deepEqual([els.status.textContent, writes.status], ['Level 1.', 5]);
 
@@ -446,5 +446,53 @@ const idCheck = load('../stackfall.html', { document: {
 } });
 idCheck.run('frame(0)');
 assert.deepEqual([...looked].sort(), ['gameCanvas', 'status']);
+
+
+// Best: read at load, re-read and saved only when beaten; drawn on the side panel and over screens and in the over status
+const memStorage = (s) => ({ getItem: (k) => s[k] ?? null, setItem: (k, v) => { s[k] = String(v); } });
+const textsOf = (x, code) => { x.texts.length = 0; x.run(code); return x.texts; };
+const dieWith = (x, s) => x.run(`reset(); started = true; score = ${s}; board[1][4] = 'Z'; spawn('T')`);
+const store = { 'stackfall-best': '12' };
+let bw = load('../stackfall.html', { localStorage: memStorage(store) });
+assert.equal(bw.run('best'), 12);
+assert.ok(textsOf(bw, 'render()').includes('Best: 12'), 'side panel best');
+dieWith(bw, 15);
+assert.deepEqual([bw.run('best'), store['stackfall-best']], [15, '15']);
+assert.equal(textsOf(bw, 'render()').filter(t => t === 'Best: 15').length, 2, 'over screen best');
+dieWith(bw, 9);
+assert.deepEqual([bw.run('best'), store['stackfall-best']], [15, '15']);
+assert.ok(textsOf(bw, 'render()').includes('Best: 15'), 'best below a lower score');
+bw = load('../stackfall.html', { localStorage: memStorage(store) });
+assert.equal(bw.run('best'), 15, 'not read back at load');
+// another tab raised the record after this tab loaded: the re-read keeps it
+store['stackfall-best'] = '20';
+dieWith(bw, 15);
+assert.deepEqual([bw.run('best'), store['stackfall-best']], [20, '20']);
+// reads work but writes throw: the in-memory best still rises
+const ro = load('../stackfall.html', { localStorage: { getItem: () => '12', setItem() { throw new Error('QuotaExceededError'); } } });
+dieWith(ro, 15);
+assert.equal(ro.run('best'), 15);
+dieWith(ro, 9);
+assert.equal(ro.run('best'), 15);
+// the stored value turns to junk after load: the re-read counts it as 0
+const js = { 'stackfall-best': '12' };
+const jw = load('../stackfall.html', { localStorage: memStorage(js) });
+js['stackfall-best'] = 'junk';
+dieWith(jw, 9);
+assert.deepEqual([jw.run('best'), js['stackfall-best']], [12, 'junk']);
+assert.deepEqual(Object.keys(store), ['stackfall-best'], 'saved something besides the best');
+assert.equal(load('../stackfall.html', { localStorage: { getItem: () => 'junk', setItem() {} } }).run('best'), 0);
+const boom = () => { throw new Error('SecurityError'); };
+for (const globals of [{ localStorage: { getItem: boom, setItem: boom } }, {}]) {
+  const b = load('../stackfall.html', globals);
+  assert.equal(b.run('best'), 0);
+  dieWith(b, 4);
+  assert.equal(b.run('best'), 4);
+}
+// the side panel shows the best while playing too
+assert.ok(textsOf(bw, 'reset(); started = true; render()').includes('Best: 20'), 'panel best while playing');
+// a run that passes the best mid-game shows its live score as Best in the panel
+assert.ok(textsOf(bw, 'score = 30; render()').includes('Best: 30'), 'panel best follows a live score above it');
+assert.equal(bw.run('best'), 20, 'live panel value saved before game over');
 
 console.log('all stackfall tests passed');

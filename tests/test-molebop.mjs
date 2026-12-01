@@ -373,6 +373,12 @@ store['molebop-best'] = '12';
 g = game({ localStorage: memStorage(store) });
 endAt(g, 9);
 assert.deepEqual([store['molebop-best'], g.text('best')], ['12', '12']);
+// another tab raised the record to 20 after load: a 15 here keeps it and raises the in-memory best
+g = game({ localStorage: memStorage(store) });
+store['molebop-best'] = '20';
+endAt(g, 15);
+assert.deepEqual([store['molebop-best'], g.run('best'), g.text('best')], ['20', 20, '20']);
+store['molebop-best'] = '12';
 assert.deepEqual(Object.keys(store), ['molebop-best'], 'saved something besides the best');
 assert.equal(game({ localStorage: { getItem: () => 'junk', setItem() {} } }).run('best'), 0);
 const boom = () => { throw new Error('SecurityError'); };

@@ -216,6 +216,7 @@ function move(dir) {
   board.forEach((row, r) => row.forEach((v, c) => { if (v && !t.board[r][c]) nextIds[r][c] = ++nextId; }));
   ids = nextIds;
   score += t.gained;
+  try { best = Math.max(best, Number(localStorage.getItem(BEST_KEY)) || 0); } catch {} // another tab may have raised it since load
   if (score > best) {
     best = score;
     try { localStorage.setItem(BEST_KEY, String(best)); } catch {}

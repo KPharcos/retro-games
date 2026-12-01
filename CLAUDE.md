@@ -22,6 +22,7 @@ New games follow the shared shape:
 - `onKey(e)` on `e.code` via `document.addEventListener` (a typing game reads typed letters from `e.key`, as Wordfall does, and keeps control keys on `e.code`);
 - pointer input, if any, via `document.addEventListener('pointerdown', …)`; a game whose cells are buttons may use one document `click` listener instead (Crossline, Pairflip), which also carries keyboard Enter/Space;
 - a rAF `frame` loop;
+- if it has a points score, a saved best: `localStorage` key `<name>-best`, a top-level `best` outside `reset()` read at load, re-read at game end (another tab may have raised it) and saved only when the score beats it, every storage access in try/catch (blocked or missing storage gives 0), and the best shown on the game-over screen and in the game-over `#status` (games without a points score, such as Crossline, Dropfour, Minefield, Pairflip and Rallyline, keep none);
 - a `tests/test-<name>.mjs` that uses `load()` from `tests/harness.mjs`.
 
 Keep games in alphabetical order by name wherever they are listed: the lists and test command in this file, the README (game table, play links, controls sections, test command) and `docs/CODEBASE_MAP.md` (diagram nodes, tree, module sections, test notes, gotchas, navigation). Insert a new game in its alphabetical place, never at the end.

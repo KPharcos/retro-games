@@ -84,8 +84,11 @@ const HU = [
   'mos', 'nevet', 'sír', 'ül', 'áll', 'fekszik', 'nyit', 'zár', 'hajó', 'vonat', 'busz', 'bicikli'
 ];
 
+const BEST_KEY = 'wordfall-best'; // one best for both languages
 let lang = 'en'; // kept across games; picks the list for the next spawns
 let state, words, target, buffer, score, lives, completed, correct, wrong, spawnT, playMs;
+let best = 0;
+try { best = Number(localStorage.getItem(BEST_KEY)) || 0; } catch {} // blocked or missing storage: best stays 0
 
 function reset() {
   state = 'ready';
@@ -107,6 +110,15 @@ function spawn() {
 
 function start() { reset(); state = 'playing'; spawn(); }
 
+function gameOver() {
+  state = 'over';
+  try { best = Math.max(best, Number(localStorage.getItem(BEST_KEY)) || 0); } catch {} // another tab may have raised it since load
+  if (score > best) {
+    best = score;
+    try { localStorage.setItem(BEST_KEY, String(best)); } catch {}
+  }
+}
+
 function step(dt) {
   if (state !== 'playing') return;
   playMs += dt;
@@ -116,7 +128,7 @@ function step(dt) {
     words = words.filter(w => w.y < DANGER);
     if (fallen.includes(target)) { target = null; buffer = ''; }
     lives = Math.max(0, lives - fallen.length);
-    if (!lives) { state = 'over'; return; }
+    if (!lives) { gameOver(); return; }
   }
   spawnT += dt;
   while (spawnT >= interval()) { spawnT -= interval(); spawn(); }
@@ -224,6 +236,8 @@ function render() {
     ctx.fillText('Language: ' + LANG_NAME[lang] + ' (L to switch)', W / 2, 300);
     ctx.fillStyle = COL.hit;
     ctx.fillText('Enter to start', W / 2, 350);
+    ctx.fillStyle = COL.text;
+    ctx.fillText('Best: ' + best, W / 2, 400);
   } else if (state === 'over') {
     ctx.fillStyle = 'rgba(0,0,0,0.65)';
     ctx.fillRect(0, 0, W, H);
@@ -234,16 +248,17 @@ function render() {
     ctx.fillText('Score: ' + score, W / 2, 260);
     ctx.fillText('WPM: ' + wpm(), W / 2, 295);
     ctx.fillText('Accuracy: ' + accuracy() + '%', W / 2, 330);
+    ctx.fillText('Best: ' + best, W / 2, 365);
     ctx.font = '18px Arial';
     ctx.fillStyle = COL.dim;
-    ctx.fillText('Next language: ' + LANG_NAME[lang] + ' (L to switch)', W / 2, 390);
+    ctx.fillText('Next language: ' + LANG_NAME[lang] + ' (L to switch)', W / 2, 410);
     ctx.fillStyle = COL.hit;
-    ctx.fillText('Enter to play again', W / 2, 425);
+    ctx.fillText('Enter to play again', W / 2, 445);
   }
 
   setText('status', state === 'ready' ? 'Ready. Language: ' + LANG_NAME[lang] + '. Press Enter to start, L to switch language.'
     : state === 'playing' ? 'Playing. Lives: ' + lives + '.'
-    : 'Game over. Score ' + score + ', ' + wpm() + ' words per minute, accuracy ' + accuracy() + '%. Next language: ' + LANG_NAME[lang] + ', L to switch. Press Enter to play again.');
+    : 'Game over. Score ' + score + ', best ' + best + ', ' + wpm() + ' words per minute, accuracy ' + accuracy() + '%. Next language: ' + LANG_NAME[lang] + ', L to switch. Press Enter to play again.');
 }
 
 let last = null;

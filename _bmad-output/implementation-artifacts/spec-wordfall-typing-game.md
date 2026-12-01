@@ -116,6 +116,8 @@ deferred:
 
 ## Spec Change Log
 
+- 2026-12-01 — superseded: "storage" under Never (line 74). Wordfall now keeps one best score for both word lists in `localStorage['wordfall-best']`, shown on the ready and game-over screens and in the game-over status; see `spec-saved-best-scores.md`.
+
 ## Review Triage Log
 
 ### 2026-11-29 — Review pass

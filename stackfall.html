@@ -59,9 +59,12 @@ const SHAPES = {
 const KEYS = Object.keys(SHAPES);
 const COLORS = { I: '#e07a5f', O: '#81b29a', T: '#f2cc8f', S: '#6d9dc5', Z: '#b388eb', J: '#ef6f9f', L: '#4c5ae6' };
 const POINTS = [0, 100, 300, 500, 800];
+const BEST_KEY = 'stackfall-best';
 
 let board, piece, bag, nextK, holdK, canHold, score, lines, dropAcc, lockTimer, over;
 let started = false; // set once by the first Space; R restarts play at once
+let best = 0;
+try { best = Number(localStorage.getItem(BEST_KEY)) || 0; } catch {} // blocked or missing storage: best stays 0
 
 function reset() {
   board = Array.from({ length: ROWS }, () => Array(COLS).fill(''));
@@ -91,7 +94,13 @@ function spawn(k) {
   const m = SHAPES[k];
   piece = { k, m, x: Math.floor((COLS - m.length) / 2), y: 0 };
   dropAcc = lockTimer = 0;
-  if (!fits(m, piece.x, piece.y)) over = true;
+  if (fits(m, piece.x, piece.y)) return;
+  over = true;
+  try { best = Math.max(best, Number(localStorage.getItem(BEST_KEY)) || 0); } catch {} // another tab may have raised it since load
+  if (score > best) {
+    best = score;
+    try { localStorage.setItem(BEST_KEY, String(best)); } catch {}
+  }
 }
 
 function spawnNext() { spawn(nextK); nextK = take(); }
@@ -213,6 +222,7 @@ function render() {
   ctx.fillText('Score: ' + score, PX, 330);
   ctx.fillText('Lines: ' + lines, PX, 360);
   ctx.fillText('Level: ' + level(), PX, 390);
+  ctx.fillText('Best: ' + Math.max(best, score), PX, 420); // live: best is only saved at game over
 
   if (!started || over) {
     ctx.fillStyle = 'rgba(0,0,0,0.65)';
@@ -225,11 +235,12 @@ function render() {
       ctx.fillText('Game over', BW / 2, 260);
       ctx.font = '20px Arial';
       ctx.fillText('Score: ' + score, BW / 2, 300);
-      ctx.fillText('Press R to restart', BW / 2, 335);
+      ctx.fillText('Best: ' + best, BW / 2, 335);
+      ctx.fillText('Press R to restart', BW / 2, 375);
     }
   }
 
-  setText('status', !started ? 'Ready. Press Space to start.' : over ? 'Game over. Score: ' + score + '. Press R to restart.' : 'Level ' + level() + '.');
+  setText('status', !started ? 'Ready. Press Space to start.' : over ? 'Game over. Score: ' + score + '. Best: ' + best + '. Press R to restart.' : 'Level ' + level() + '.');
 }
 
 let last = null;

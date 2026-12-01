@@ -270,7 +270,7 @@ assert.deepEqual([run('playMs'), run('spawnT')], [0, 0]);
 play();
 setWords(['cat', 'car']);
 typeStr('ca');
-const snap = () => run('JSON.stringify([state, words, target, buffer, score, lives, completed, correct, wrong, spawnT, playMs, lang])');
+const snap = () => run('JSON.stringify([state, words, target, buffer, score, lives, completed, correct, wrong, spawnT, playMs, lang, best])');
 const before = snap();
 texts.length = 0;
 run('render()');
@@ -345,12 +345,60 @@ gKey('Enter');
 g.run('render(); render()');
 assert.equal(els.status.textContent, 'Playing. Lives: 5.');
 assert.equal(writes.status, 3);
-g.run('lives = 1; words = [{ text: "cat", x: 20, y: 599.9 }]; step(10); render(); render()');
-assert.equal(els.status.textContent, 'Game over. Score 0, 0 words per minute, accuracy 0%. Next language: Hungarian, L to switch. Press Enter to play again.');
+g.run('lives = 1; score = 7; words = [{ text: "cat", x: 20, y: 599.9 }]; step(10); render(); render()');
+assert.equal(els.status.textContent, 'Game over. Score 7, best 7, 0 words per minute, accuracy 0%. Next language: Hungarian, L to switch. Press Enter to play again.');
 assert.equal(writes.status, 4);
 gKey('KeyL');
 g.run('render(); render()');
 assert.match(els.status.textContent, /Next language: English, L to switch\./);
 assert.equal(writes.status, 5);
+
+
+// Best: read at load, re-read and saved only when beaten; drawn on the ready and over screens and in the over status
+const memStorage = (s) => ({ getItem: (k) => s[k] ?? null, setItem: (k, v) => { s[k] = String(v); } });
+const drawn = (x, code) => { x.texts.length = 0; x.run(code); return x.texts; };
+const dieWith = (x, s) => x.run(`start(); lives = 1; score = ${s}; words = [{ text: 'cat', x: 20, y: 599.9 }]; step(10)`);
+const store = { 'wordfall-best': '12' };
+let bw = load('../wordfall.html', { localStorage: memStorage(store) });
+assert.equal(bw.run('best'), 12);
+assert.ok(drawn(bw, 'render()').includes('Best: 12'), 'ready best');
+assert.ok(!drawn(bw, 'start(); score = 13; render()').some(t => t.startsWith('Best')), 'best drawn while playing');
+dieWith(bw, 15);
+assert.deepEqual([bw.run('best'), store['wordfall-best']], [15, '15']);
+assert.equal(drawn(bw, 'render()').filter(t => t === 'Best: 15').length, 1, 'over screen best');
+dieWith(bw, 9);
+assert.deepEqual([bw.run('best'), store['wordfall-best']], [15, '15']);
+assert.ok(drawn(bw, 'render()').includes('Best: 15'), 'best below a lower score');
+bw = load('../wordfall.html', { localStorage: memStorage(store) });
+assert.equal(bw.run('best'), 15, 'not read back at load');
+// another tab raised the record after this tab loaded: the re-read keeps it
+store['wordfall-best'] = '20';
+dieWith(bw, 15);
+assert.deepEqual([bw.run('best'), store['wordfall-best']], [20, '20']);
+// reads work but writes throw: the in-memory best still rises
+const ro = load('../wordfall.html', { localStorage: { getItem: () => '12', setItem() { throw new Error('QuotaExceededError'); } } });
+dieWith(ro, 15);
+assert.equal(ro.run('best'), 15);
+dieWith(ro, 9);
+assert.equal(ro.run('best'), 15);
+// the stored value turns to junk after load: the re-read counts it as 0
+const js = { 'wordfall-best': '12' };
+const jw = load('../wordfall.html', { localStorage: memStorage(js) });
+js['wordfall-best'] = 'junk';
+dieWith(jw, 9);
+assert.deepEqual([jw.run('best'), js['wordfall-best']], [12, 'junk']);
+assert.deepEqual(Object.keys(store), ['wordfall-best'], 'saved something besides the best');
+assert.equal(load('../wordfall.html', { localStorage: { getItem: () => 'junk', setItem() {} } }).run('best'), 0);
+const boom = () => { throw new Error('SecurityError'); };
+for (const globals of [{ localStorage: { getItem: boom, setItem: boom } }, {}]) {
+  const b = load('../wordfall.html', globals);
+  assert.equal(b.run('best'), 0);
+  dieWith(b, 4);
+  assert.equal(b.run('best'), 4);
+}
+// one best for both languages
+bw.run('lang = "hu"');
+dieWith(bw, 25);
+assert.deepEqual([bw.run('best'), Object.keys(store), store['wordfall-best']], [25, ['wordfall-best'], '25']);
 
 console.log('all wordfall tests passed');

@@ -308,7 +308,7 @@ assert.ok(f.texts.includes('Score 0'));
 
 // render() leaves state alone
 play('{ x: 100, y: 300, vx: 50, vy: -80 }', 'score = 30; capsules = [{ x: 50, y: 250, type: "wide" }]; wide = 7');
-const snap = () => run('JSON.stringify([state, score, lives, level, bricks, balls, capsules, paddleX, paddleW, wide, acc])');
+const snap = () => run('JSON.stringify([state, score, lives, level, bricks, balls, capsules, paddleX, paddleW, wide, acc, best])');
 const before = snap();
 run('render()');
 assert.equal(snap(), before, 'render() changed state');
@@ -331,9 +331,53 @@ g.run('render(); score = 50; render()');
 assert.equal(els.status.textContent, 'Playing.');
 assert.equal(writes.status, 2);
 g.run('balls = [{ x: 240, y: 700, vx: 0, vy: 0 }]; lives = 1; tick(); render(); render()');
-assert.equal(els.status.textContent, 'Game Over. Score: 50. Press Space or click to play again.');
+assert.equal(els.status.textContent, 'Game Over. Score: 50. Best: 50. Press Space or click to play again.');
 assert.equal(writes.status, 3);
 g.run('reset(); lives = 1; level = 3; render()');
 assert.equal(els.status.textContent, 'Level 3, 1 life. Press Space or click to launch.');
+
+
+// Best: read at load, re-read and saved only when beaten; drawn on the serve and over screens and in the over status
+const memStorage = (s) => ({ getItem: (k) => s[k] ?? null, setItem: (k, v) => { s[k] = String(v); } });
+const drawn = (x, code) => { x.texts.length = 0; x.run(code); return x.texts; };
+const dieWith = (x, s) => x.run(`reset(); state = 'playing'; lives = 1; score = ${s}; balls = [{ x: 240, y: 700, vx: 0, vy: 0 }]; tick()`);
+const store = { 'bricklash-best': '12' };
+let bw = load('../bricklash.html', { localStorage: memStorage(store) });
+assert.equal(bw.run('best'), 12);
+assert.ok(drawn(bw, 'render()').includes('Best: 12'), 'serve best');
+assert.ok(!drawn(bw, 'state = "playing"; score = 13; render()').some(t => t.startsWith('Best')), 'best drawn while playing');
+dieWith(bw, 15);
+assert.deepEqual([bw.run('best'), store['bricklash-best']], [15, '15']);
+assert.equal(drawn(bw, 'render()').filter(t => t === 'Best: 15').length, 1, 'over screen best');
+dieWith(bw, 9);
+assert.deepEqual([bw.run('best'), store['bricklash-best']], [15, '15']);
+assert.ok(drawn(bw, 'render()').includes('Best: 15'), 'best below a lower score');
+bw = load('../bricklash.html', { localStorage: memStorage(store) });
+assert.equal(bw.run('best'), 15, 'not read back at load');
+// another tab raised the record after this tab loaded: the re-read keeps it
+store['bricklash-best'] = '20';
+dieWith(bw, 15);
+assert.deepEqual([bw.run('best'), store['bricklash-best']], [20, '20']);
+// reads work but writes throw: the in-memory best still rises
+const ro = load('../bricklash.html', { localStorage: { getItem: () => '12', setItem() { throw new Error('QuotaExceededError'); } } });
+dieWith(ro, 15);
+assert.equal(ro.run('best'), 15);
+dieWith(ro, 9);
+assert.equal(ro.run('best'), 15);
+// the stored value turns to junk after load: the re-read counts it as 0
+const js = { 'bricklash-best': '12' };
+const jw = load('../bricklash.html', { localStorage: memStorage(js) });
+js['bricklash-best'] = 'junk';
+dieWith(jw, 9);
+assert.deepEqual([jw.run('best'), js['bricklash-best']], [12, 'junk']);
+assert.deepEqual(Object.keys(store), ['bricklash-best'], 'saved something besides the best');
+assert.equal(load('../bricklash.html', { localStorage: { getItem: () => 'junk', setItem() {} } }).run('best'), 0);
+const boom = () => { throw new Error('SecurityError'); };
+for (const globals of [{ localStorage: { getItem: boom, setItem: boom } }, {}]) {
+  const b = load('../bricklash.html', globals);
+  assert.equal(b.run('best'), 0);
+  dieWith(b, 4);
+  assert.equal(b.run('best'), 4);
+}
 
 console.log('all bricklash tests passed');
