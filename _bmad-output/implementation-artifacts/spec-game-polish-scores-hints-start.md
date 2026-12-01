@@ -8,7 +8,14 @@ review_loop_iteration: 0
 followup_review_recommended: false
 context: []
 warnings: ['multiple-goals', 'oversized']
-deferred: []
+deferred:
+  - summary: >-
+      Molebop, Echopad and Twofold compare a new score only with the best read at page load, so a second open tab can overwrite a higher stored record with a lower one.
+    evidence: |-
+      molebop.html end(), echopad.html press() and twofold.html move() call localStorage.setItem when the score beats the in-memory best and never re-read the key first; snake.html end() and gapwing.html die() do re-read it. Pre-existing in those three games and untouched by this change.
+    location: >-
+      molebop.html:130, echopad.html:167, twofold.html:219
+    severity: medium
 ---
 
 <intent-contract>
@@ -113,6 +120,37 @@ deferred: []
   - `[false]` `[reject]` Intent: arrows/P/T ignored before start is a spec choice — consistent with "press Space to start"; no bad outcome.
   - `[false]` `[reject]` Intent: tests exercise vm stubs, not a real browser — that is the project's established test surface; real-browser check listed as residual risk.
 
+### 2026-12-01 — Review pass
+- verdicts: 27 findings — high 0, medium 1, low 18, false 8, maybe-false 0
+- findings:
+  - `[low]` `[patch]` Blind: Stackfall drawing tests run on an instance never started — verified: `gh` was a fresh load, so its over-state render took the `!started` branch; added `gh.run('started = true')`.
+  - `[low]` `[patch]` Blind: Gapwing `die()` re-read barely tested — verified by mutation: dropping `Math.max` or the re-read's `|| 0` both passed; added read-ok/write-throws and junk-after-load cases, after which both mutations fail.
+  - `[low]` `[reject]` Blind: "saved only when beaten" not proven by counting `setItem` calls — an extra write would store the value already there, so nothing observable changes; the matrix asks "store unchanged", asserted by value; the fix adds a counting stub.
+  - `[low]` `[patch]` Blind: dead `store['gapwing-best'] = '15';` line — verified only the store's keys are read after it; deleted.
+  - `[low]` `[patch]` Blind: old game specs state the old behaviour without a superseded mark — verified at Gapwing line 67 and Snake line 104, and also Stackfall line 97; the map says stale lines are marked superseded; appended one change-log entry to each of the three.
+  - `[low]` `[patch]` Blind: map tree misses this spec and "one per game" is false — verified; tree line added and sentence reworded. Header totals left alone: they describe the scanner snapshot at `last_mapped`.
+  - `[false]` `[reject]` Blind: map Navigation Guide not updated — its Gapwing, Snake and Stackfall entries cover physics, spawn, ramp, speed and scoring, and every statement in them is still correct; best score and start state are in the module sections and gotchas.
+  - `[low]` `[patch]` Blind: map test notes wrong or incomplete — verified: Snake `g` starts with `gKey('Space')`, and the Gapwing globals sentence omitted the storage stubs; both corrected.
+  - `[low]` `[patch]` Blind: README omits WASD among the keys that wait — verified; now "arrows / WASD".
+  - `[low]` `[reject]` Blind: Gapwing ready `#status` lacks the saved best — true, but playing needs sight, the best is announced after every run, Snake's High is also canvas-only, and the intent lists the status only for game over; the fix changes a status string and its tests.
+  - `[low]` `[reject]` Blind: a held Space auto-repeat restarts Snake right after a crash — verified at the `over` branch, which is unchanged from the baseline; it needs Space still repeating at the moment of death, an unusual way to play, and the fix adds a guard.
+  - `[false]` `[reject]` Blind: Snake `render()` sets a 36px font that the start branch replaces — one redundant assignment; nothing drawn differs and no harm follows.
+  - `[low]` `[reject]` Edge: held Space skips the Snake game-over screen — same claim as the Blind row above; same reason.
+  - `[low]` `[reject]` Edge: negative, fractional or `Infinity` stored best — carried — needs a hand-edited store; the other games use the same read; the fix adds guards.
+  - `[low]` `[reject]` Edge: ready screen shows a stale best after another tab raises it — true, display only, since `die()` re-reads before writing; Snake's HUD behaves the same; the fix adds a `storage` listener.
+  - `[medium]` `[defer]` Edge (claim): Gapwing does not use Molebop's exact save pattern, and Molebop can overwrite another tab's record — verified in Molebop, and the same in Echopad and Twofold; pre-existing there, so deferred. The spec-wording half is not acted on, as its only fix is editing this spec.
+  - `[low]` `[reject]` Edge (claim): this spec's task text quotes the older Snake hint — true; the page wording was changed on purpose by the first pass (logged above); the only fix edits this spec.
+  - `[low]` `[patch]` Verification gap: no test has reads succeed and writes throw — added with the Gapwing re-read cases.
+  - `[low]` `[reject]` Intent: Minefield's third hint item still wraps within itself on a narrow screen — carried — items break only between each other; wrapping inside one long item is normal text flow and preventing it needs new CSS.
+  - `[false]` `[reject]` Intent: Gapwing's save does more than Molebop's — the extra re-read only stops a lower score replacing a higher stored one; it is tested and documented in the map.
+  - `[false]` `[reject]` Intent: tests exercise vm stubs, not a real browser — carried — that is the project's established test surface.
+  - `[low]` `[patch]` Intent: the "throwing `setItem`: best still 15" matrix row is not run as written — same gap as the Verification gap row; covered by the new write-throws case.
+  - `[false]` `[reject]` Intent: the over status is not checked with the literal 15/15 — the 4/4 beaten case and the 9/15 below-best case already pin the format and tell the two fields apart.
+  - `[false]` `[reject]` Intent: no single test holds one press through the start — each part is covered: a repeat before the start is ignored, the starting press does not drop, a repeat mid-game does not drop, and Snake ignores Space in play.
+  - `[false]` `[reject]` Intent: two instances set `started = true` directly — the key path is covered on the main and `#status` instances; these two test other things.
+  - `[low]` `[reject]` Intent: no test pins the new Snake and Stackfall hint text — static markup, unlikely to regress unnoticed; the fix adds text pins.
+  - `[false]` `[reject]` Intent: changes the intent did not name (README table wording, restart hint moved down, map edits) — each follows from the change and none has a bad outcome.
+
 ## Auto Run Result
 
 Status: done
@@ -134,3 +172,31 @@ Status: done
 **Verification:** `for f in tests/test-*.mjs; do node "$f" || exit 1; done` — all 13 suites pass after the patches.
 
 **Residual risks:** not opened in a real browser; canvas text positions (Gapwing `Best` at y 325/380, Snake/Stackfall 26px overlay text) unchecked visually.
+
+### Follow-up review pass — 2026-12-01
+
+Status: done
+
+**Summary:** Fresh four-layer review of the finished change, plus the first real-browser check. No behaviour defect found by the reviewers in the new features; the patches close test and doc gaps. The browser check showed the Snake start text drawn over the snake, so that text moved from y 200 to y 180.
+
+**Files changed in this pass:**
+- `snake.html` — start text moved clear of the snake.
+- `tests/test-gapwing.mjs` — write-throws and junk-after-load cases; dead line removed.
+- `tests/test-stackfall.mjs` — drawing-test instance now started.
+- `README.md` — WASD named among the keys that wait for the start.
+- `docs/CODEBASE_MAP.md` — tree line for this spec, specs sentence, Gapwing and Snake test notes.
+- `spec-gapwing-flappy-game.md`, `spec-snake-game.md`, `spec-stackfall-puzzle.md` — superseded entries in their change logs.
+
+**Review findings:** 27 findings. Patched: 7 entries (9 rows). Deferred: 1 (cross-tab best overwrite in Molebop, Echopad and Twofold). Rejected: 17 rows, each with its reason in the triage log above — setItem call count, Navigation Guide, ready-status best, held-Space restart (two rows), redundant font line, non-finite stored best, stale ready-screen best, older hint wording in this spec, Minefield in-item wrap, Gapwing re-read beyond Molebop, vm-stub test surface, literal 15/15 status, single held-press test, direct `started` in two tests, hint text pins, unnamed changes. The Snake text overlap came from the browser check, not a reviewer, so it is not counted in the findings.
+
+**Follow-up review recommended:** false — follow-up pass patched high 0, medium 0, low 7.
+
+**Verification:**
+- `for f in tests/test-*.mjs; do node "$f" || exit 1; done` — all 13 suites pass after the patches.
+- Mutation check on scratch copies: dropping `Math.max` or the re-read's `|| 0` in `die()` now fails `tests/test-gapwing.mjs`.
+- Headless Chrome with real key events: no console errors in any of the four games on the flows run; Gapwing shows a stored best of 12 and saves 15; Snake and Stackfall wait for Space and ignore the other keys tried; Stackfall's starting press does not drop and the piece then falls. Screenshots viewed: Gapwing ready and over, Snake and Stackfall start screens (Snake again after the fix), Minefield at 900 px and 360 px.
+
+**Residual risks:**
+- Minefield's third hint item wraps onto two lines at 390 px and 360 px wide; it is on one line at 900 px.
+- Holding Space until a Snake crash restarts at once (older restart code, rejected above).
+- Not checked in Firefox, Safari or on a real phone.

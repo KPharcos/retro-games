@@ -107,6 +107,8 @@ deferred:
 
 ## Spec Change Log
 
+- 2026-12-01 — superseded: the acceptance criterion "Given the page opens, when nothing is pressed, then the snake moves right at 8 ticks/s" (line 104). On load the snake now waits on a `Press Space to start` screen until Space; restarts still play at once; see `spec-game-polish-scores-hints-start.md`.
+
 ## Review Triage Log
 
 ### 2026-11-21 — Review pass

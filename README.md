@@ -157,7 +157,7 @@ The game runs on a fixed step of 1/60 s whatever the display's refresh rate, and
 | T | Toggle wrap-around walls (kept across restarts) |
 | Space | Start the first run after the page loads; restart after the run ends |
 
-Nothing moves until Space starts the first run; arrows, P and T wait for the start. A restart plays at once. The snake starts at length 3 and 8 moves per second. Each food adds 1 length and 10 points, and every 50 points the snake speeds up by 0.5 moves per second. Hitting a wall (with wrap off) or the body ends the run, but moving into the cell the tail is leaving is allowed; filling the whole board wins it. The high score is kept in `localStorage`.
+Nothing moves until Space starts the first run; arrows / WASD, P and T wait for the start. A restart plays at once. The snake starts at length 3 and 8 moves per second. Each food adds 1 length and 10 points, and every 50 points the snake speeds up by 0.5 moves per second. Hitting a wall (with wrap off) or the body ends the run, but moving into the cell the tail is leaving is allowed; filling the whole board wins it. The high score is kept in `localStorage`.
 
 ### Stackfall controls
 

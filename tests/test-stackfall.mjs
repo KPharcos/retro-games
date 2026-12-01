@@ -314,6 +314,7 @@ const rec = new Proxy({}, {
   set: (_, p, v) => { style[p] = v; return true; },
 });
 const gh = load('../stackfall.html', { document: { getElementById: () => ({ getContext: () => rec, textContent: '' }), addEventListener() {} } });
+gh.run('started = true');
 const drawn = (code) => { draws = []; gh.run(code); return draws; };
 const sortRows = (rows) => rows.map(r => JSON.stringify(r)).sort();
 

@@ -109,6 +109,8 @@ deferred:
 
 ## Spec Change Log
 
+- 2026-12-01 — superseded: "high-score storage" under Never (line 67). Gapwing now keeps a best score in `localStorage['gapwing-best']`, shown on the ready and game-over screens and in the game-over status; see `spec-game-polish-scores-hints-start.md`.
+
 ## Review Triage Log
 
 ### 2026-11-21 — Review pass

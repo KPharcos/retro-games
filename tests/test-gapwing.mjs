@@ -259,7 +259,18 @@ assert.equal(bw.run('best'), 15, 'not read back at load');
 store['gapwing-best'] = '20';
 dieWith(bw, 15);
 assert.deepEqual([bw.run('best'), store['gapwing-best']], [20, '20']);
-store['gapwing-best'] = '15';
+// reads work but writes throw: the in-memory best still wins over the stale stored one
+const ro = load('../gapwing.html', { localStorage: { getItem: () => '12', setItem() { throw new Error('QuotaExceededError'); } } });
+dieWith(ro, 15);
+assert.equal(ro.run('best'), 15);
+dieWith(ro, 9);
+assert.equal(ro.run('best'), 15);
+// the stored value turns to junk after load: the re-read counts it as 0
+const js = { 'gapwing-best': '12' };
+const jw = load('../gapwing.html', { localStorage: memStorage(js) });
+js['gapwing-best'] = 'junk';
+dieWith(jw, 9);
+assert.equal(jw.run('best'), 12);
 assert.deepEqual(Object.keys(store), ['gapwing-best'], 'saved something besides the best');
 assert.equal(load('../gapwing.html', { localStorage: { getItem: () => 'junk', setItem() {} } }).run('best'), 0);
 const boom = () => { throw new Error('SecurityError'); };
