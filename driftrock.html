@@ -16,6 +16,7 @@
             user-select: none;
         }
         canvas {
+            box-sizing: border-box;
             border: 2px solid #2a2f45;
             background-color: #0b0e1c;
             max-width: 100%;
@@ -78,7 +79,16 @@ function wrapX(o, r) { if (o.x > W + r) o.x -= W + 2 * r; else if (o.x < -r) o.x
 function wrapY(o, r) { if (o.y > H + r) o.y -= H + 2 * r; else if (o.y < -r) o.y += H + 2 * r; }
 function wrap(o, r) { wrapX(o, r); wrapY(o, r); }
 
+// shortcut: raw (unwrapped) positions, so objects on opposite sides of an edge never meet, upgrade to wrapped distances if that feels unfair in play
 const hit = (a, ra, b, rb) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2 < (ra + rb) ** 2;
+
+// A player shot against a circle along the shot's path this tick (from b - v to b), so a fast shot can't skip a small rock.
+// shortcut: rocks and saucer count as still within a tick (they move at most 2.5 px), upgrade if faster objects appear
+function swept(b, o, r) {
+  const x0 = b.x - b.vx, y0 = b.y - b.vy; // start of this tick's path (after a wrap, measured back from the new side)
+  const t = Math.max(0, Math.min(1, ((o.x - x0) * b.vx + (o.y - y0) * b.vy) / (b.vx ** 2 + b.vy ** 2 || 1))); // || 1: a still shot
+  return hit({ x: x0 + t * b.vx, y: y0 + t * b.vy }, BULLET_R, o, r); // the point of the path nearest the centre
+}
 
 function makeRock(x, y, size) {
   const dir = Math.random() * Math.PI * 2, v = 0.5 + 0.5 * size + Math.random();
@@ -140,6 +150,7 @@ function moveSaucer() {
   if (--s.fire === 0) {
     s.fire = SAUCER_FIRE;
     if (!alive) return;
+    // shortcut: aims at the ship's raw position, never the short way across an edge, upgrade if the saucer should shoot across edges
     const a = Math.atan2(ship.y - s.y, ship.x - s.x) + (Math.random() * 2 - 1) * SAUCER_SPREAD;
     sBullets.push({ x: s.x, y: s.y, vx: Math.cos(a) * SAUCER_BV, vy: Math.sin(a) * SAUCER_BV, life: SAUCER_BLIFE });
   }
@@ -181,14 +192,14 @@ function tick() {
   sBullets = sBullets.filter(moveShot);
 
   for (const b of bullets) {
-    const i = rocks.findIndex(r => hit(b, BULLET_R, r, RADII[r.size]));
+    const i = rocks.findIndex(r => swept(b, r, RADII[r.size]));
     if (i >= 0) {
       const r = rocks[i];
       rocks.splice(i, 1);
       score += SCORES[r.size];
       if (r.size < 2) rocks.push(makeRock(r.x, r.y, r.size + 1), makeRock(r.x, r.y, r.size + 1));
       b.life = 0;
-    } else if (saucer && hit(b, BULLET_R, saucer, SAUCER_R)) {
+    } else if (saucer && swept(b, saucer, SAUCER_R)) {
       score += SAUCER_SCORE;
       saucer = null; saucerT = SAUCER_EVERY;
       b.life = 0;
@@ -196,6 +207,7 @@ function tick() {
   }
   bullets = bullets.filter(b => b.life > 0);
 
+  // shortcut: hit circles are larger than the drawn shapes (rock outlines 0.75-1.0 of the radius, a narrow dart in the ship's 12 px, an 11 px diamond in the saucer's 15 px), upgrade to polygon tests if hits look unfair
   if (!alive || invuln > 0) return; // an invulnerable ship passes through everything
   if (rocks.some(r => hit(ship, SHIP_R, r, RADII[r.size]))) killShip();
   else if (saucer && hit(ship, SHIP_R, saucer, SAUCER_R)) { saucer = null; saucerT = SAUCER_EVERY; killShip(); }
@@ -234,6 +246,7 @@ function onKeyUp(e) {
 onblur = () => { keyL = keyR = keyU = false; };
 
 // ---- rendering (reads state only; everything but the background and text is stroked) ----
+// shortcut: ignores devicePixelRatio, so the thin lines blur on high-DPI screens, upgrade by scaling the backing store if that matters
 const ctx = document.getElementById('gameCanvas').getContext('2d');
 
 function setText(id, v) { const el = document.getElementById(id); if (el.textContent !== v) el.textContent = v; }

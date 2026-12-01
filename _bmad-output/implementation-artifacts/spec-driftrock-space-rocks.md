@@ -182,6 +182,45 @@ Rocks hold `{x, y, vx, vy, size, pts}` (`size` 0/1/2 indexes radii and scores; `
   - `[false]` `[reject]` Intent: no assert that touch, pause and extra lives are absent — none exist (only keydown and keyup are registered).
   - `[medium]` `[patch]` Intent: the saucer silhouette (hex hull, midline, dome) and the HUD (score with one ship icon per life under it) copy the 1979 arcade original, against "Original name and visuals" and the contract's Never line — saucer redrawn as a diamond with a centre ring; HUD is now `Score N`, `Lives N`, `Wave N` on one row. Patched rather than looped back as bad_spec: the contract already forbids it and the whole fix is a few drawing lines.
 
+### 2026-12-01 — Review pass (follow-up 2)
+- verdicts: 34 findings — high 0, medium 5, low 26, false 3, maybe-false 0
+- findings:
+  - `[low]` `[patch]` Blind: README says the ship slows only "when you let go" — friction applies every tick, thrust included; README reworded to "every tick, thrusting or not".
+  - `[low]` `[patch]` Blind: README omits that saucer shots fly through rocks and that the player's shots fly through saucer shots — one sentence added.
+  - `[low]` `[reject]` Blind: map says "48 tracked project files" is stale — carried: the header describes the scanner snapshot at `last_mapped`, as the earlier pass logged.
+  - `[low]` `[patch]` Blind: map Driftrock section has no Accessibility or Layout rows — both added in the style of Gapwing and Snake.
+  - `[medium]` `[reject]` Blind: a ship and a rock overlapping across an edge do not collide (raw positions) — verified by probe (ship at x -10, rock at x 815: alive after a tick). Rejected: the contract says "Collision is circle vs circle … on unwrapped positions", so the code does what the intent states. The wrap-aware choice is the user's — raised in the summary.
+  - `[medium]` `[reject]` Blind: the saucer aims the long way across an edge — verified (saucer at x 10, ship at x 790: shot vx +4.93). Rejected on the same contract line (aim at "the ship's position", raw). Grouped with Edge row 17; raised with item 5.
+  - `[medium]` `[patch]` Blind: a player shot moving 15 px/tick can pass through a small rock or the saucer between tick ends — verified by probe (rock at (22,11): missed on tick 1, must hit on tick 2). Fixed: `swept()` tests the shot's path for the tick, with a shortcut comment; tunnelling tests added for rock and saucer.
+  - `[false]` `[reject]` Blind: the spawn guard measures from the dead ship's position — refuted: edge spawn points are never less than 300 px from the respawn centre (400,300), so no spawn can fall inside the 150 px band.
+  - `[low]` `[reject]` Blind: A/D/W bind physical `e.code`, so on AZERTY the keys printed A and W do nothing — repo convention (every game uses `e.code`); arrow keys work on any layout; left as is.
+  - `[low]` `[patch]` Blind: the canvas border adds 4 px past its container on narrow screens — `box-sizing: border-box` added, as Bricklash does.
+  - `[low]` `[reject]` Blind: no devicePixelRatio handling, so 1.5 px lines blur on HiDPI — the fix is backing-store scaling, a new code path for a cosmetic blur; recorded as a limit with a shortcut comment (row below).
+  - `[low]` `[patch]` Blind: known limits have no `shortcut:` comment — comments added at the wrap collision, the saucer aim, the hit circles and devicePixelRatio; behaviour unchanged.
+  - `[low]` `[patch]` Blind: hit tests use stationary pairs only — fast-shot tunnelling tests added (rock and saucer). The moving-target half is rejected: rocks move at most 2.5 px/tick, and the sweep's approximation is documented in its shortcut comment.
+  - `[low]` `[reject]` Blind: no test for landing on a rock after hyperspace — the README says hyperspace does not protect you on landing; the landing rock goes through the normal collision path that the ring tests cover.
+  - `[low]` `[reject]` Edge: two keys mapped to one action (ArrowLeft and KeyA) — releasing one stops the turn — carried from the earlier pass: needs both keys held at once; the fix replaces the booleans with a key set.
+  - `[medium]` `[reject]` Edge: invulnerability can end while a rock still overlaps the centre-respawned ship, so the ship dies on expiry — real. Rejected: the spec fixes the respawn (back at the centre after RESPAWN ticks, invulnerable for INVULN). The fix (wait for a clear centre) changes that contract, so it cannot be a patch. The player can steer during the 2 s. Raised in the summary.
+  - `[medium]` `[reject]` Edge: the saucer aims by raw delta — same root cause as Blind row 6 (grouped); rejected on the same contract line.
+  - `[low]` `[reject]` Edge: a rock or saucer whose centre is past an edge still hits while most of it is off-screen — the spec's wrap rule keeps an object live until its centre passes the edge by its radius, so the partly visible part is what it hits; the hit circle exceeds the drawing (recorded limit).
+  - `[low]` `[patch]` Verification gap: score and lives are not checked across a wave change — wave block sets `lives = 2` before the kill and asserts `[2, 100, 2]` once wave 2 starts.
+  - `[low]` `[patch]` Verification gap: the four-shot cap could count saucer shots with no failing test — fire block now presses Space four times with two saucer shots alive and expects four player shots.
+  - `[low]` `[reject]` Verification gap: no test for collision across the wrap seam — pinning the contract's unwrapped rule is a contract decision; raised with row 5.
+  - `[low]` `[patch]` Verification gap (other): README says friction applies "when you let go" — same defect as Blind row 1 (grouped); fixed with it.
+  - `[low]` `[reject]` Intent: collision on unwrapped positions is not pinned by a test — the contract's rule, not a defect; same as the row above.
+  - `[low]` `[reject]` Intent: a wave that starts while the ship is gone measures spawn distance from the dead ship — the same refutation as Blind row 8 (edge spawns are at least 300 px from the centre).
+  - `[low]` `[reject]` Intent: a split child hit by a later shot in the same tick is order-dependent — two shots landing on one spot in one tick is rare, and the fix restructures the split loop.
+  - `[low]` `[reject]` Intent: the one-saucer-at-a-time rule is not pinned by a test — the `if (saucer) … else if (…)` structure enforces it; a test adds nothing.
+  - `[low]` `[reject]` Intent: a rock and a saucer touching the ship on the same tick — the saucer survives that tick. One death per tick is deliberate, and the fix adds a branch for a rare one-tick case.
+  - `[low]` `[reject]` Intent: "no extra risk" on hyperspace could be read as landing safe for one tick — carried from the earlier pass: the contract gives no special rule, so normal collision applies from the next tick.
+  - `[low]` `[reject]` Intent: player shots in flight when the ship dies are not pinned — the contract is silent; they keep flying as the world does, with no bad outcome.
+  - `[low]` `[reject]` Intent: a staggered expiry of player shots is not shown separately from the all-at-once case — same code path per shot; the life count is tested.
+  - `[low]` `[reject]` Intent: devicePixelRatio, rock rotation and visuals are checked only through canvas call logs — the project's test surface; the DPR limit is recorded (Blind row 11), and the look was checked in a headless Chrome pass.
+  - `[false]` `[reject]` Intent: the spec file is not in the review diff — by design; the spec goes to the edge-case layer only.
+  - `[false]` `[reject]` Intent: README, CLAUDE.md and the map changed though outside the Approach list — refuted: CLAUDE.md requires game listings and the saved-best rule to be kept in those docs.
+  - `[low]` `[reject]` Intent: the map's "48 tracked project files" count — same as Blind row 3, carried.
+
+
 ## Auto Run Result
 
 Status: done
@@ -231,3 +270,34 @@ Status: done
 - Modifier chords are not filtered: Alt/Cmd+Arrow gets `preventDefault`, which may block the browser's Back shortcut (not tried in a browser).
 - No pause; feel of thrust and drift not playtested by a human; Firefox and Safari not run.
 - Whether the new art is distinct enough from the original is a judgement; the ship and rock outlines were kept.
+
+### Follow-up review pass 2 — 2026-12-01
+
+Status: done
+
+**Summary:** Second follow-up review of Driftrock. The fixes are narrow: player shots now test their whole path each tick, so fast shots no longer pass through small rocks or the saucer; the canvas border counts inside its box; the known limits carry `shortcut:` comments; the docs and tests catch up. Ship collision and saucer aim are unchanged. Two real gameplay problems (wrap seam, respawn overlap) are rejected because the contract fixes them, and are raised for the user rather than changed here.
+
+**Files changed in this pass:**
+- `driftrock.html` — `swept()` for player shots against rocks and the saucer; `box-sizing: border-box` on the canvas; four shortcut comments (no behaviour change).
+- `tests/test-driftrock.mjs` — fast-shot tests for a rock and the saucer; wave test asserts score and lives carry over; fire test shows saucer shots do not count toward the cap; source check for the canvas `box-sizing`.
+- `README.md` — friction wording; saucer and player shots pass through each other.
+- `docs/CODEBASE_MAP.md` — Accessibility and Layout rows for Driftrock; Logic row sweeps player shots; gotcha on raw-position collision; test paragraph.
+
+**Review findings:** 34 findings. Patched: 10 rows (medium 1, low 9): fast-shot tunnelling, README friction wording, map rows, shortcut comments, canvas border, three tests. Deferred: none. Rejected: 24 rows (medium 4, low 17, false 3), each with its reason in the triage log above.
+
+**Open questions for the user (contract decisions, not patched):**
+- Wrap seam: collision and saucer aim use raw positions, as the contract says ("unwrapped"). Result: a ship and a rock overlapping across an edge do not collide, and a saucer across the seam fires the long way and misses. Want wrap-aware collision and aim?
+- Respawn: after invulnerability ends, a rock still overlapping the centre-respawned ship kills it at once. Want the respawn to wait for a clear centre?
+
+**Follow-up review recommended:** false — this pass patched high 0, medium 1, low 9; the open questions are contract choices, not defects in the patch.
+
+**Verification:**
+- `for f in tests/test-*.mjs; do node "$f" || exit 1; done` — all 14 suites pass.
+- Six mutations on a scratch copy (end-point-only hit, saucer end-point hit, no clamp at either end of the path, saucer shots counted against the cap, `box-sizing` removed) each fail `tests/test-driftrock.mjs`; the unmutated copy passes.
+- Headless Chrome with real key events (focus emulation on): start, a held ArrowLeft turns and keyup stops it, game over saves best 120, an immediate Space is ignored, a later Space restarts; 0 console errors.
+
+**Residual risks:**
+- Wrap seam collision and saucer aim, and respawn overlap on expiry (open questions above).
+- Hit circles are larger than the drawn shapes; the sweep treats rocks and the saucer as still within a tick.
+- Alt/Cmd+Arrow gets `preventDefault` and may block browser Back (not tried in a browser).
+- No pause; no human playtest of the feel; Firefox and Safari not run.

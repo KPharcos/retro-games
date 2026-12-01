@@ -13,6 +13,7 @@ assert.match(html, /<script>\n/);
 assert.match(html, /<title>Driftrock<\/title>/);
 assert.match(html, /<canvas id="gameCanvas" width="800" height="600" role="img" aria-label="Driftrock game: [^"]+">/);
 assert.match(html, /<div id="status" aria-live="polite"><\/div>/);
+assert.match(html, /canvas \{\s*box-sizing: border-box;/, 'border pushes the canvas past max-width');
 assert.match(html, /<div id="hint">← → \/ A D: turn · ↑ \/ W: thrust · Space: fire · Shift: hyperspace<\/div>/);
 for (const bad of [/setInterval/, /setTimeout/, /Audio/, /<audio/, /<img/, /src=/, /href=/, /url\(/, /@import/, /asteroid/i])
   assert.ok(!bad.test(html), `forbidden: ${bad}`);
@@ -167,6 +168,10 @@ ticks(1);
 assert.equal(run('bullets.length'), 0, 'life not 55 ticks');
 ev('Space');
 assert.equal(run('bullets.length'), 1);
+// the cap counts only the player's shots
+calm('sBullets = [{ x: 100, y: 100, vx: 0, vy: 0, life: 50 }, { x: 120, y: 100, vx: 0, vy: 0, life: 50 }]');
+for (let i = 0; i < 4; i++) ev('Space');
+assert.equal(run('bullets.length'), 4, 'saucer shots counted against the cap');
 calm('ship.a = Math.PI / 2'); // nose right: spawn and velocity follow the heading
 ev('Space');
 const sb = json('bullets[0]');
@@ -204,6 +209,19 @@ near(run('Math.atan2(rocks[0].vy, rocks[0].vx)'), 0, 'first direction');
 near(Math.abs(run('Math.atan2(rocks[1].vy, rocks[1].vx)')), Math.PI, 'second direction');
 calm(); shoot(2);
 assert.deepEqual(json('[score, rocks.length, bullets.length]'), [100, 0, 0]);
+// a fast shot is tested along its path: at 15 px/tick it would skip this small rock between tick ends
+calm('rocks = [makeRock(22, 11, 2)]; rocks[0].vx = rocks[0].vy = 0; bullets = [{ x: 0, y: 0, vx: 15, vy: 0, life: 9 }]');
+ticks(1);
+assert.deepEqual(json('[rocks.length, score]'), [1, 0], 'hit before the path reached the rock');
+ticks(1);
+assert.deepEqual(json('[rocks.length, score]'), [0, 100], 'shot passed through the rock');
+calm('saucer = { x: 22, y: 16, vx: 0, vy: 0, turn: 999, fire: 999 }; bullets = [{ x: 0, y: 0, vx: 15, vy: 0, life: 9 }]');
+ticks(2);
+assert.deepEqual(json('[saucer, score]'), [null, 200], 'shot passed through the saucer');
+// the path starts where the shot was: a rock just behind that point is not hit
+calm('rocks = [makeRock(0, 5, 2)]; rocks[0].vx = rocks[0].vy = 0; bullets = [{ x: 15, y: 0, vx: 15, vy: 0, life: 9 }]');
+ticks(1);
+assert.equal(run('rocks.length'), 1, 'hit behind the start of the path');
 // the rock hit is the one removed
 calm('rocks = [makeRock(100, 100, 2), makeRock(300, 100, 2)]; rocks.forEach(r => { r.vx = r.vy = 0; }); bullets = [{ x: 300, y: 100, vx: 0, vy: 0, life: 9 }]');
 ticks(1);
@@ -239,13 +257,14 @@ for (const [d, hit] of ring(17)) {
 }
 
 // Wave: last rock gone -> 120 ticks later the next wave with 3 + n large rocks; waves start through tick(), clear never set by hand
-rq = []; run('reset(); start(); rocks = [makeRock(200, 150, 2)]; rocks[0].vx = rocks[0].vy = 0; bullets = [{ x: 200, y: 150, vx: 0, vy: 0, life: 9 }]');
+rq = []; run('reset(); start(); lives = 2; rocks = [makeRock(200, 150, 2)]; rocks[0].vx = rocks[0].vy = 0; bullets = [{ x: 200, y: 150, vx: 0, vy: 0, life: 9 }]');
 ticks(1);
 assert.deepEqual(json('[wave, rocks.length]'), [1, 0]);
 ticks(119);
 assert.deepEqual(json('[wave, rocks.length]'), [1, 0]);
 ticks(1);
 assert.deepEqual(json('[wave, rocks.length, rocks.map(r => r.size)]'), [2, 5, [0, 0, 0, 0, 0]]);
+assert.deepEqual(json('[wave, score, lives]'), [2, 100, 2], 'a new wave reset the score or lives');
 // wave 2 runs 500 ticks (saucer timer part spent), then clears: wave 3 comes 120 ticks later and its saucer a full 900 ticks in
 const park = 'rocks = [makeRock(50, 50, 2)]; rocks[0].vx = rocks[0].vy = 0'; // one still rock away from the ship
 run(park); ticks(500);
