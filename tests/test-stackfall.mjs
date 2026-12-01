@@ -20,6 +20,24 @@ assert.match(html, /id="status" aria-live="polite"/);
 assert.equal(html.match(/<script/g).length, 1);
 assert.ok(!html.includes('setInterval') && !html.includes('localStorage'));
 
+// Not started: the piece waits for Space; other keys and a held (repeat) Space do nothing; the starting Space does not drop
+assert.equal(run('started'), false);
+const atLoad = run('JSON.stringify([piece, board, holdK, dropAcc])');
+run('step(5000)');
+for (const code of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'KeyC', 'ShiftLeft', 'KeyR', 'Enter']) key(code);
+// a held Space doesn't start; Space and arrows are still prevented, other keys aren't
+let pre = 0;
+const prePress = (code, repeat = false) => listeners.keydown({ code, repeat, preventDefault: () => pre++ });
+prePress('Space', true); prePress('ArrowDown'); prePress('KeyC');
+assert.deepEqual([run('started'), run('JSON.stringify([piece, board, holdK, dropAcc])'), pre], [false, atLoad, 2]);
+assert.ok(rendered().includes('Press Space to start'));
+prePress('Space');
+assert.equal(pre, 3);
+assert.deepEqual([run('started'), run('JSON.stringify([piece, board, holdK, dropAcc])')], [true, atLoad], 'the starting Space hard-dropped');
+assert.ok(!rendered().includes('Press Space to start'));
+run('step(1000)');
+assert.equal(run('piece.y'), 1);
+
 // Start: empty 10x20 board, score/lines 0, level 1, nothing held; HUD drawn
 run('reset()');
 assert.deepEqual([run('board.length'), run('board[0].length'), empty()], [20, 10, true]);
@@ -341,6 +359,10 @@ assert.equal(snap(), overSnap);
 run('lines = 25; holdK = "S"');
 key('KeyR');
 assert.deepEqual([empty(), run('score'), run('lines'), run('level()'), run('holdK'), run('canHold'), run('over')], [true, 0, 0, 1, null, true, false]);
+// restart plays at once: no ready screen
+assert.ok(!rendered().includes('Press Space to start'));
+run('step(1000)');
+assert.equal(run('piece.y'), 1);
 // R mid-game does nothing
 run('score = 40'); key('KeyR');
 assert.equal(run('score'), 40);
@@ -377,7 +399,7 @@ assert.equal(run('lockTimer'), 100, 'cap not 100 ms');
 const calls = [];
 const r = load('../stackfall.html', { requestAnimationFrame: (cb) => calls.push(cb) });
 assert.equal(calls.length, 1);
-r.run('frame(1000)'); // very first frame only renders: no dt from load time
+r.run('started = true; frame(1000)'); // very first frame only renders: no dt from load time
 assert.equal(calls.length, 2);
 assert.deepEqual([r.run('dropAcc'), r.run('piece.y')], [0, 0], 'first frame stepped');
 
@@ -400,13 +422,16 @@ const g = load('../stackfall.html', { document: {
   addEventListener: (type, fn) => { docListeners[type] = fn; },
 } });
 g.run('render(); step(1000); render()');
-assert.deepEqual([els.status.textContent, writes.status], ['Level 1.', 1]);
+assert.deepEqual([els.status.textContent, writes.status], ['Ready. Press Space to start.', 1]);
+docListeners.keydown({ code: 'Space', repeat: false, preventDefault() {} });
+g.run('render(); step(1000); render()');
+assert.deepEqual([els.status.textContent, writes.status], ['Level 1.', 2]);
 g.run('lines = 10; render(); render()');
-assert.deepEqual([els.status.textContent, writes.status], ['Level 2.', 2]);
+assert.deepEqual([els.status.textContent, writes.status], ['Level 2.', 3]);
 g.run('score = 70; board[1][4] = "Z"; spawn("T"); render(); render()');
-assert.deepEqual([els.status.textContent, writes.status], ['Game over. Score: 70. Press R to restart.', 3]);
+assert.deepEqual([els.status.textContent, writes.status], ['Game over. Score: 70. Press R to restart.', 4]);
 docListeners.keydown({ code: 'KeyR', repeat: false, preventDefault() {} }); g.run('render()');
-assert.deepEqual([els.status.textContent, writes.status], ['Level 1.', 4]);
+assert.deepEqual([els.status.textContent, writes.status], ['Level 1.', 5]);
 
 // every id the script looks up exists in the markup
 const looked = new Set();

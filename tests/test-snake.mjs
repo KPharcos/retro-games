@@ -15,6 +15,28 @@ assert.match(html, /id="status" aria-live="polite"/);
 assert.equal(html.match(/<script/g).length, 1);
 assert.ok(!html.includes('setInterval'));
 
+// Not started: the page waits for Space; steering, P and T do nothing; Space is the only way in
+assert.equal(run('started'), false);
+run('food = { x: 0, y: 0 }; step(1000)');
+assert.deepEqual([head(), run('acc')], [{ x: 10, y: 10 }, 0]);
+assert.ok(rendered().includes('Press Space to start'));
+for (const code of ['ArrowUp', 'ArrowDown', 'KeyW', 'KeyP', 'KeyT', 'Enter', 'KeyR']) key(code);
+assert.deepEqual([run('started'), run('paused'), run('wrap'), json('nextDir')], [false, false, false, [1, 0]]);
+run('step(1000)');
+assert.deepEqual(head(), { x: 10, y: 10 });
+// before the start: a held Space doesn't start; Space and arrows are still prevented, other keys aren't
+let pre = 0;
+const prePress = (code, repeat = false) => listeners.keydown({ code, repeat, preventDefault: () => pre++ });
+prePress('Space', true); prePress('ArrowLeft'); prePress('KeyW');
+assert.deepEqual([pre, run('started')], [2, false], 'repeat Space started, or prevent scope off before the start');
+prePress('Space');
+assert.deepEqual([pre, run('started')], [3, true]);
+assert.ok(!rendered().includes('Press Space to start'));
+run('step(124)');
+assert.deepEqual(head(), { x: 10, y: 10 });
+run('step(1)');
+assert.deepEqual(head(), { x: 11, y: 10 });
+
 // Start
 run('reset()');
 assert.deepEqual(json('snake'), [{ x: 10, y: 10 }, { x: 9, y: 10 }, { x: 8, y: 10 }]);
@@ -193,6 +215,10 @@ assert.equal(run('JSON.stringify([snake, nextDir, paused, wrap, score])'), overS
 assert.equal(run('over'), true);
 key('Space');
 assert.deepEqual([run('over'), run('score'), run('speed'), run('snake.length'), json('dir'), run('acc')], [false, 0, 8, 3, [1, 0], 0]);
+// restart plays at once: no ready screen
+assert.ok(!rendered().includes('Press Space to start'));
+run('food = { x: 0, y: 0 }; step(125)');
+assert.deepEqual(head(), { x: 11, y: 10 });
 // reset() clears a paused run too
 run('paused = true; reset()');
 assert.equal(run('paused'), false);
@@ -287,6 +313,7 @@ assert.equal(load('../snake.html', { localStorage: { getItem: () => 'junk', setI
 // Blocked storage: getItem/setItem throw; game plays normally with high 0
 const boom = () => { throw new Error('SecurityError'); };
 const b = load('../snake.html', { localStorage: { getItem: boom, setItem: boom } });
+b.run('started = true');
 assert.equal(b.run('high'), 0);
 b.run('reset(); food = { x: 0, y: 0 }; step(125)');
 assert.equal(b.run('JSON.stringify(snake[0])'), '{"x":11,"y":10}');
@@ -307,17 +334,21 @@ const g = load('../snake.html', { document: {
   addEventListener: (type, fn) => { docListeners[type] = fn; },
 } });
 const gKey = (code) => docListeners.keydown({ code, repeat: false, preventDefault() {} });
+g.run('render(); render()');
+assert.equal(els.status.textContent, 'Ready. Press Space to start.');
+assert.equal(writes.status, 1, 'live region rewritten every render');
+gKey('Space');
 g.run('food = { x: 0, y: 0 }; render(); step(125); render()');
 assert.equal(els.status.textContent, 'Playing. Wrap off.');
-assert.equal(writes.status, 1, 'live region rewritten every render');
+assert.equal(writes.status, 2);
 gKey('KeyP'); g.run('render(); render()');
 assert.equal(els.status.textContent, 'Paused. Press P to resume.');
 gKey('KeyP'); gKey('KeyT'); g.run('render(); render()');
 assert.equal(els.status.textContent, 'Playing. Wrap on.');
-assert.equal(writes.status, 3);
+assert.equal(writes.status, 4);
 g.run('score = 70; end(false); render(); render()');
 assert.equal(els.status.textContent, 'Game over. Score: 70. Press Space to restart.');
-assert.equal(writes.status, 4);
+assert.equal(writes.status, 5);
 g.run('score = 80; end(true); render()');
 assert.equal(els.status.textContent, 'You win! Score: 80. Press Space to restart.');
 

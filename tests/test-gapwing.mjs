@@ -232,7 +232,42 @@ g.run('render(); render()');
 assert.equal(els.status.textContent, 'Flying.');
 assert.equal(writes.status, 2);
 g.run('score = 4; y = GROUND; tick(); render(); render()');
-assert.equal(els.status.textContent, 'Game Over. Score: 4. Tap or press Space to restart.');
+assert.equal(els.status.textContent, 'Game Over. Score: 4. Best: 4. Tap or press Space to restart.');
 assert.equal(writes.status, 3);
+// below the best: score and best are not swapped
+g.run('best = 15; reset(); state = "playing"; score = 9; y = GROUND; tick(); render()');
+assert.equal(els.status.textContent, 'Game Over. Score: 9. Best: 15. Tap or press Space to restart.');
+
+// Best: read at load, saved only when beaten; drawn on the ready and over screens, never while flying
+const memStorage = (s) => ({ getItem: (k) => s[k] ?? null, setItem: (k, v) => { s[k] = String(v); } });
+const drawn = (x, code) => { x.texts.length = 0; x.run(code); return x.texts; };
+const dieWith = (x, s) => x.run(`reset(); state = 'playing'; score = ${s}; y = GROUND; tick()`);
+const store = { 'gapwing-best': '12' };
+let bw = load('../gapwing.html', { localStorage: memStorage(store) });
+assert.equal(bw.run('best'), 12);
+assert.ok(drawn(bw, 'render()').includes('Best: 12'), 'ready screen best');
+assert.ok(!drawn(bw, 'state = "playing"; score = 13; render()').some(t => t.startsWith('Best')), 'best drawn while flying');
+dieWith(bw, 15);
+assert.deepEqual([bw.run('state'), bw.run('best'), store['gapwing-best']], ['over', 15, '15']);
+for (const t of ['Score: 15', 'Best: 15']) assert.ok(drawn(bw, 'render()').includes(t), t);
+dieWith(bw, 9);
+assert.deepEqual([bw.run('best'), store['gapwing-best']], [15, '15']);
+assert.ok(drawn(bw, 'render()').includes('Best: 15'));
+bw = load('../gapwing.html', { localStorage: memStorage(store) });
+assert.equal(bw.run('best'), 15, 'not read back at load');
+// another tab raised the record after this tab loaded: die() re-reads it, so a lower run doesn't overwrite it
+store['gapwing-best'] = '20';
+dieWith(bw, 15);
+assert.deepEqual([bw.run('best'), store['gapwing-best']], [20, '20']);
+store['gapwing-best'] = '15';
+assert.deepEqual(Object.keys(store), ['gapwing-best'], 'saved something besides the best');
+assert.equal(load('../gapwing.html', { localStorage: { getItem: () => 'junk', setItem() {} } }).run('best'), 0);
+const boom = () => { throw new Error('SecurityError'); };
+for (const globals of [{ localStorage: { getItem: boom, setItem: boom } }, {}]) {
+  const b = load('../gapwing.html', globals);
+  assert.equal(b.run('best'), 0);
+  dieWith(b, 4);
+  assert.deepEqual([b.run('state'), b.run('best')], ['over', 4]);
+}
 
 console.log('all gapwing tests passed');

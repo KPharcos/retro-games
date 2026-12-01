@@ -13,6 +13,7 @@ assert.match(html, /id="board" class="easy" role="grid" aria-label="[^"]+"/);
 assert.match(html, /id="status" aria-live="polite"/);
 assert.match(html, /<button id="new">New game<\/button>/);
 assert.match(html, /requestAnimationFrame\(frame\)/);
+assert.match(html, /<div id="hint">Click \/ Enter \/ Space: reveal<br>Right click \/ long press \/ F: flag, then \?<br>Click a number when the flags around it match it: open the rest<br>N: new game<\/div>/);
 
 // DOM stub: one persistent element per id (every id must exist in the markup), created elements tracked as children
 function makeDoc() {
