@@ -75,15 +75,18 @@ assert.ok(run('rocks.every(r => Math.hypot(r.x - ship.x, r.y - ship.y) >= 150)')
 assert.ok(run('rocks.every(r => r.x === 0 || r.x === W || r.y === 0 || r.y === H)'), 'rock not on an edge');
 assert.equal(run('new Set(rocks.map(r => r.x + "," + r.y)).size'), 4, 'rocks share a point');
 assert.ok(!draw().texts.includes('Press Space to start'));
-// Edge point: the four edges, and the mirrored point when the drawn one is within 150 px of the ship
+// Edge point: the four edges, and the top or bottom point 400 px across from the ship when the drawn one is within 150 px
 run('ship.x = 400; ship.y = 300');
 for (const [u, p] of [[0.1, [280, 0]], [0.5, [600, 600]], [0.6, [0, 80]], [0.9, [800, 320]]]) { rq = [u]; assert.deepEqual(json('edgePoint()'), p); }
 run('ship.x = 10; ship.y = 10'); rq = [0];
-assert.deepEqual(json('edgePoint()'), [800, 600]);
+assert.deepEqual(json('edgePoint()'), [410, 600]);
 run('ship.x = 149; ship.y = 0'); rq = [0];
-assert.deepEqual(json('edgePoint()'), [800, 600], '149 px away not mirrored');
+assert.deepEqual(json('edgePoint()'), [549, 600], '149 px away: far edge point, not the drawn one');
 run('ship.x = 150; ship.y = 0'); rq = [0];
-assert.deepEqual(json('edgePoint()'), [0, 0], '150 px away mirrored');
+assert.deepEqual(json('edgePoint()'), [0, 0], '150 px away replaced');
+// Edge points too close across the seam are replaced: ship at x 790, the left-edge point (0, 310) is 10 px away the short way
+run('ship.x = 790; ship.y = 300'); rq = [(2 * 800 + 310) / (2 * (800 + 600))];
+assert.deepEqual(json('edgePoint()'), [390, 0], 'left-edge point across the seam kept');
 // Rock speed per size and its 10-point outline at 0.75-1.0 of the radius
 for (const [size, lo] of [[0, 0.5], [1, 1], [2, 1.5]]) {
   for (const [r, v] of [[0, lo], [0.999999, lo + 0.999999]]) {
@@ -467,6 +470,33 @@ assert.deepEqual(json('[alive, lives, sBullets.map(b => [b.x, b.y])]'), [false, 
 calm('clear = 0; wave = 2; saucer = { x: 100, y: 100, vx: 0, vy: 0, turn: 999, fire: 999 }');
 ticks(120);
 assert.deepEqual(json('[wave, rocks.length, !!saucer]'), [3, 6, true]);
+
+// Collision is wrap-aware: a ship and a rock touching across an edge collide; far apart on the screen they don't
+calm('ship.x = 5; ship.y = 300; rocks = [makeRock(795, 300, 0)]; rocks[0].vx = rocks[0].vy = 0'); ticks(1);
+assert.equal(run('alive'), false, 'ship across the seam not hit');
+calm('ship.x = 5; ship.y = 300; rocks = [makeRock(700, 300, 0)]; rocks[0].vx = rocks[0].vy = 0'); ticks(1);
+assert.equal(run('alive'), true, 'far rock hit');
+// The saucer aims the shorter way across an edge
+calm('ship.x = 760; ship.y = 300; saucer = { x: 10, y: 300, vx: 0, vy: 0, turn: 999, fire: 1 }'); rq = [0.5]; ticks(1);
+near(run('sBullets[0].vx'), -5, 'aims left across the seam'); near(run('sBullets[0].vy'), 0, 'seam aim y');
+// A shot that crosses the seam this tick hits a rock just across it (the path is measured the shorter way round)
+calm('bullets = [{ x: 790, y: 0, vx: 15, vy: 0, life: 9 }]; rocks = [makeRock(795, 11, 2)]; rocks[0].vx = rocks[0].vy = 0'); ticks(1);
+assert.deepEqual(json('[score, rocks.length, bullets.length]'), [100, 0, 0], 'seam-crossing shot missed');
+// A saucer spawn does not land on a ship parked across the seam at its height
+calm('ship.x = 790; ship.y = 300; saucer = null; wave = 2; saucerT = 1'); rq = [0.25, 0.5, 0.5]; ticks(1);
+assert.deepEqual(json('[saucer.x, saucer.y, alive]'), [-15, 0, true]);
+// Respawn waits for a clear centre: a rock sitting on it holds the ship back until it clears
+calm('ship.x = 100; ship.y = 100; rocks = [makeRock(100, 100, 0)]; rocks[0].vx = rocks[0].vy = 0'); ticks(1);
+assert.equal(run('alive'), false);
+run('rocks = [makeRock(400, 300, 0)]; rocks[0].vx = rocks[0].vy = 0'); ticks(70);
+assert.deepEqual(json('[alive, respawn]'), [false, 0], 'ship returned into a rock');
+run('rocks = []'); ticks(1);
+assert.deepEqual(json('[alive, ship.x, ship.y]'), [true, 400, 300]);
+// a saucer or a saucer shot on the centre holds it back too
+for (const [what, blocker] of [['saucer', 'saucer = { x: 400, y: 300, vx: 0, vy: 0, turn: 999, fire: 999 }'], ['saucer shot', 'sBullets = [{ x: 400, y: 300, vx: 0, vy: 0, life: 99 }]']]) {
+  calm(`alive = false; respawn = 1; ${blocker}`); ticks(1);
+  assert.deepEqual(json('[alive, respawn]'), [false, 0], `ship returned into a ${what}`);
+}
 
 // Line art: a full frame fills only the background, before any stroke, then strokes each object at its own spot
 calm('rocks = [makeRock(100, 100, 0)]; saucer = { x: 300, y: 100, vx: 0, vy: 0, turn: 999, fire: 999 }; bullets = [{ x: 50, y: 60, vx: 3, vy: 4, life: 9 }, { x: 70, y: 80, vx: 0.6, vy: -0.8, life: 9 }]; sBullets = [{ x: 9, y: 9, vx: 5, vy: 0, life: 9 }]');

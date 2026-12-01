@@ -73,20 +73,23 @@ function spawnShip() {
   ship = { x: W / 2, y: H / 2, vx: 0, vy: 0, a: 0 };
   alive = true; invuln = INVULN; hyperCD = 0;
 }
+const clearAt = (x, y) => rocks.every(r => !hit({ x, y }, SHIP_R, r, RADII[r.size])) && !(saucer && hit({ x, y }, SHIP_R, saucer, SAUCER_R)) && sBullets.every(b => !hit({ x, y }, SHIP_R, b, BULLET_R));
 
 // An object whose centre passes an edge by its radius reappears that far past the opposite edge.
 function wrapX(o, r) { if (o.x > W + r) o.x -= W + 2 * r; else if (o.x < -r) o.x += W + 2 * r; }
 function wrapY(o, r) { if (o.y > H + r) o.y -= H + 2 * r; else if (o.y < -r) o.y += H + 2 * r; }
 function wrap(o, r) { wrapX(o, r); wrapY(o, r); }
 
-// shortcut: raw (unwrapped) positions, so objects on opposite sides of an edge never meet, upgrade to wrapped distances if that feels unfair in play
-const hit = (a, ra, b, rb) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2 < (ra + rb) ** 2;
+// shortest signed offset across one wrapped axis: touching across an edge counts
+const shortest = (d, per) => { d = ((d % per) + per) % per; return d > per / 2 ? d - per : d; };
+const hit = (a, ra, b, rb) => shortest(a.x - b.x, W) ** 2 + shortest(a.y - b.y, H) ** 2 < (ra + rb) ** 2;
 
 // A player shot against a circle along the shot's path this tick (from b - v to b), so a fast shot can't skip a small rock.
 // shortcut: rocks and saucer count as still within a tick (they move at most 2.5 px), upgrade if faster objects appear
 function swept(b, o, r) {
   const x0 = b.x - b.vx, y0 = b.y - b.vy; // start of this tick's path (after a wrap, measured back from the new side)
-  const t = Math.max(0, Math.min(1, ((o.x - x0) * b.vx + (o.y - y0) * b.vy) / (b.vx ** 2 + b.vy ** 2 || 1))); // || 1: a still shot
+  const dx = shortest(o.x - x0, W), dy = shortest(o.y - y0, H); // the object's offset from the path start, the shorter way round
+  const t = Math.max(0, Math.min(1, (dx * b.vx + dy * b.vy) / (b.vx ** 2 + b.vy ** 2 || 1))); // || 1: a still shot
   return hit({ x: x0 + t * b.vx, y: y0 + t * b.vy }, BULLET_R, o, r); // the point of the path nearest the centre
 }
 
@@ -100,12 +103,14 @@ function makeRock(x, y, size) {
   return { x, y, vx: Math.cos(dir) * v, vy: Math.sin(dir) * v, size, pts };
 }
 
-// A random point on the screen edge; if it is too near the ship, the point mirrored through the centre
-// (at least 600 px away, so one of the two is always at least 300 px from the ship).
+// A random edge point at least 150 px from the ship, measured the shorter way round. If the drawn point is too
+// close (a ship near a corner), use the top or bottom edge point 400 px across from the ship: always far enough.
 function edgePoint() {
+  const far = (p) => Math.hypot(shortest(p[0] - ship.x, W), shortest(p[1] - ship.y, H)) >= SAFE;
   const u = Math.random() * 2 * (W + H);
   const p = u < W ? [u, 0] : u < 2 * W ? [u - W, H] : u < 2 * W + H ? [0, u - 2 * W] : [W, u - 2 * W - H];
-  return Math.hypot(p[0] - ship.x, p[1] - ship.y) >= SAFE ? p : [W - p[0], H - p[1]];
+  if (far(p)) return p;
+  return [((ship.x + W / 2) % W + W) % W, ship.y < H / 2 ? H : 0];
 }
 
 function startWave(n) {
@@ -136,8 +141,10 @@ function hyperspace() {
 }
 
 function spawnSaucer() {
-  const fromLeft = Math.random() < 0.5;
-  saucer = { x: fromLeft ? -SAUCER_R : W + SAUCER_R, y: Math.random() * H, vx: fromLeft ? SAUCER_V : -SAUCER_V,
+  const fromLeft = Math.random() < 0.5, x = fromLeft ? -SAUCER_R : W + SAUCER_R;
+  let y = Math.random() * H;
+  if (alive && Math.hypot(shortest(x - ship.x, W), shortest(y - ship.y, H)) < SAFE) y = (y + H / 2) % H; // a ship across the seam at this height
+  saucer = { x, y, vx: fromLeft ? SAUCER_V : -SAUCER_V,
     vy: [-1, 0, 1][Math.floor(Math.random() * 3)], turn: SAUCER_TURN, fire: SAUCER_FIRE };
 }
 
@@ -150,8 +157,7 @@ function moveSaucer() {
   if (--s.fire === 0) {
     s.fire = SAUCER_FIRE;
     if (!alive) return;
-    // shortcut: aims at the ship's raw position, never the short way across an edge, upgrade if the saucer should shoot across edges
-    const a = Math.atan2(ship.y - s.y, ship.x - s.x) + (Math.random() * 2 - 1) * SAUCER_SPREAD;
+    const a = Math.atan2(shortest(ship.y - s.y, H), shortest(ship.x - s.x, W)) + (Math.random() * 2 - 1) * SAUCER_SPREAD;
     sBullets.push({ x: s.x, y: s.y, vx: Math.cos(a) * SAUCER_BV, vy: Math.sin(a) * SAUCER_BV, life: SAUCER_BLIFE });
   }
 }
@@ -183,7 +189,10 @@ function tick() {
     if (v > MAX_V) { ship.vx *= MAX_V / v; ship.vy *= MAX_V / v; }
     ship.x += ship.vx; ship.y += ship.vy;
     wrap(ship, SHIP_R);
-  } else if (--respawn === 0) spawnShip();
+  } else { // dead: count RESPAWN down, then come back once the centre is clear
+    if (respawn > 0) respawn--;
+    if (respawn === 0 && clearAt(W / 2, H / 2)) spawnShip();
+  }
 
   bullets = bullets.filter(moveShot);
   for (const r of rocks) { r.x += r.vx; r.y += r.vy; wrap(r, RADII[r.size]); }

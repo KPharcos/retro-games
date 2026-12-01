@@ -26,13 +26,13 @@ deferred: []
 - Canvas `width="800" height="600"`, `role="img"` with `aria-label`, `#status` `aria-live="polite"` written only on change, `#hint` listing the keys.
 - Units are px and ticks (`TICK = 1000/60`). Constants: ship `SHIP_R=12`, `ROT=0.075` rad/tick, `THRUST=0.12` px/tick², `FRICTION=0.99` per tick (applied every tick), `MAX_V=7`; bullets `BULLET_V=8` (plus ship velocity), `BULLET_LIFE=55` ticks, `MAX_BULLETS=4`; rock radii `[40, 20, 10]` (large/medium/small), scores `[20, 50, 100]`; `LIVES=3`, `RESPAWN=60` ticks, `INVULN=120` ticks (2 s), blink: ship hidden on ticks where `floor(invuln / 6)` is odd.
 - Wrap on all four edges for ship, bullets, rocks and saucer bullets: an object whose centre passes an edge by its radius reappears that far past the opposite edge.
-- Collision is circle vs circle (`dx²+dy² < (r1+r2)²`) on unwrapped positions.
+- Collision is circle vs circle (`dx²+dy² < (r1+r2)²`) on wrapped positions: each axis offset is the shorter way across the screen, so objects touching across an edge collide.
 - Shooting: a non-repeat Space press fires one bullet from the nose when fewer than 4 player bullets are alive.
-- Rocks: wave `n` starts with `3 + n` large rocks (wave 1 = 4), each placed on a random edge point at least 150 px from the ship, random direction, speed large 0.5-1.5, medium 1-2, small 1.5-2.5 px/tick, a stored jagged outline (10 points, radius × 0.75-1.0). A hit removes the bullet and the rock, scores it, and a large or medium rock leaves 2 rocks of the next size at its position with new random directions. A small rock leaves nothing.
+- Rocks: wave `n` starts with `3 + n` large rocks (wave 1 = 4), each placed on a random edge point at least 150 px from the ship (measured the shorter way across the screen; a point too close is replaced by the top or bottom edge point 400 px across), random direction, speed large 0.5-1.5, medium 1-2, small 1.5-2.5 px/tick, a stored jagged outline (10 points, radius × 0.75-1.0). A hit removes the bullet and the rock, scores it, and a large or medium rock leaves 2 rocks of the next size at its position with new random directions. A small rock leaves nothing.
 - When no rocks are left, the next wave spawns 120 ticks later (the saucer does not block it).
-- Ship hit (rock, saucer, saucer bullet) while not invulnerable: ship gone, `lives--`; at 0 the game is over; otherwise after `RESPAWN` ticks the ship returns at the centre, velocity 0, nose up, `invuln = INVULN`. Rocks keep moving meanwhile. An invulnerable ship passes through everything without effect.
+- Ship hit (rock, saucer, saucer bullet) while not invulnerable: ship gone, `lives--`; at 0 the game is over; otherwise after `RESPAWN` ticks, once no rock, saucer or saucer shot touches the centre, the ship returns at the centre, velocity 0, nose up, `invuln = INVULN`. Rocks keep moving meanwhile. An invulnerable ship passes through everything without effect.
 - Hyperspace: non-repeat ShiftLeft/ShiftRight while the ship is alive moves it to a uniform random point with velocity 0; 60-tick cooldown; no extra risk and no invulnerability.
-- Saucer: from wave 2, one at a time, first 900 ticks into a wave and again 900 ticks after the last one left or died. Radius 15, enters at a random y from the left or right edge (not wrapped horizontally, wraps vertically), moves 2 px/tick across, picks a new vy from {-1, 0, 1} every 60 ticks, leaves past the far edge. Every 90 ticks while the ship is alive it fires one bullet at the ship's position ± up to 0.25 rad, speed 5, life 90 ticks. Player bullets destroy it for 200 points; ship contact kills the ship and removes the saucer (no score). Saucer and its bullets ignore rocks.
+- Saucer: from wave 2, one at a time, first 900 ticks into a wave and again 900 ticks after the last one left or died. Radius 15, enters at a random y from the left or right edge (not wrapped horizontally, wraps vertically; if a live ship sits across the seam at that height, the y shifts by half the screen), moves 2 px/tick across, picks a new vy from {-1, 0, 1} every 60 ticks, leaves past the far edge. Every 90 ticks while the ship is alive it fires one bullet at the ship's position (the shorter way across an edge) ± up to 0.25 rad, speed 5, life 90 ticks. Player bullets destroy it for 200 points; ship contact kills the ship and removes the saucer (no score). Saucer and its bullets ignore rocks.
 - Saved best per `CLAUDE.md`: key `driftrock-best`, top-level `best` outside `reset()`, read at load, re-read at game over and saved only when beaten, every access in try/catch; `Best: N` on the ready and game-over screens and in the game-over `#status`.
 - Held keys (`ArrowLeft`/`KeyA`, `ArrowRight`/`KeyD`, `ArrowUp`/`KeyW`) tracked on keydown/keyup and cleared by a bare top-level `onblur`, as in Bricklash; `preventDefault` on arrows and Space.
 - States `ready` → `playing` → `over`. Space starts from ready; from over Space starts a new game only after 500 ms (so a held fire key can't skip the screen).
@@ -50,7 +50,7 @@ deferred: []
 | Wrap | ship (r 12) moves from x 811 to 813 | x becomes −11 (`x > W + r` → `x −= W + 2r`; mirror for the other edges) | same rule for bullets, rocks, saucer bullets |
 | Split | bullet hits large rock | +20, two medium rocks at its position; medium +50 → two small; small +100 → none | — |
 | Wave | last rock destroyed in wave 1 | 120 ticks later wave 2 with 5 large rocks | — |
-| Death | rock touches ship, lives 3 | lives 2, ship gone 60 ticks, then centre, v 0, invulnerable 120 ticks and blinking | rock contact during invuln does nothing |
+| Death | rock touches ship, lives 3 | lives 2, ship gone 60 ticks, then back at centre once nothing touches it there, v 0, invulnerable 120 ticks and blinking | rock contact during invuln does nothing |
 | Game over | last life lost, score 150, best 100 | over; store `'150'`; `Best: 150` on screen; status `Game over. Score: 150. Best: 150. Press Space to play again.` | throwing/missing storage: best 0 at load, in-memory best still rises; store raised by another tab is kept |
 | Restart | over, Space before / after 500 ms | ignored / new game | — |
 | Hyperspace | Shift | ship at a random point, v 0; again within 60 ticks ignored | ignored while the ship is gone |
@@ -91,6 +91,13 @@ Rocks hold `{x, y, vx, vy, size, pts}` (`size` 0/1/2 indexes radii and scores; `
 - `for f in tests/test-*.mjs; do node "$f" || exit 1; done` -- expected: every suite prints its pass line, including `tests/test-driftrock.mjs`.
 
 ## Spec Change Log
+
+### 2026-12-01 — User decision: wrap seam and respawn
+- Trigger: review pass 3 (rows marked reject as contract choices in the follow-up 2 entry above). A ship and a rock overlapping across an edge did not collide; the saucer aimed the long way across an edge; the respawn at the centre could kill the ship when invulnerability ended on top of a rock.
+- Decision: asked the user. Answers: wrap-aware collision and saucer aim; respawn waits until nothing touches the centre.
+- Amended, inside the intent-contract: collision on wrapped positions; rock spawn distance measured the shorter way, with the top or bottom edge fallback; the saucer aims the shorter way; the saucer's entry height shifts past a parked ship across the seam; respawn waits for a clear centre; Death row.
+- Known-bad state avoided: a rock or saucer spawning a few px across the seam from the ship and killing it on the spawn tick; the ship returning into a rock.
+- KEEP: the shortest-offset helper; the swept player-shot test; the countdown (the ship returns on tick 60 when the centre is clear); the 400 px fallback, which is always far enough.
 
 ## Review Triage Log
 
@@ -221,6 +228,8 @@ Rocks hold `{x, y, vx, vy, size, pts}` (`size` 0/1/2 indexes radii and scores; `
   - `[low]` `[reject]` Intent: the map's "48 tracked project files" count — same as Blind row 3, carried.
 
 
+- Note (after the user decision): rows 5, 6, 16, 17, 21 and 23 above are superseded by the Spec Change Log entry dated 2026-12-01.
+
 ## Auto Run Result
 
 Status: done
@@ -275,7 +284,7 @@ Status: done
 
 Status: done
 
-**Summary:** Second follow-up review of Driftrock. The fixes are narrow: player shots now test their whole path each tick, so fast shots no longer pass through small rocks or the saucer; the canvas border counts inside its box; the known limits carry `shortcut:` comments; the docs and tests catch up. Ship collision and saucer aim are unchanged. Two real gameplay problems (wrap seam, respawn overlap) are rejected because the contract fixes them, and are raised for the user rather than changed here.
+**Summary:** Second follow-up review of Driftrock. The fixes are narrow: player shots now test their whole path each tick, so fast shots no longer pass through small rocks or the saucer; the canvas border counts inside its box; the known limits carry `shortcut:` comments; the docs and tests catch up. Two real gameplay problems (wrap seam, respawn overlap) were first rejected because the contract fixes them; the user then chose to change both (see the Spec Change Log).
 
 **Files changed in this pass:**
 - `driftrock.html` — `swept()` for player shots against rocks and the saucer; `box-sizing: border-box` on the canvas; four shortcut comments (no behaviour change).
@@ -285,9 +294,10 @@ Status: done
 
 **Review findings:** 34 findings. Patched: 10 rows (medium 1, low 9): fast-shot tunnelling, README friction wording, map rows, shortcut comments, canvas border, three tests. Deferred: none. Rejected: 24 rows (medium 4, low 17, false 3), each with its reason in the triage log above.
 
-**Open questions for the user (contract decisions, not patched):**
-- Wrap seam: collision and saucer aim use raw positions, as the contract says ("unwrapped"). Result: a ship and a rock overlapping across an edge do not collide, and a saucer across the seam fires the long way and misses. Want wrap-aware collision and aim?
-- Respawn: after invulnerability ends, a rock still overlapping the centre-respawned ship kills it at once. Want the respawn to wait for a clear centre?
+**User decisions applied after the review:**
+- Wrap-aware collision and saucer aim (the contract had said unwrapped). Rock spawn distance and the saucer's entry height use the same measure; an edge point too close across a corner is replaced by the far top or bottom edge point.
+- Respawn waits until nothing touches the centre (the contract had said back on schedule).
+Both changes came after the four reviewers ran. They are covered by the new tests (seven mutations caught) and a headless Chrome play run, not by a fresh review pass.
 
 **Follow-up review recommended:** false — this pass patched high 0, medium 1, low 9; the open questions are contract choices, not defects in the patch.
 
@@ -297,7 +307,7 @@ Status: done
 - Headless Chrome with real key events (focus emulation on): start, a held ArrowLeft turns and keyup stops it, game over saves best 120, an immediate Space is ignored, a later Space restarts; 0 console errors.
 
 **Residual risks:**
-- Wrap seam collision and saucer aim, and respawn overlap on expiry (open questions above).
+- Wrap-aware collision and respawn wait are new since the review; a fresh review of those two changes is advisable.
 - Hit circles are larger than the drawn shapes; the sweep treats rocks and the saucer as still within a tick.
 - Alt/Cmd+Arrow gets `preventDefault` and may block browser Back (not tried in a browser).
 - No pause; no human playtest of the feel; Firefox and Safari not run.
