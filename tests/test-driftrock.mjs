@@ -110,6 +110,8 @@ ev('ArrowRight'); ticks(2); up('ArrowRight'); ticks(3);
 near(run('ship.a'), 0.15, 'turned after ArrowRight keyup');
 ev('KeyA'); ticks(2); run('onblur()'); ticks(5);
 near(run('ship.a'), 0, 'turned after blur');
+ev('ArrowRight'); run('onblur()'); ticks(3);
+near(run('ship.a'), 0, 'blur kept Right held');
 ev('ArrowRight'); ev('KeyA'); ticks(3);
 near(run('ship.a'), 0, 'left and right together');
 up('KeyA'); up('ArrowRight');
@@ -133,6 +135,16 @@ up('KeyW'); ticks(1);
 near(run('ship.vy'), -0.12 * 0.99 * 0.99, 'thrust after KeyW keyup');
 ev('ArrowUp'); run('onblur()'); ticks(1);
 near(run('ship.vy'), -0.12 * 0.99 ** 3, 'thrust after blur');
+// a held key survives a death and a restart; keyup still releases it
+calm('lives = 1; rocks = [makeRock(400, 300, 0)]');
+ev('ArrowUp'); ticks(1);
+assert.equal(run('state'), 'over');
+run('step(500)'); ev('Space');
+assert.deepEqual(json('[state, keyU]'), ['playing', true]);
+ticks(1);
+near(run('ship.vy'), -0.12 * 0.99, 'held thrust after restart');
+up('ArrowUp');
+assert.equal(run('keyU'), false);
 // preventDefault only on arrows and Space
 assert.deepEqual(['ArrowDown', 'Space', 'KeyW', 'ShiftLeft', 'Tab', 'F5'].map(c => ev(c, true)), [1, 1, 0, 0, 0, 0]);
 run('onblur()');
@@ -155,6 +167,10 @@ ticks(1);
 assert.equal(run('bullets.length'), 0, 'life not 55 ticks');
 ev('Space');
 assert.equal(run('bullets.length'), 1);
+calm('ship.a = Math.PI / 2'); // nose right: spawn and velocity follow the heading
+ev('Space');
+const sb = json('bullets[0]');
+near(sb.x, 412, 'shot x'); near(sb.y, 300, 'shot y'); near(sb.vx, 8, 'shot vx'); near(sb.vy, 0, 'shot vy');
 
 // Wrap on all four edges: past an edge by the radius -> that far past the opposite edge
 calm('ship.x = 811; ship.vx = 2 / 0.99');
@@ -188,6 +204,10 @@ near(run('Math.atan2(rocks[0].vy, rocks[0].vx)'), 0, 'first direction');
 near(Math.abs(run('Math.atan2(rocks[1].vy, rocks[1].vx)')), Math.PI, 'second direction');
 calm(); shoot(2);
 assert.deepEqual(json('[score, rocks.length, bullets.length]'), [100, 0, 0]);
+// the rock hit is the one removed
+calm('rocks = [makeRock(100, 100, 2), makeRock(300, 100, 2)]; rocks.forEach(r => { r.vx = r.vy = 0; }); bullets = [{ x: 300, y: 100, vx: 0, vy: 0, life: 9 }]');
+ticks(1);
+assert.deepEqual(json('rocks.map(r => [r.x, r.y])'), [[100, 100]]);
 // one bullet takes one rock
 calm('rocks = [makeRock(200, 150, 2), makeRock(200, 150, 2)]; rocks.forEach(r => { r.vx = r.vy = 0; }); bullets = [{ x: 200, y: 150, vx: 0, vy: 0, life: 9 }]');
 ticks(1);
@@ -198,6 +218,25 @@ ticks(1);
 assert.equal(run('rocks.length'), 1, 'r1 + r2 apart counted as a hit');
 run('bullets[0].x = 211.9'); ticks(1);
 assert.equal(run('rocks.length'), 0);
+
+// Hit radii: no hit at exactly the radius sum, a hit 0.1 closer (still objects, ship at the centre, not invulnerable)
+const ring = (d) => [[d, false], [d - 0.1, true]];
+for (const [size, sum] of [[0, 52], [1, 32], [2, 22]]) for (const [d, hit] of ring(sum)) {
+  calm(`rocks = [makeRock(${400 + d}, 300, ${size})]; rocks[0].vx = rocks[0].vy = 0`); ticks(1);
+  assert.equal(run('alive'), !hit, `ship-rock size ${size} at ${d}`);
+}
+for (const [d, hit] of ring(27)) {
+  calm(`saucer = { x: ${400 + d}, y: 300, vx: 0, vy: 0, turn: 999, fire: 999 }`); ticks(1);
+  assert.equal(run('alive'), !hit, `ship-saucer at ${d}`);
+}
+for (const [d, hit] of ring(14)) {
+  calm(`sBullets = [{ x: ${400 + d}, y: 300, vx: 0, vy: 0, life: 9 }]`); ticks(1);
+  assert.equal(run('alive'), !hit, `saucer shot-ship at ${d}`);
+}
+for (const [d, hit] of ring(17)) {
+  calm(`saucer = { x: 100, y: 100, vx: 0, vy: 0, turn: 999, fire: 999 }; bullets = [{ x: ${100 + d}, y: 100, vx: 0, vy: 0, life: 9 }]`); ticks(1);
+  assert.equal(run('score'), hit ? 200 : 0, `shot-saucer at ${d}`);
+}
 
 // Wave: last rock gone -> 120 ticks later the next wave with 3 + n large rocks; waves start through tick(), clear never set by hand
 rq = []; run('reset(); start(); rocks = [makeRock(200, 150, 2)]; rocks[0].vx = rocks[0].vy = 0; bullets = [{ x: 200, y: 150, vx: 0, vy: 0, life: 9 }]');
@@ -298,7 +337,9 @@ b.run('step(1)');
 assert.ok(b.draw().texts.includes('Press Space to play again'));
 b.ev('Space', true);
 assert.equal(b.run('state'), 'over', 'held Space restarted');
+b.run('sBullets = [{ x: 1, y: 1, vx: 1, vy: 0, life: 9 }]; saucer = { x: 5, y: 5, vx: 2, vy: 0, turn: 9, fire: 9 }');
 b.ev('Space');
+assert.deepEqual(b.json('[sBullets, saucer]'), [[], null], 'restart kept the saucer or its shots');
 assert.deepEqual(b.json('[state, wave, score, lives, rocks.length, alive, bullets.length]'), ['playing', 1, 0, 3, 4, true, 0]);
 
 // Hyperspace: uniform random point, v 0; 60-tick cooldown; ignored while gone and when not playing
@@ -360,6 +401,8 @@ for (const [r, a] of [[0, -0.25], [0.999999, 0.25 * (2 * 0.999999 - 1)]]) {
   near(Math.atan2(run('sBullets[0].vy'), run('sBullets[0].vx')), a, 'spread');
   near(Math.hypot(run('sBullets[0].vy'), run('sBullets[0].vx')), 5, 'saucer bullet speed');
 }
+calm('saucer = { x: 400, y: 100, vx: 0, vy: 0, turn: 999, fire: 1 }'); rq = [0.5]; ticks(1); // straight down at the ship
+near(run('sBullets[0].vx'), 0, 'aim vx'); near(run('sBullets[0].vy'), 5, 'aim vy');
 run('sBullets = []; saucer.fire = 1; alive = false; respawn = 999');
 ticks(1);
 assert.deepEqual(json('[sBullets.length, saucer.fire]'), [0, 90], 'fired at a missing ship');
@@ -398,31 +441,52 @@ calm('saucer = { x: 410, y: 300, vx: 0, vy: 0, turn: 999, fire: 999 }; wave = 2'
 ticks(1);
 assert.deepEqual(json('[alive, lives, saucer, saucerT, score]'), [false, 2, null, 900, 0]);
 // saucer bullet hit: ship dies, bullet gone
-calm('sBullets = [{ x: 400, y: 310, vx: 0, vy: 0, life: 50 }, { x: 100, y: 100, vx: 0, vy: 0, life: 50 }]');
+calm('sBullets = [{ x: 100, y: 100, vx: 0, vy: 0, life: 50 }, { x: 400, y: 310, vx: 0, vy: 0, life: 50 }]');
 ticks(1);
-assert.deepEqual(json('[alive, lives, sBullets.length]'), [false, 2, 1]);
+assert.deepEqual(json('[alive, lives, sBullets.map(b => [b.x, b.y])]'), [false, 2, [[100, 100]]]);
 // a saucer doesn't hold back the next wave
 calm('clear = 0; wave = 2; saucer = { x: 100, y: 100, vx: 0, vy: 0, turn: 999, fire: 999 }');
 ticks(120);
 assert.deepEqual(json('[wave, rocks.length, !!saucer]'), [3, 6, true]);
 
-// Line art: a full frame strokes everything and fills only the background (text aside)
-calm('rocks = [makeRock(100, 100, 0)]; saucer = { x: 300, y: 100, vx: 0, vy: 0, turn: 999, fire: 999 }; bullets = [{ x: 5, y: 5, vx: 1, vy: 1, life: 9 }]; sBullets = [{ x: 9, y: 9, vx: 1, vy: 1, life: 9 }]; keyU = true');
+// Line art: a full frame fills only the background, before any stroke, then strokes each object at its own spot
+calm('rocks = [makeRock(100, 100, 0)]; saucer = { x: 300, y: 100, vx: 0, vy: 0, turn: 999, fire: 999 }; bullets = [{ x: 50, y: 60, vx: 3, vy: 4, life: 9 }, { x: 70, y: 80, vx: 0.6, vy: -0.8, life: 9 }]; sBullets = [{ x: 9, y: 9, vx: 5, vy: 0, life: 9 }]');
 let c = draw().calls;
+const at = (name, ...args) => c.findIndex(x => x[0] === name && args.every((v, i) => Math.abs(x[i + 1] - v) < 1e-9));
 assert.deepEqual(c.filter(x => x[0].startsWith('fill') && x[0] !== 'fillText'), [['fillRect', 0, 0, 800, 600]]);
-assert.equal(c[0][0], 'set', 'background not first');
-assert.ok(c.filter(x => x[0] === 'stroke').length >= 9, 'not every object stroked');
-run('keyU = false');
+assert.ok(at('fillRect', 0, 0, 800, 600) < c.findIndex(x => x[0] === 'stroke'), 'background painted after a stroke');
+const rk = json('rocks[0]');
+assert.ok(at('moveTo', rk.x + rk.pts[0][0], rk.y + rk.pts[0][1]) >= 0, 'rock not at its spot');
+// shots: a 4.8 px streak back along the velocity, whatever the speed (the second one is slow)
+for (const [x, y, tx, ty] of [[50, 60, 50 - 2.88, 60 - 3.84], [70, 80, 70 - 2.88, 80 + 3.84], [9, 9, 9 - 4.8, 9]]) {
+  const i = at('moveTo', x, y);
+  assert.ok(i >= 0, `shot at ${x},${y} not drawn`);
+  assert.equal(c[i + 1][0], 'lineTo');
+  near(c[i + 1][1], tx, 'streak x'); near(c[i + 1][2], ty, 'streak y');
+}
+assert.ok(at('moveTo', 285, 100) >= 0, 'saucer diamond not at its spot');
+assert.ok(at('arc', 300, 100, 4) >= 0, 'saucer ring not at its centre');
+let fs;
+for (const x of c) {
+  if (x[0] === 'set' && x[1] === 'fillStyle') fs = x[2];
+  if (x[0] === 'fillText') assert.equal(fs, '#e6e8f0', `colour of ${x[1]}`);
+}
+assert.ok(c.some(x => x[0] === 'fillText'));
+// the drawn ship follows its heading; no ship on the ready screen
+calm('ship.a = Math.PI / 2');
+c = draw().calls;
+assert.ok(at('moveTo', 412, 300) >= 0, 'nose not to the right');
+run('reset()');
+assert.equal(draw().calls.filter(x => x[0] === 'moveTo').length, 0, 'something drawn on the ready screen');
 
-// HUD: score, wave, one ship outline per life (nose at y 46), flame stroke while thrust is held
+// HUD: Score left, Lives centre, Wave right on one row; no life icons; flame stroke while thrust is held
 calm('score = 70; wave = 3; lives = 2');
-t = draw().texts;
-for (const s of ['Score 70', 'Wave 3']) assert.ok(t.includes(s), s);
-const lifeIcons = () => draw().calls.filter(c => c[0] === 'moveTo' && c[2] === 46).length;
-assert.equal(lifeIcons(), 2);
+const hud = () => { let al; return draw().calls.flatMap(x => { if (x[0] === 'set' && x[1] === 'textAlign') al = x[2]; return x[0] === 'fillText' ? [[x[1], x[2], x[3], al]] : []; }); };
+assert.deepEqual(hud(), [['Score 70', 16, 30, 'left'], ['Wave 3', 784, 30, 'right'], ['Lives 2', 400, 30, 'center']]);
 run('lives = 1');
-assert.equal(lifeIcons(), 1);
-const strokes = () => draw().calls.filter(c => c[0] === 'stroke').length;
+assert.ok(hud().some(x => x[0] === 'Lives 1'));
+assert.equal(draw().calls.filter(x => x[0] === 'moveTo').length, 1, 'more than the ship outlined');
+const strokes = () => draw().calls.filter(x => x[0] === 'stroke').length;
 const s0 = strokes();
 run('keyU = true');
 assert.equal(strokes(), s0 + 1, 'no flame');

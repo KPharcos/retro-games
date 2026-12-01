@@ -252,9 +252,13 @@ function outline(x, y, a, pts, open = false) {
 
 const SHIP_PTS = [[0, -SHIP_R], [8, 10], [0, 5], [-8, 10]];
 const FLAME_PTS = [[-4, 8], [0, 17], [4, 8]];
-const SAUCER_PTS = [[-15, 0], [-7, 5], [7, 5], [15, 0], [7, -5], [-7, -5]];
+const SAUCER_PTS = [[-15, 0], [0, -11], [15, 0], [0, 11]];
+const STREAK = 4.8; // shot streak length, fixed so a shot fired against the drift stays visible
 
-function shot(b) { ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(b.x - b.vx * 0.6, b.y - b.vy * 0.6); ctx.stroke(); }
+function shot(b) {
+  const k = STREAK / Math.hypot(b.vx, b.vy); // a real shot never stands still (min speed 8 - 7)
+  ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(b.x - b.vx * k, b.y - b.vy * k); ctx.stroke();
+}
 
 function render() {
   ctx.fillStyle = '#0b0e1c';
@@ -268,8 +272,7 @@ function render() {
   if (saucer) {
     ctx.strokeStyle = '#ff6f91';
     outline(saucer.x, saucer.y, 0, SAUCER_PTS);
-    ctx.beginPath(); ctx.moveTo(saucer.x - 15, saucer.y); ctx.lineTo(saucer.x + 15, saucer.y); ctx.stroke();
-    ctx.beginPath(); ctx.arc(saucer.x, saucer.y - 5, 6, Math.PI, 0); ctx.stroke();
+    ctx.beginPath(); ctx.arc(saucer.x, saucer.y, 4, 0, Math.PI * 2); ctx.stroke();
   }
   ctx.strokeStyle = '#ff6f91';
   sBullets.forEach(shot);
@@ -296,9 +299,8 @@ function render() {
     ctx.fillText('Score ' + score, 16, 30);
     ctx.textAlign = 'right';
     ctx.fillText('Wave ' + wave, W - 16, 30);
-    ctx.strokeStyle = '#8ff0d4'; // lives left
-    for (let i = 0; i < lives; i++) outline(26 + i * 22, 58, 0, SHIP_PTS);
     ctx.textAlign = 'center';
+    ctx.fillText('Lives ' + lives, W / 2, 30);
     if (state === 'over') {
       ctx.font = 'bold 40px Arial';
       ctx.fillText('Game over', W / 2, 250);

@@ -136,6 +136,52 @@ Rocks hold `{x, y, vx, vy, size, pts}` (`size` 0/1/2 indexes radii and scores; `
   - `[low]` `[patch]` Blind: high-DPI blur undocumented — gotcha clause added.
   - `[low]` `[reject]` Blind: no README browser-version line and no "keyboard needed" note for phones — Gapwing uses the same syntax with no line; Snake, Stackfall and Wordfall are keyboard-only without a note.
 
+### 2026-12-01 — Review pass
+- verdicts: 42 findings — high 0, medium 5, low 28, false 9, maybe-false 0
+- findings:
+  - `[low]` `[patch]` Blind: the background-order assert only checked that the first canvas call was a property set — now `fillRect` must come before the first `stroke`.
+  - `[medium]` `[patch]` Blind: `strokes >= 9` passed with rocks or shots not drawn (the frame makes 11) — each object is now asserted at its own spot.
+  - `[low]` `[patch]` Blind: held keys cleared by `reset()`, blur keeping Right and a ship on the ready screen all passed — tests added for each.
+  - `[low]` `[reject]` Blind: releasing one of two keys bound to one action stops it — carried — needs both keys held at once; the fix replaces the booleans with a key set.
+  - `[low]` `[reject]` Blind: Alt/Cmd+Arrow gets `preventDefault` (can block Back) and any Shift chord jumps — verified in `onKey`, the same `preventDefault` line as Bricklash; needs a browser shortcut mid-game, Shift is the hyperspace key the user asked for, and the fix adds a guard.
+  - `[low]` `[patch]` Blind: the shot streak was 0.6 × total velocity, down to 0.6 px against the drift — now a fixed 4.8 px along the velocity.
+  - `[low]` `[reject]` Blind: saucer hit circle larger than its drawing — carried — hit circles larger than drawn shapes, felt only on near misses, radii pinned in the intent contract. The originality redraw below happens to narrow the saucer gap from 10 px below to 4 px above and below.
+  - `[low]` `[patch]` Blind: map gotcha says nothing about hit circles larger than drawings — sentence added.
+  - `[low]` `[patch]` Blind: map Logic row had the wrong tick order — verified (`sBullets` move after the saucer); corrected.
+  - `[low]` `[patch]` Blind: README saucer timer left out ramming — verified in the ship-saucer branch; added.
+  - `[low]` `[reject]` Edge: the 150 px spawn gap ignores wrap — carried — the rock still has to travel its own radius to cross the edge (the reviewer's 41-tick probe fits this); the fix needs a retry loop.
+  - `[low]` `[reject]` Edge: saucer can spawn on a ship at the side edge — carried — needs the ship at the edge and a matching random y; the fix adds a retry.
+  - `[low]` `[reject]` Edge: two keys for one action — carried — same reason as the Blind row.
+  - `[low]` `[reject]` Edge: Ctrl/Meta/Alt not filtered — carried for steering and stuck keys; the Back-blocking part is the Blind chord row above, same reason.
+  - `[low]` `[reject]` Edge: a grazing fast shot can pass through a small rock — verified: relative step up to 17.5 px against a 24 px hit diameter, so only off-centre shots; the contract specifies per-tick circle overlap, and a swept test adds math.
+  - `[false]` `[reject]` Edge: two bullets in one tick break a rock and its child — carried — two shots landing two hits is the expected outcome.
+  - `[low]` `[reject]` Edge: negative or `Infinity` stored best — carried — needs a hand-edited store; shared by the saved-best games.
+  - `[medium]` `[patch]` Verification gap: shot direction tested only nose up (`s = 0` in `fire()` passed) — heading π/2 assert added.
+  - `[low]` `[patch]` Verification gap: saucer aim tested only horizontally — straight-down aim assert added.
+  - `[medium]` `[patch]` Verification gap: rocks and shots could vanish or draw at (0,0) with tests green — same root cause as the loose-frame Blind rows; position and text-colour asserts added.
+  - `[low]` `[patch]` Verification gap: drawn ship heading and no ship on the ready screen unchecked — asserts added.
+  - `[medium]` `[patch]` Verification gap: ship-rock, ship-saucer and both shot hit radii not pinned — boundary asserts at the radius sum and 0.1 inside.
+  - `[low]` `[patch]` Verification gap: removing the wrong rock or saucer shot passed — asserts on which object survives.
+  - `[low]` `[patch]` Verification gap: blur releasing Right unchecked — assert added.
+  - `[low]` `[patch]` Verification gap: held keys surviving a restart unchecked — death-restart-keyup assert added.
+  - `[low]` `[patch]` Verification gap: restart clearing saucer shots unchecked — assert added.
+  - `[low]` `[patch]` Verification gap (other): map overstates wrap test coverage — sentence now says what is tested.
+  - `[false]` `[reject]` Intent: mirrored spawn points are not uniform — every spawn is still a random edge point at least 150 px away; the contract asks no uniformity.
+  - `[low]` `[reject]` Intent: 150 px measured without wrap — carried — as the Edge row.
+  - `[low]` `[reject]` Intent: a new wave restarts the saucer countdown — carried — follows "first 900 ticks into a wave"; only delays a saucer.
+  - `[false]` `[reject]` Intent: the saucer fire timer runs while the ship is gone — no shot is fired at a missing ship, and a shot just after respawn meets the 2 s invulnerability.
+  - `[false]` `[reject]` Intent: no invulnerability at game start — the contract gives it after a respawn, and wave 1 rocks start at least 150 px away.
+  - `[low]` `[reject]` Intent: two keys per action — carried — same reason as the Blind row.
+  - `[false]` `[reject]` Intent: the 500 ms restart gate counts step time — in a visible tab that is 500 ms, and a paused hidden tab cannot skip the screen.
+  - `[false]` `[reject]` Intent: choices the intent does not name (bullet radius, starting saucer `vy`, rock survives ramming, cooldown reset on respawn) — no bad outcome from any.
+  - `[false]` `[reject]` Intent: a saucer shot moves in its creation tick — a 5 px first position is not visible to a player; the map records it.
+  - `[false]` `[reject]` Intent: tests run on vm stubs — carried — the project's test surface; a real-browser check was run in this pass too.
+  - `[low]` `[reject]` Intent: drawn shapes differ from hit circles — carried.
+  - `[low]` `[reject]` Intent: no test of collision across the seam — the code follows the contract (reviewer probe); only a deliberate change to wrapped distance would alter it, and the fix is a new test.
+  - `[low]` `[patch]` Intent: wrap coverage thinner than the map says — same root cause as the Verification gap (other) row.
+  - `[false]` `[reject]` Intent: no assert that touch, pause and extra lives are absent — none exist (only keydown and keyup are registered).
+  - `[medium]` `[patch]` Intent: the saucer silhouette (hex hull, midline, dome) and the HUD (score with one ship icon per life under it) copy the 1979 arcade original, against "Original name and visuals" and the contract's Never line — saucer redrawn as a diamond with a centre ring; HUD is now `Score N`, `Lives N`, `Wave N` on one row. Patched rather than looped back as bad_spec: the contract already forbids it and the whole fix is a few drawing lines.
+
 ## Auto Run Result
 
 Status: done
@@ -157,3 +203,31 @@ Status: done
 - Hit circles are larger than the drawn shapes (rocks drawn at 0.75-1.0 of their radius, ship circle 12 around a narrow dart): near misses of about 5-10 px count as hits.
 - Restart after game over not seen in a real browser (Node tests cover it); feel of thrust/friction not playtested by a human.
 - No pause; the game keeps running when the window loses focus.
+
+### Follow-up review pass — 2026-12-01
+
+Status: done
+
+**Summary:** Fresh four-layer review of Driftrock. One finding changed what the player sees: the first build's saucer and lives HUD copied the look of the 1979 arcade original, which the intent forbids. The saucer is now a diamond with a centre ring, and the top row reads `Score N` / `Lives N` / `Wave N` with no ship icons. Shot streaks have a fixed length. The rest closes test and doc gaps.
+
+**Files changed in this pass:**
+- `driftrock.html` — saucer shape, HUD, fixed 4.8 px shot streak.
+- `tests/test-driftrock.mjs` — heading, aim, hit radii, drawn positions, removed object, blur, held keys, restart and HUD asserts.
+- `README.md` — ramming also restarts the saucer timer.
+- `docs/CODEBASE_MAP.md` — render row, tick order, test paragraph, hit-circle gotcha.
+
+**Review findings:** 42 findings. Patched: 13 entries (19 rows; medium 4: saucer/HUD originality, loose full-frame draw test, shot-direction test, hit-radius tests; low 9: shot streak, saucer-aim test, removed-object test, input and visibility tests, restart test, three map fixes, README timer). Deferred: none. Rejected: 23 rows (14 low, 9 false), each with its reason in the triage log above.
+
+**Follow-up review recommended:** false — follow-up pass patched high 0, medium 4, low 9.
+
+**Verification:**
+- `for f in tests/test-*.mjs; do node "$f" || exit 1; done` — all 14 suites pass after the patches.
+- 12 mutations on a scratch copy (shot heading, saucer aim, ship-rock radius, wrong rock or shot removed, blur, held keys, restart, ready-screen ship, drawn heading, rocks not drawn, old streak) all fail `tests/test-driftrock.mjs`; the unmutated copy passes.
+- Headless Chrome with real key events (focus emulation on; without it the tab is hidden and frames stop): ready, Space starts wave 1 with 4 rocks, a held ArrowLeft turns and keyup stops it, game over saves best 120 to storage, an immediate Space is ignored, a later Space restarts with score 0, 3 lives and best 120; no console errors. This closes the earlier "restart not seen in a browser" risk.
+- Screenshots viewed: a staged playing frame (objects placed by script, `step` stubbed) and the game-over screen.
+
+**Residual risks:**
+- Hit circles are larger than the drawn shapes (rocks, ship, saucer).
+- Modifier chords are not filtered: Alt/Cmd+Arrow gets `preventDefault`, which may block the browser's Back shortcut (not tried in a browser).
+- No pause; feel of thrust and drift not playtested by a human; Firefox and Safari not run.
+- Whether the new art is distinct enough from the original is a judgement; the ship and rock outlines were kept.
