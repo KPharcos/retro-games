@@ -29,11 +29,11 @@ deferred: []
 - Lanes (`base` px/tick at level 1, sign = direction, `len` in tiles, `n` objects evenly spaced on a loop `P = W + len·TILE`; object `i`'s left edge is `mod(off + i·P/n, P) − len·TILE`; `off` starts 0 and moves by the lane speed each tick):
   - river: row 1 log `+1.0, len 3, n 3`; row 2 turtles `−1.2, len 2, n 4`; row 3 log `+0.8, len 5, n 2`; row 4 turtles `−1.0, len 3, n 3`; row 5 log `+1.4, len 4, n 3`.
   - road: row 7 truck `−1.2, len 2, n 3`; row 8 car `+2.0, len 1, n 2`; row 9 truck `−0.8, len 2, n 2`; row 10 car `+1.4, len 1, n 3`; row 11 car `−1.0, len 1, n 3`.
-  - lane speed = `base × (1 + 0.2 × (level − 1))`.
+  - lane speed = `base × (1 + 0.2 × (level − 1))`, clamped to ±40 px per tick.
 - Diving: in each turtle lane object 0 dives on a 240-tick cycle counted by a global tick counter `clock` (`clock % 240`): 0-149 up, 150-179 up but drawn as warning, 180-239 under. Under turtles hold nothing. Other turtle groups never dive.
 - Each tick, in order: `clock++`; on a river row find the object whose span holds the player centre (`x + TILE/2`) and is not under; move every lane; carry a supported player by that lane's speed, else the player drowns; a carried centre outside `[0, W]` dies; on a road row any car span overlapping the player span `[x + 6, x + TILE − 6]` (strict overlap) kills; then the timer counts down and at 0 kills.
 - Goal: a hop into row 0 at a free slot column (by snapped column) fills it, scores +10 (new row) +50, and sends the player back to the start with a fresh timer and furthest row; a hedge column or a filled slot kills. Filling the 5th slot: `level++`, all slots empty.
-- Score: +10 each time a hop reaches a row nearer the goal than this crossing's furthest; furthest resets to 12 at every return to the start (death or goal).
+- Score: +10 each time a hop reaches and survives a row nearer the goal than this crossing's furthest; furthest resets to 12 at every return to the start (death or goal).
 - Timer: `TIME = 3600` ticks (60 s), reset at every return to the start; the HUD shows a bar and whole seconds left (`ceil(time / 60)`).
 - Death (car, water, carried off, hedge/filled slot, timer): `lives--`; at 0 the game is over at once; otherwise the player is gone for `DEAD_T = 60` ticks while lanes keep moving (the death spot is drawn as a cross), then back at the start. Input is ignored while gone.
 - Saved best per `CLAUDE.md`: key `lanehop-best`, top-level `best` outside `reset()`, read at load, re-read at game over and saved only when beaten, every access in try/catch; `Best: N` on the ready and game-over screens and in the game-over `#status`.
@@ -93,6 +93,13 @@ The goal-row hop resolves inside `hop()` (fill or die at once); everything else 
 - `for f in tests/test-*.mjs; do node "$f" || exit 1; done` -- expected: every suite passes, including `tests/test-lanehop.mjs`.
 
 ## Spec Change Log
+
+### 2026-12-02 — User decision: fatal goal hop and speed cap
+- Trigger: after merge, the open rules choices from review pass 3 (fatal row-0 hop scoring +10; no level cap, so past about level 207 the fastest car could step over the player).
+- Decision: asked the user. Answers: a fatal hop into a hedge or a filled slot scores nothing; lane speed is clamped at 40 px per tick (under the 84 px hit window), with no level cap; the timer stays per crossing.
+- Amended, inside the intent-contract: the score rule ("reaches and survives") and the lane-speed line (the clamp).
+- Known-bad state avoided: points for a death; a car tunnelling through the player at very high levels.
+- KEEP: the per-crossing timer; the level formula below the clamp.
 
 ## Review Triage Log
 

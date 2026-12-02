@@ -49,7 +49,7 @@
 const TILE = 48, COLS = 13, ROWS = 13, W = COLS * TILE, BOARD = ROWS * TILE;
 const TICK = 1000 / 60, RESTART_MS = 500, TIME = 3600, DEAD_T = 60, LIVES = 3;
 const START_X = 6 * TILE, START_ROW = 12, SLOTS = [0, 3, 6, 9, 12];
-const DIVE = 240, DIVE_WARN = 150, DIVE_UNDER = 180, CAR_PAD = 6;
+const DIVE = 240, DIVE_WARN = 150, DIVE_UNDER = 180, CAR_PAD = 6, MAX_V = 40;
 const BEST_KEY = 'lanehop-best';
 // One lane per row (null: hedge, safe or start row). base: px per tick at level 1, sign is direction; len in tiles.
 const LANES = [null,
@@ -84,8 +84,8 @@ function spawn() { x = START_X; row = START_ROW; alive = true; time = TIME; furt
 const mod = (a, b) => ((a % b) + b) % b;
 const isRiver = (r) => r >= 1 && r <= 5;
 const clampX = (v) => Math.max(0, Math.min(W - TILE, v));
-// shortcut: no level cap (a lane can outrun the hit window at very high levels), cap speed() if that becomes reachable
-const speed = (r) => LANES[r].base * (1 + 0.2 * (level - 1));
+// capped below the 84 px hit window (48 px car + 36 px player span), so a fast car cannot step over the player
+const speed = (r) => Math.max(-MAX_V, Math.min(MAX_V, LANES[r].base * (1 + 0.2 * (level - 1))));
 // Left edges of a lane's objects: n evenly spaced on a loop one object longer than the board.
 function lefts(r) {
   const L = LANES[r], P = W + L.len * TILE;
@@ -120,7 +120,7 @@ function hop(dx, dy) {
   if (!isRiver(row)) x = clampX(Math.round(x / TILE) * TILE); // a carried x up to 600 would round to column 13
   if (row === 0) { // the goal resolves at once: a free slot fills, a hedge or a filled slot kills
     const i = SLOTS.indexOf(x / TILE);
-    if (i < 0 || filled[i]) { score += 10; die(); return; } // the fatal hop still reached a new row
+    if (i < 0 || filled[i]) { die(); return; } // a fatal hop scores nothing
     filled[i] = true;
     score += 60; // +10 new row, +50 slot
     if (filled.every(Boolean)) { level++; filled = SLOTS.map(() => false); }
