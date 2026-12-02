@@ -5,6 +5,7 @@ created: '2026-12-02'
 status: 'done'
 baseline_revision: '2557bcfe680953796d1d0b9bd04861e0900b8309'
 review_loop_iteration: 0
+followup_pass: true
 followup_review_recommended: false
 context: ['{project-root}/CLAUDE.md']
 warnings: ['oversized']
@@ -159,6 +160,50 @@ The goal-row hop resolves inside `hop()` (fill or die at once); everything else 
   - `[low]` `[carried]` `[reject]` Intent: the map header and the docs count 52 files — carried, as the first Blind row.
   - `[false]` `[reject]` Intent: the browser check predates the drawing patch — the smoke run above covered the patched drawing; the real rAF loop and other browsers stay listed as residual risks.
 
+### 2026-12-02 — Review pass (follow-up, pass 3)
+- verdicts: 39 findings — high 0, medium 0, low 29, false 10, maybe-false 0
+- findings:
+  - `[low]` `[patch]` Blind: `Object.hasOwn` needs a browser from about 2021–22 and throws on every non-Space key in an older one — `Object.prototype.hasOwnProperty.call(HOPS, code)`; the browser-floor note is then unnecessary. Group: Edge hasOwn row, Verification-gap "no browser-floor note" row, intent note hasOwn row (one fix).
+  - `[low]` `[reject]` Blind: map header and body say 52 tracked files; 55 at HEAD — carried: the header describes the scanner snapshot at `last_mapped`, as earlier passes logged. Group: Verification-gap 52-files row and intent note 52-files row share the verdict.
+  - `[low]` `[patch]` Blind: map spec tree line disagrees with the spec while the pass runs — updated at finalize to "three review passes logged". Group: intent note on spec status.
+  - `[low]` `[patch]` Blind: `H = BOARD + TILE` is never read — removed, and dropped from the map's constants row.
+  - `[low]` `[patch]` Blind: known limits lack the repo's `shortcut:` comment (Driftrock precedent) — one-line comments added at `speed()` (no level cap), `under()` (shared clock) and the river support check in `tick()` (logs and turtle discs drawn inset). Comments only; no behaviour change.
+  - `[low]` `[patch]` Blind: the map says late levels "outrun any player" while the same bullet says there was no difficulty playtest — softened to "may be hard to cross (no difficulty playtest)".
+  - `[low]` `[patch]` Blind: test label `'group 1 dived'` sits on an assert that group 1 holds — label changed to `'group 1 holds'`.
+  - `[low]` `[patch]` Blind: the map's "Tests read … by name" list omits names the test file reads — list rewritten from a grep of the file.
+  - `[low]` `[reject]` Blind: two arrow keydowns before one tick skip the middle row's car or water check — carried: same claim as the first-pass and follow-up Edge rows; needs two keydowns inside one frame, and the fix adds an input queue. Residual risk: a long main-thread stall can make it reachable.
+  - `[low]` `[reject]` Blind: turtle discs are drawn 6 px inside their support span, so a centre just past a group's end drowns while the disc visibly overlaps — carried: same support-span versus drawn-inset mismatch as the follow-up Intent row, seen from the other side (that row said the centre survives over water). The contract pins support to the object span; a change is a rules decision for the user.
+  - `[low]` `[reject]` Blind: a stored best of `Infinity` or a negative number shows as the best — carried: same as the first-pass and follow-up Edge stored-best rows; needs a hand-edited store.
+  - `[low]` `[patch]` Blind: the map's status text omits `1 life.` at one life — added to the map's Render row.
+  - `[low]` `[reject]` Blind: score and time are not in `#status` during play — carried: same as the follow-up Blind row on slot fills not being announced; the HUD is canvas-only by design and `#status` announces level and lives.
+  - `[low]` `[reject]` Blind: the page hint shows on phones where nothing can be played — carried: same as the follow-up Blind touch row; the contract bans touch controls and the README says keyboard only.
+  - `[low]` `[patch]` Edge: `Object.hasOwn` throws in browsers older than Chrome 93 / Safari 15.4 — same fix as the Blind hasOwn row.
+  - `[low]` `[reject]` Edge: a stored best of `Infinity` or a negative number — carried: same as the Blind stored-best row.
+  - `[low]` `[reject]` Edge: no level cap; at about level 207 the car lane moves over 84 px per tick and can jump a hit window — carried: same uncapped-speed claim as the follow-up Blind speed row, rejected as reached rarely. The new `shortcut:` comment at `speed()` names the point to upgrade.
+  - `[low]` `[reject]` Edge: two hops before one tick — carried: same claim as the Blind two-hops row.
+  - `[false]` `[reject]` Edge: a life is not capped at 60 s because a filled slot resets the clock — carried: same as the follow-up Edge row; the contract says the timer resets at every return to the start. See the intent note below on the "Frogger-style" rationale.
+  - `[low]` `[patch]` Edge: a fatal hop into row 0 (hedge or filled slot) scores nothing, though the Boundaries rule "+10 each time a hop reaches a row nearer the goal than this crossing's furthest" covers it — `score += 10` before `die()`. Hedge, filled-slot and last-life expectations moved to 10 and 40. The matrix's hedge row says only "dies", so it does not conflict; the intent-contract is untouched.
+  - `[low]` `[patch]` Verification gap: log bodies, goal pits and the river band are never asserted (their colour or removal passes the suite) — three `rect()` asserts added, each checked against the code.
+  - `[low]` `[patch]` Verification gap (other): no browser-floor note for Lanehop — same fix as the Blind hasOwn row; no note is needed after the change.
+  - `[false]` `[reject]` Verification gap (other): `#status` reads "Press Space to play again" during the 500 ms lock — carried: same as the first-pass row; the wording is shared with Driftrock and Gapwing.
+  - `[low]` `[reject]` Verification gap (other): map says 52 tracked files — carried: same as the Blind 52-files row.
+  - `[false]` `[reject]` Intent: pixel-level claims (eye dots, HUD and overlay placement) are not asserted — carried: the canvas stub records calls, not pixels, which is the project's test surface. The log, band and pit fills are covered by the verification-gap patch.
+  - `[low]` `[reject]` Intent: visible versus hit (logs drawn 2 px and turtle discs 6 px inside the support span) — carried: same row as the Blind turtle-inset row.
+  - `[false]` `[reject]` Intent: real key defaults and real key repeat are not exercised — carried: the project's test surface.
+  - `[false]` `[reject]` Intent: the 500 ms restart gate counts game time, not wall-clock time — in a visible tab game time is wall time, and a hidden tab cannot skip the screen.
+  - `[false]` `[reject]` Intent: cross-tab storage is simulated — carried: the project's test surface; the stub covers the read-at-load and re-read-at-game-over rules.
+  - `[false]` `[reject]` Intent: CSS is checked as text only — carried: the project's test surface; layout is listed as a residual risk.
+  - `[false]` `[reject]` Intent: browser evidence sits outside the repo; Firefox and Safari were not run — carried: the project's test surface; the residual risk is in the Auto Run Result.
+  - `[low]` `[patch]` Intent (note): the spec's status and the map's tree line disagree while a pass runs — same as the Blind status row; updated at finalize.
+  - `[low]` `[reject]` Intent (note): the map header counts 52 files — carried, as the Blind row.
+  - `[low]` `[reject]` Intent (note): the first-pass timer rationale cited "Frogger-style", a phrase from the original request, not from the contract — rejected because the fix edits the spec log, which a finding may not do. The per-crossing reading rests on the contract's "reset at every return to the start" line and is flagged to the user.
+  - `[low]` `[patch]` Intent (note): the `Object.hasOwn` browser floor — same fix as the Blind hasOwn row.
+  - `[low]` `[reject]` Intent (reading): a snapped x past the board is clamped to column 12 (x 600 fills slot 4) instead of dying — a defensible reading that keeps the player on the board; the death alternative is a rules choice already flagged in the first run's summary.
+  - `[false]` `[reject]` Intent (reading): Alt, Ctrl and Meta chords neither hop nor get prevented — the literal wording would hop on a chord; the guard is the first review's patch and stays. No bad outcome in the current code.
+  - `[false]` `[reject]` Intent (reading): lanes freeze at game over — the matrix is silent and no rule depends on it; no bad outcome follows.
+  - `[low]` `[reject]` Intent (reading): the warning is colour only (`#d9c35b` against `#3fa37a`) — the contract asks for a warning drawn, not a second cue; a shape or blink cue is new drawing code; the README describes the dive.
+- The intent audit's reading list is descriptive. Its readings on the timer, the hedge score and the edges are covered by rows above; its reading on the prescribed grid and its stretch-goal reading are not divergences.
+
 ## Auto Run Result
 
 Status: done
@@ -185,3 +230,16 @@ Status: done
 **Verification:** all 15 suites pass after the patches. A headless Chrome smoke run (ready and playing screens) loaded with no page error and drew the board, vehicles with windscreens, filled slots and hidden diving turtles correctly.
 
 **Residual risks:** `Object.hasOwn` needs a browser from about 2022; the real rAF loop, Firefox and Safari were not run; no difficulty playtest; the timer is per crossing, not per life.
+
+### Follow-up pass 3 (2026-12-02)
+
+**Review:** third follow-up pass, 39 findings (29 low, 10 false; none high or medium). Patched 14 rows: the `Object.hasOwn` browser floor (one fix for four rows), a fatal row-0 hop now scoring the new row (+10), the unused `H`, three `shortcut:` comments, three scenery asserts, a test label, and map wording. Rejected 25 with reasons; carried rows keep their earlier verdicts. Follow-up review recommended: false (no high patched).
+
+**Verification:** all 15 suites pass after the patches. The patch diff was checked by hand; test expectations changed only where the score rule covers them.
+
+**Residual risks, for the user:**
+- A fatal hop into a hedge or a filled slot now scores 10 for the new row (Boundaries score rule). Say so if you want no points on a fatal hop.
+- A turtle or log centre just past its drawn edge drowns while the disc visibly overlaps (carried, rejected). Two keypresses inside one frame can skip a lane during a long stall (carried, rejected).
+- Levels around 200 and up can outrun the hit window (carried, rejected).
+- The per-crossing timer is still a choice. The first triage cited "Frogger-style", which came from the original request, not from the contract.
+- Not run: the real rAF loop, Firefox, Safari, a difficulty playtest.

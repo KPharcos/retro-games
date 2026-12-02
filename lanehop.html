@@ -46,7 +46,7 @@
     </div>
 
 <script>
-const TILE = 48, COLS = 13, ROWS = 13, W = COLS * TILE, BOARD = ROWS * TILE, H = BOARD + TILE;
+const TILE = 48, COLS = 13, ROWS = 13, W = COLS * TILE, BOARD = ROWS * TILE;
 const TICK = 1000 / 60, RESTART_MS = 500, TIME = 3600, DEAD_T = 60, LIVES = 3;
 const START_X = 6 * TILE, START_ROW = 12, SLOTS = [0, 3, 6, 9, 12];
 const DIVE = 240, DIVE_WARN = 150, DIVE_UNDER = 180, CAR_PAD = 6;
@@ -84,12 +84,14 @@ function spawn() { x = START_X; row = START_ROW; alive = true; time = TIME; furt
 const mod = (a, b) => ((a % b) + b) % b;
 const isRiver = (r) => r >= 1 && r <= 5;
 const clampX = (v) => Math.max(0, Math.min(W - TILE, v));
+// shortcut: no level cap (a lane can outrun the hit window at very high levels), cap speed() if that becomes reachable
 const speed = (r) => LANES[r].base * (1 + 0.2 * (level - 1));
 // Left edges of a lane's objects: n evenly spaced on a loop one object longer than the board.
 function lefts(r) {
   const L = LANES[r], P = W + L.len * TILE;
   return Array.from({ length: L.n }, (_, i) => mod(offs[r] + i * P / L.n, P) - L.len * TILE);
 }
+// shortcut: both turtle lanes share one clock, upgrade with a per-lane phase if the shared dive reads as a rhythm
 const under = (r, i) => LANES[r].kind === 'turtle' && i === 0 && clock % DIVE >= DIVE_UNDER;
 
 function start() { state = 'playing'; }
@@ -118,7 +120,7 @@ function hop(dx, dy) {
   if (!isRiver(row)) x = clampX(Math.round(x / TILE) * TILE); // a carried x up to 600 would round to column 13
   if (row === 0) { // the goal resolves at once: a free slot fills, a hedge or a filled slot kills
     const i = SLOTS.indexOf(x / TILE);
-    if (i < 0 || filled[i]) { die(); return; }
+    if (i < 0 || filled[i]) { score += 10; die(); return; } // the fatal hop still reached a new row
     filled[i] = true;
     score += 60; // +10 new row, +50 slot
     if (filled.every(Boolean)) { level++; filled = SLOTS.map(() => false); }
@@ -131,6 +133,7 @@ function hop(dx, dy) {
 function tick() {
   clock++;
   const c = x + TILE / 2;
+  // shortcut: logs and turtle discs are drawn inset from their support span (2 px and 6 px), upgrade by drawing the full span if players drown on a visible edge
   const on = alive && isRiver(row) ? lefts(row).findIndex((l, i) => l <= c && c <= l + LANES[row].len * TILE && !under(row, i)) : -1;
   for (let r = 0; r < ROWS; r++) if (LANES[r]) offs[r] += speed(r);
   if (!alive) { if (--gone === 0) spawn(); return; }
@@ -160,7 +163,7 @@ function onKey(e) {
   if (code === 'Space' || code.startsWith('Arrow')) e.preventDefault();
   if (e.repeat) return;
   if (code === 'Space') press();
-  else if (Object.hasOwn(HOPS, code)) hop(...HOPS[code]); // hasOwn: codes like "constructor" are inherited keys
+  else if (Object.prototype.hasOwnProperty.call(HOPS, code)) hop(...HOPS[code]); // own keys only: codes like "constructor" are inherited
 }
 
 // ---- rendering (reads state only) ----
