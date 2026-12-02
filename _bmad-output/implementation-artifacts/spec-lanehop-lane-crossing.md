@@ -128,6 +128,37 @@ The goal-row hop resolves inside `hop()` (fill or die at once); everything else 
   - `[low]` `[reject]` Blind: speed never capped — level 10 is ×2.8 (fastest lane 5.6 px/tick, still well under the 36 px hit span per tick); reaching it is rare; the intent asks only "lanes faster".
   - `[low]` `[patch]` Blind: death cross clipped at the edge after a carry-off — centre clamped to `[14, W − 14]`; test added.
 
+### 2026-12-02 — Review pass (follow-up)
+- verdicts: 27 findings — high 0, medium 0, low 23, false 4, maybe-false 0
+- findings:
+  - `[low]` `[carried]` `[reject]` Blind: map header still says 52 tracked files — carried: the header describes the scanner snapshot at `last_mapped`, as the first pass logged.
+  - `[low]` `[patch]` Blind: the map's spec tree line will say "one review pass" after this pass — now "two review passes logged"; the spec's own status stays `in-review` only while a pass runs.
+  - `[low]` `[reject]` Blind: the dive warning is colour-only (`#d9c35b` against `#3fa37a`) — the warning is an extra cue the intent never asked for, the dive is periodic and predictable, and the fix adds a shape or blink drawing path.
+  - `[low]` `[reject]` Blind: no rules text on the page, only keys in `#hint` — every game here shows keys only and keeps the rules in the README; the intent asks for no more.
+  - `[low]` `[reject]` Blind: `#status` says "Press Space to play again" during the 500 ms lock — the shared Driftrock and Gapwing wording; a screen reader needs longer than 500 ms to read the score sentence first; fixing it adds a state-dependent string to every game.
+  - `[low]` `[reject]` Blind: no pause on blur and no touch input — the intent's Never line excludes pause and touch controls; README says so; the first pass logged the touch row.
+  - `[low]` `[patch]` Blind: tests never hop into columns 0 and 9, a carried x −24, the time bar or per-row vehicle colours — columns 0 and 9 and the bar are now asserted (with the verification-gap rows below); per-row vehicle colours stay unasserted, one fill per row from a literal table.
+  - `[low]` `[reject]` Blind: `VEHICLE` colours keyed by literal rows and HUD x positions are magic numbers — the rows are fixed by the contract, a reorder is not planned, and no caller can diverge.
+  - `[low]` `[patch]` Blind: the map never says speed has no ceiling — gotcha now names the uncapped `×(1 + 0.2·(level − 1))`.
+  - `[low]` `[patch]` Blind: the map gotcha omits what was not checked — added: per-crossing timer, browser runs, Firefox and Safari, the real rAF loop, no difficulty playtest.
+  - `[low]` `[patch]` Blind: README controls omit that a held key does not repeat and that there is no WASD — one clause added.
+  - `[false]` `[reject]` Blind: both turtle lanes dive on one shared phase — the contract fixes one global `clock % 240` for object 0 of every turtle lane, and the README wording ("one group in each turtle lane dives every 4 seconds") is accurate.
+  - `[low]` `[carried]` `[reject]` Edge: two hops between ticks skip the middle row's check — carried from the first pass; needs two keydowns inside one frame, and the fix adds an input queue.
+  - `[low]` `[patch]` Edge: a keydown with code `constructor` or `toString` throws `TypeError` in `onKey` (`HOPS[code]` finds an inherited member; confirmed by probe) — `Object.hasOwn(HOPS, code)`; test added. No real keyboard emits such a code; the fix is one word.
+  - `[low]` `[carried]` `[reject]` Edge: `Infinity` or negative stored best — carried from the first pass: needs a hand-edited store; shared saved-best pattern.
+  - `[false]` `[carried]` `[reject]` Edge: a life is not capped at 60 s because `spawn()` resets `time` after a filled slot — carried: the intent-contract says the timer resets at every return to the start; the choice was raised in the run summary.
+  - `[low]` `[patch]` Verification gap: `frame()` could drop `render()` with every test green — the Wiring block now asserts `#status` is written after `q[0](0)`.
+  - `[low]` `[patch]` Verification gap: the right edge of log support is unpinned (`c <= l + len` → `<`) — case `x 232, offs[1] 0` added, alive at x 233.
+  - `[low]` `[patch]` Verification gap: the left carried-off bound is unpinned (`< 0` → `<= 0`) — case with the centre exactly 0 added (alive), and dead on the next tick.
+  - `[low]` `[patch]` Verification gap: the leading-side touch of a vehicle is unpinned (`l < …` → `<=`) — case `row 11, x 288, offs[11] 379` added, alive.
+  - `[low]` `[patch]` Verification gap: the HUD bar width and its red threshold, and the windscreen side, are unasserted — bar at 1800 and 600, windscreens on the leading end of a right-moving and a left-moving car asserted.
+  - `[low]` `[patch]` Verification gap (other): a test comment says "touch on the other side" over an overlap and a 0.8 px gap — comment rewritten to say what the asserts do.
+  - `[low]` `[patch]` Verification gap (other): the map's spec status line disagrees with the spec while a pass runs — same root cause as the Blind map line row; fixed with it.
+  - `[false]` `[carried]` `[reject]` Intent: the tests exercise stubs, not a real browser, canvas, key defaults or rAF clock — carried: the project's test surface; a headless Chrome smoke run after the review patches loaded both the ready and a playing screen with no page error and showed vehicles, windscreens, filled slots and hidden diving turtles correctly.
+  - `[low]` `[carried]` `[reject]` Intent: the support span is the full object while logs are drawn 2 px inside it and turtle discs 6 px inside — carried: the error forgives the player, and the contract pins the support rule.
+  - `[low]` `[carried]` `[reject]` Intent: the map header and the docs count 52 files — carried, as the first Blind row.
+  - `[false]` `[reject]` Intent: the browser check predates the drawing patch — the smoke run above covered the patched drawing; the real rAF loop and other browsers stay listed as residual risks.
+
 ## Auto Run Result
 
 Status: done
@@ -146,3 +177,11 @@ Status: done
 **Verification:** `for f in tests/test-*.mjs; do node "$f" || exit 1; done` — all 15 suites pass after the patches. The implementer played to game over in headless Chrome before the patches (no console errors); not re-run after the drawing patch.
 
 **Residual risks:** timer resets after each filled slot (read "per life" as per crossing — say if a literal per-life clock is wanted); no playtest of difficulty or later-level speed; the real rAF loop not watched in a browser; Firefox/Safari not run.
+
+### Follow-up pass (2026-12-02)
+
+**Review:** second pass, 27 findings: patched 13 rows (9 fixes: `onKey` own-key check, 7 test groups, README clause, map notes), deferred none, rejected 14 with reasons in the triage log (4 carried from the first pass, 4 false). Follow-up review recommended: false (no `high` patched).
+
+**Verification:** all 15 suites pass after the patches. A headless Chrome smoke run (ready and playing screens) loaded with no page error and drew the board, vehicles with windscreens, filled slots and hidden diving turtles correctly.
+
+**Residual risks:** `Object.hasOwn` needs a browser from about 2022; the real rAF loop, Firefox and Safari were not run; no difficulty playtest; the timer is per crossing, not per life.

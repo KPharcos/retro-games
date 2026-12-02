@@ -109,6 +109,9 @@ assert.equal(ev(undefined), 0, 'a keydown with no code');
 for (const m of ['altKey', 'ctrlKey', 'metaKey']) for (const k of ['ArrowUp', 'ArrowLeft', 'Space'])
   assert.equal(ev(k, false, { [m]: true }), 0, `${m}+${k} prevented`);
 assert.equal(run('row'), 12);
+before = snap();
+for (const k of ['constructor', 'toString']) assert.equal(ev(k), 0, k); // inherited keys of the hop table
+assert.equal(snap(), before, 'a prototype-named code changed state');
 // a hop off a river row snaps to the nearest column; on the river it keeps the carried x
 play('row = 6; x = 288; offs[5] = 0');
 ev('ArrowUp'); assert.equal(run('row'), 5);
@@ -139,13 +142,18 @@ ticks(29);
 assert.deepEqual(json('[alive, row, x]'), [false, 8, 288], 'back before 60 ticks');
 ticks(1);
 assert.deepEqual(json('[alive, x, row, time, furthest, lives]'), [true, 288, 12, 3600, 12, 2]);
-// a truck coming from the right: touch on the other side, then a hit
+// a left-moving truck: a 0.8 px overlap on the player's right kills, a 0.8 px gap survives
 play('row = 9; x = 288; offs[9] = 426');
 ticks(1);
 assert.equal(run('alive'), false, 'truck overlap');
 play('row = 9; x = 288; offs[9] = 427.6');
 ticks(1);
 assert.equal(run('alive'), true, 'truck 0.8 px clear');
+// a left-moving car whose left edge touches the player's right hit edge (330) survives
+play('row = 11; x = 288; offs[11] = 379');
+assert.equal(run('speed(11)'), -1);
+ticks(1);
+assert.deepEqual(json('[alive, lefts(11)[0]]'), [true, 330], 'leading-side touch');
 
 // Log: carried 1 px per tick on row 1
 play('row = 1; x = 288; offs[1] = 432');
@@ -160,6 +168,9 @@ ticks(1); near(run('x'), 289.2, 'level 2 carry');
 play('row = 1; x = 88; offs[1] = 0');
 ticks(1);
 assert.deepEqual(json('[alive, x]'), [true, 89], 'trailing edge');
+play('row = 1; x = 232; offs[1] = 0'); // centre 256 on log 1's right edge
+ticks(1);
+assert.deepEqual(json('[alive, x]'), [true, 233], 'leading edge');
 
 // Water: no object under the centre drowns
 play('row = 1; x = 288');
@@ -175,6 +186,10 @@ assert.equal(run('alive'), false, 'carried off the right');
 play('row = 2; x = -22; offs[2] = 70');
 ticks(1); assert.equal(run('alive'), true, 'centre 0.8');
 ticks(1); assert.equal(run('alive'), false, 'carried off the left');
+play('row = 4; x = -23; offs[4] = 556'); // turtle group 1 spans -100..44
+ticks(1);
+assert.deepEqual(json('[alive, x]'), [true, -24], 'centre exactly 0 holds');
+ticks(1); assert.equal(run('alive'), false, 'centre -1');
 
 // Dive: turtle group 0 holds through 179, is under at 180; group 1 never dives; the cycle repeats
 play('row = 2; x = 288; offs[2] = 396; clock = 149');
@@ -208,6 +223,12 @@ assert.deepEqual(json('[alive, lives]'), [false, 2], 'filled slot');
 play('row = 1; x = 600; furthest = 1');
 ev('ArrowUp');
 assert.deepEqual(json('[alive, filled[4]]'), [true, true], 'col 12');
+for (const [px, i] of [[432, 3], [0, 0], [-24, 0]]) {
+  play(`row = 1; x = ${px}; furthest = 1`);
+  ev('ArrowUp');
+  const f = [false, false, false, false, false]; f[i] = true;
+  assert.deepEqual(json('[alive, filled, score]'), [true, f, 60], `goal from x ${px}`);
+}
 
 // Level: the 5th slot -> level 2, slots empty, lanes ×1.2
 play('row = 1; x = 576; furthest = 1; filled = [true, true, true, true, false]; score = 500');
@@ -332,7 +353,12 @@ run('clock = 240'); assert.ok(arcsAt(drawn(), 120).includes(324), 'up again at 2
 // player disc radius 18 = TILE/2 − 6 (drawn edge = hit edge); vehicles over their full span
 c = drawn();
 assert.deepEqual(arcsAt(c, 600, '#ff7f6b'), [312], 'player disc');
-assert.ok(c.some(([k, f, , ...a]) => k === 'fillRect' && f === '#f2c14e' && JSON.stringify(a) === '[288,392,48,32]'), 'car drawn over its span');
+const rect = (c, fill, a) => c.some(([k, f, , ...r]) => k === 'fillRect' && f === fill && JSON.stringify(r) === JSON.stringify(a));
+assert.ok(rect(c, '#f2c14e', [288, 392, 48, 32]), 'car drawn over its span');
+assert.ok(rect(c, '#20232c', [320, 397, 6, 22]), 'right-moving windscreen at the right end');
+assert.ok(rect(c, '#20232c', [186, 541, 6, 22]), 'left-moving windscreen at the left end');
+run('time = 1800'); assert.ok(rect(drawn(), '#9bc53d', [380, 640, 90, 16]), 'time bar half');
+run('time = 600'); assert.ok(rect(drawn(), '#e4572e', [380, 640, 30, 16]), 'time bar low');
 // filled slot hopper only in filled slots
 run('filled[2] = true');
 assert.deepEqual(arcsAt(drawn(), 24, '#c4614f'), [312], 'filled slot');
@@ -344,13 +370,15 @@ for (const [px, cx] of [[288, 312], [600, 610], [-24, 14]]) {
 }
 run('alive = true'); assert.deepEqual(cross(drawn()), [], 'no cross while alive');
 
-// Wiring: keydown is the only listener; frame re-queues itself
+// Wiring: keydown is the only listener; frame renders and re-queues itself
 const q = [];
 g = game({ requestAnimationFrame: (f) => q.push(f) });
 assert.deepEqual(Object.keys(g.listeners), ['keydown']);
 assert.equal(q.length, 1);
 assert.equal(q[0], g.run('frame'));
+assert.equal(g.els.status, undefined, 'status written before the first frame');
 q[0](0);
+assert.equal(g.els.status.textContent, 'Ready. Press Space to start.', 'frame renders');
 assert.equal(q.length, 2);
 assert.equal(q[1], g.run('frame'));
 

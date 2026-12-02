@@ -160,7 +160,7 @@ function onKey(e) {
   if (code === 'Space' || code.startsWith('Arrow')) e.preventDefault();
   if (e.repeat) return;
   if (code === 'Space') press();
-  else if (HOPS[code]) hop(...HOPS[code]);
+  else if (Object.hasOwn(HOPS, code)) hop(...HOPS[code]); // hasOwn: codes like "constructor" are inherited keys
 }
 
 // ---- rendering (reads state only) ----
