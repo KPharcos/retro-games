@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lanehop</title>
+    <style>
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            background-color: #0d0f1a;
+            font-family: Arial, sans-serif;
+            user-select: none;
+        }
+        canvas {
+            box-sizing: border-box;
+            border: 2px solid #343a55;
+            background-color: #0d0f1a;
+            max-width: 100%;
+            max-height: 80vh;
+        }
+        #game-container {
+            text-align: center;
+        }
+        #status {
+            color: white;
+            font-size: 16px;
+            min-height: 20px;
+            margin-top: 8px;
+        }
+        #hint {
+            color: #aaa;
+            font-size: 14px;
+            margin-top: 8px;
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <canvas id="gameCanvas" width="624" height="672" role="img" aria-label="Lanehop game: hop across five road lanes and five river lanes to fill the five goal slots"></canvas>
+        <div id="status" aria-live="polite"></div>
+        <div id="hint">← ↑ → ↓: hop · Space: start</div>
+    </div>
+
+<script>
+const TILE = 48, COLS = 13, ROWS = 13, W = COLS * TILE, BOARD = ROWS * TILE;
+const TICK = 1000 / 60, RESTART_MS = 500, TIME = 3600, DEAD_T = 60, LIVES = 3;
+const START_X = 6 * TILE, START_ROW = 12, SLOTS = [0, 3, 6, 9, 12];
+const DIVE = 240, DIVE_WARN = 150, DIVE_UNDER = 180, CAR_PAD = 6;
+const BEST_KEY = 'lanehop-best';
+// One lane per row (null: hedge, safe or start row). base: px per tick at level 1, sign is direction; len in tiles.
+const LANES = [null,
+  { kind: 'log', base: 1.0, len: 3, n: 3 },
+  { kind: 'turtle', base: -1.2, len: 2, n: 4 },
+  { kind: 'log', base: 0.8, len: 5, n: 2 },
+  { kind: 'turtle', base: -1.0, len: 3, n: 3 },
+  { kind: 'log', base: 1.4, len: 4, n: 3 },
+  null,
+  { kind: 'truck', base: -1.2, len: 2, n: 3 },
+  { kind: 'car', base: 2.0, len: 1, n: 2 },
+  { kind: 'truck', base: -0.8, len: 2, n: 2 },
+  { kind: 'car', base: 1.4, len: 1, n: 3 },
+  { kind: 'car', base: -1.0, len: 1, n: 3 },
+  null];
+
+let state, score, lives, level, x, row, alive, gone, time, furthest, filled, offs, clock, acc, overTime;
+let best = 0;
+try { best = Number(localStorage.getItem(BEST_KEY)) || 0; } catch {} // blocked or missing storage: best stays 0
+
+function reset() {
+  state = 'ready';
+  score = 0; lives = LIVES; level = 1;
+  filled = SLOTS.map(() => false);
+  offs = LANES.map(() => 0);
+  clock = 0; acc = 0; overTime = 0; gone = 0;
+  spawn();
+}
+
+function spawn() { x = START_X; row = START_ROW; alive = true; time = TIME; furthest = START_ROW; }
+
+const mod = (a, b) => ((a % b) + b) % b;
+const isRiver = (r) => r >= 1 && r <= 5;
+const clampX = (v) => Math.max(0, Math.min(W - TILE, v));
+// shortcut: no level cap (a lane can outrun the hit window at very high levels), cap speed() if that becomes reachable
+const speed = (r) => LANES[r].base * (1 + 0.2 * (level - 1));
+// Left edges of a lane's objects: n evenly spaced on a loop one object longer than the board.
+function lefts(r) {
+  const L = LANES[r], P = W + L.len * TILE;
+  return Array.from({ length: L.n }, (_, i) => mod(offs[r] + i * P / L.n, P) - L.len * TILE);
+}
+// shortcut: both turtle lanes share one clock, upgrade with a per-lane phase if the shared dive reads as a rhythm
+const under = (r, i) => LANES[r].kind === 'turtle' && i === 0 && clock % DIVE >= DIVE_UNDER;
+
+function start() { state = 'playing'; }
+
+function press() {
+  if (state === 'ready') start();
+  else if (state === 'over' && overTime >= RESTART_MS) { reset(); start(); }
+}
+
+function die() {
+  alive = false;
+  if (--lives > 0) { gone = DEAD_T; return; }
+  state = 'over'; overTime = 0;
+  try { best = Math.max(best, Number(localStorage.getItem(BEST_KEY)) || 0); } catch {} // another tab may have raised it since load
+  if (score > best) {
+    best = score;
+    try { localStorage.setItem(BEST_KEY, String(best)); } catch {}
+  }
+}
+
+function hop(dx, dy) {
+  if (state !== 'playing' || !alive) return;
+  if (row + dy > START_ROW) return;
+  row += dy;
+  if (dx) x = clampX(x + dx * TILE);
+  if (!isRiver(row)) x = clampX(Math.round(x / TILE) * TILE); // a carried x up to 600 would round to column 13
+  if (row === 0) { // the goal resolves at once: a free slot fills, a hedge or a filled slot kills
+    const i = SLOTS.indexOf(x / TILE);
+    if (i < 0 || filled[i]) { score += 10; die(); return; } // the fatal hop still reached a new row
+    filled[i] = true;
+    score += 60; // +10 new row, +50 slot
+    if (filled.every(Boolean)) { level++; filled = SLOTS.map(() => false); }
+    spawn();
+    return;
+  }
+  if (row < furthest) { furthest = row; score += 10; }
+}
+
+function tick() {
+  clock++;
+  const c = x + TILE / 2;
+  // shortcut: logs and turtle discs are drawn inset from their support span (2 px and 6 px), upgrade by drawing the full span if players drown on a visible edge
+  const on = alive && isRiver(row) ? lefts(row).findIndex((l, i) => l <= c && c <= l + LANES[row].len * TILE && !under(row, i)) : -1;
+  for (let r = 0; r < ROWS; r++) if (LANES[r]) offs[r] += speed(r);
+  if (!alive) { if (--gone === 0) spawn(); return; }
+  if (isRiver(row)) {
+    if (on < 0) { die(); return; }
+    x += speed(row);
+    if (x + TILE / 2 < 0 || x + TILE / 2 > W) { die(); return; }
+  } else if (LANES[row]) {
+    const len = LANES[row].len * TILE;
+    if (lefts(row).some(l => l < x + TILE - CAR_PAD && l + len > x + CAR_PAD)) { die(); return; }
+  }
+  if (--time <= 0) die();
+}
+
+function step(dt) {
+  if (state === 'over') { overTime += dt; return; }
+  if (state !== 'playing') return;
+  acc += dt;
+  while (state === 'playing' && acc >= TICK) { acc -= TICK; tick(); }
+}
+
+const HOPS = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
+
+function onKey(e) {
+  if (e.altKey || e.ctrlKey || e.metaKey) return; // browser shortcuts such as Alt+Left (Back) stay with the browser
+  const code = String(e.code); // String(): synthetic events may lack code
+  if (code === 'Space' || code.startsWith('Arrow')) e.preventDefault();
+  if (e.repeat) return;
+  if (code === 'Space') press();
+  else if (Object.prototype.hasOwnProperty.call(HOPS, code)) hop(...HOPS[code]); // own keys only: codes like "constructor" are inherited
+}
+
+// ---- rendering (reads state only) ----
+const ctx = document.getElementById('gameCanvas').getContext('2d');
+
+function setText(id, v) { const el = document.getElementById(id); if (el.textContent !== v) el.textContent = v; }
+
+function disc(cx, cy, r, color) { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill(); }
+
+function hopper(px, py, color) {
+  const cx = px + TILE / 2, cy = py + TILE / 2;
+  disc(cx, cy, TILE / 2 - CAR_PAD, color); // drawn edge = hit edge
+  disc(cx - 6, cy - 6, 3, '#1b1424');
+  disc(cx + 6, cy - 6, 3, '#1b1424');
+}
+
+const VEHICLE = { 7: '#e4572e', 8: '#f2c14e', 9: '#c9a0ff', 10: '#5bc0eb', 11: '#9bc53d' };
+
+function drawLane(r) {
+  const L = LANES[r], y = r * TILE, len = L.len * TILE;
+  lefts(r).forEach((l, i) => {
+    if (L.kind === 'log') {
+      ctx.fillStyle = '#9a6b45'; ctx.fillRect(l + 2, y + 8, len - 4, TILE - 16);
+      ctx.fillStyle = '#7a5235'; ctx.fillRect(l + 8, y + 22, len - 16, 4);
+    } else if (L.kind === 'turtle') {
+      if (under(r, i)) return;
+      const warn = i === 0 && clock % DIVE >= DIVE_WARN;
+      for (let k = 0; k < L.len; k++) {
+        disc(l + k * TILE + TILE / 2, y + TILE / 2, 18, warn ? '#d9c35b' : '#3fa37a');
+        disc(l + k * TILE + TILE / 2, y + TILE / 2, 9, warn ? '#a8922f' : '#2b7a5a');
+      }
+    } else {
+      ctx.fillStyle = VEHICLE[r]; ctx.fillRect(l, y + 8, len, TILE - 16); // full span: drawn edges = hit edges
+      ctx.fillStyle = '#20232c'; // windscreen on the leading end
+      ctx.fillRect(L.base > 0 ? l + len - 16 : l + 10, y + 13, 6, TILE - 26);
+    }
+  });
+}
+
+function render() {
+  for (let r = 0; r < ROWS; r++) {
+    ctx.fillStyle = r === 0 ? '#2f5d3a' : isRiver(r) ? '#1f4e79' : LANES[r] ? '#262a36' : '#3b3050';
+    ctx.fillRect(0, r * TILE, W, TILE);
+  }
+  SLOTS.forEach((c, i) => {
+    ctx.fillStyle = '#1f4e79'; ctx.fillRect(c * TILE + 4, 6, TILE - 8, TILE - 6);
+    if (filled[i]) hopper(c * TILE, 0, '#c4614f');
+  });
+  for (let r = 0; r < ROWS; r++) if (LANES[r]) drawLane(r);
+
+  if (state !== 'ready') {
+    if (alive) hopper(x, row * TILE, '#ff7f6b');
+    else { // the death spot
+      const cx = Math.max(14, Math.min(W - 14, x + TILE / 2)), cy = row * TILE + TILE / 2; // carried off: keep the cross on screen
+      ctx.strokeStyle = '#ff7f6b'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(cx - 14, cy - 14); ctx.lineTo(cx + 14, cy + 14);
+      ctx.moveTo(cx + 14, cy - 14); ctx.lineTo(cx - 14, cy + 14); ctx.stroke();
+    }
+  }
+
+  ctx.fillStyle = '#0b0d16'; ctx.fillRect(0, BOARD, W, TILE);
+  ctx.fillStyle = '#e6e8f0'; ctx.font = 'bold 18px Arial'; ctx.textAlign = 'left';
+  ctx.fillText('Score ' + score, 12, BOARD + 30);
+  ctx.fillText('Lives ' + lives, 150, BOARD + 30);
+  ctx.fillText('Level ' + level, 260, BOARD + 30);
+  ctx.fillStyle = '#343a55'; ctx.fillRect(380, BOARD + 16, 180, 16);
+  ctx.fillStyle = time > 600 ? '#9bc53d' : '#e4572e'; ctx.fillRect(380, BOARD + 16, 180 * time / TIME, 16);
+  ctx.fillStyle = '#e6e8f0'; ctx.textAlign = 'right';
+  ctx.fillText(Math.ceil(time / 60) + 's', W - 12, BOARD + 30);
+
+  if (state !== 'playing') {
+    ctx.fillStyle = 'rgba(8, 10, 18, 0.75)'; ctx.fillRect(0, 0, W, BOARD);
+    ctx.fillStyle = '#e6e8f0'; ctx.textAlign = 'center';
+    if (state === 'ready') {
+      ctx.font = 'bold 48px Arial'; ctx.fillText('Lanehop', W / 2, 260);
+      ctx.font = '22px Arial';
+      ctx.fillText('Press Space to start', W / 2, 320);
+      ctx.fillText('Best: ' + best, W / 2, 360);
+    } else {
+      ctx.font = 'bold 40px Arial'; ctx.fillText('Game over', W / 2, 260);
+      ctx.font = '22px Arial';
+      ctx.fillText('Score: ' + score, W / 2, 305);
+      ctx.fillText('Best: ' + best, W / 2, 340);
+      if (overTime >= RESTART_MS) ctx.fillText('Press Space to play again', W / 2, 385);
+    }
+  }
+
+  setText('status', state === 'ready' ? 'Ready. Press Space to start.'
+    : state === 'playing' ? 'Level ' + level + ', ' + lives + (lives === 1 ? ' life.' : ' lives.')
+    : 'Game over. Score: ' + score + '. Best: ' + best + '. Press Space to play again.');
+}
+
+let last = null;
+function frame(t) {
+  if (last !== null) step(Math.min(t - last, 100)); // cap: a backgrounded tab resumes with at most 100 ms of play
+  last = t;
+  render();
+  requestAnimationFrame(frame);
+}
+
+document.addEventListener('keydown', onKey);
+reset();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
