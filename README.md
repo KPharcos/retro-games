@@ -10,6 +10,7 @@ Small retro browser games. Each game is one self-contained HTML file with no bui
 | Dropfour | `dropfour.html` | An original four-in-a-row game on a 7x6 board against a computer that looks ahead with alpha-beta minimax, with three difficulties, a move history and undo (mouse, touch or keyboard) |
 | Echopad | `echopad.html` | An original repeat-the-pattern memory game: watch and hear a growing sequence on four tone pads, then play it back, with a Strict toggle and a saved best round (mouse, touch or keyboard) |
 | Gapwing | `gapwing.html` | An original one-button flyer: flap a bird through gaps between scrolling pillars, with a saved best score (mouse, touch or keyboard) |
+| Lanehop | `lanehop.html` | An original lane-crossing game: hop across five road lanes and five river lanes to fill five goal slots, riding logs and diving turtles, with a 60-second timer, faster levels and a saved best score (keyboard only) |
 | Minefield | `minefield.html` | A mine-sweeping puzzle in three sizes, with a safe first click, flags and question marks, chording and a timer (mouse, touch or keyboard) |
 | Molebop | `molebop.html` | An original 30-second whack-the-mole game on a 3x3 field, with golden moles, bombs and a saved best score (mouse, touch or keyboard) |
 | Pairflip | `pairflip.html` | An original memory game: find the matching letter pairs on a 4x4 or 6x6 board, with a moves counter and a timer (mouse, touch or keyboard) |
@@ -21,9 +22,9 @@ Small retro browser games. Each game is one self-contained HTML file with no bui
 
 ## Play
 
-Play online: [Bricklash](https://kpharcos.github.io/retro-games/bricklash.html) · [Crossline](https://kpharcos.github.io/retro-games/crossline.html) · [Driftrock](https://kpharcos.github.io/retro-games/driftrock.html) · [Dropfour](https://kpharcos.github.io/retro-games/dropfour.html) · [Echopad](https://kpharcos.github.io/retro-games/echopad.html) · [Gapwing](https://kpharcos.github.io/retro-games/gapwing.html) · [Minefield](https://kpharcos.github.io/retro-games/minefield.html) · [Molebop](https://kpharcos.github.io/retro-games/molebop.html) · [Pairflip](https://kpharcos.github.io/retro-games/pairflip.html) · [Rallyline](https://kpharcos.github.io/retro-games/rallyline.html) · [Snake](https://kpharcos.github.io/retro-games/snake.html) · [Stackfall](https://kpharcos.github.io/retro-games/stackfall.html) · [Twofold](https://kpharcos.github.io/retro-games/twofold.html) · [Wordfall](https://kpharcos.github.io/retro-games/wordfall.html)
+Play online: [Bricklash](https://kpharcos.github.io/retro-games/bricklash.html) · [Crossline](https://kpharcos.github.io/retro-games/crossline.html) · [Driftrock](https://kpharcos.github.io/retro-games/driftrock.html) · [Dropfour](https://kpharcos.github.io/retro-games/dropfour.html) · [Echopad](https://kpharcos.github.io/retro-games/echopad.html) · [Gapwing](https://kpharcos.github.io/retro-games/gapwing.html) · [Lanehop](https://kpharcos.github.io/retro-games/lanehop.html) · [Minefield](https://kpharcos.github.io/retro-games/minefield.html) · [Molebop](https://kpharcos.github.io/retro-games/molebop.html) · [Pairflip](https://kpharcos.github.io/retro-games/pairflip.html) · [Rallyline](https://kpharcos.github.io/retro-games/rallyline.html) · [Snake](https://kpharcos.github.io/retro-games/snake.html) · [Stackfall](https://kpharcos.github.io/retro-games/stackfall.html) · [Twofold](https://kpharcos.github.io/retro-games/twofold.html) · [Wordfall](https://kpharcos.github.io/retro-games/wordfall.html)
 
-You can also clone the repo and open `bricklash.html`, `crossline.html`, `driftrock.html`, `dropfour.html`, `echopad.html`, `gapwing.html`, `minefield.html`, `molebop.html`, `pairflip.html`, `rallyline.html`, `snake.html`, `stackfall.html`, `twofold.html` or `wordfall.html` in a browser.
+You can also clone the repo and open `bricklash.html`, `crossline.html`, `driftrock.html`, `dropfour.html`, `echopad.html`, `gapwing.html`, `lanehop.html`, `minefield.html`, `molebop.html`, `pairflip.html`, `rallyline.html`, `snake.html`, `stackfall.html`, `twofold.html` or `wordfall.html` in a browser.
 
 ### Bricklash controls
 
@@ -101,6 +102,15 @@ Echopad needs a browser from about 2021 or later (it uses `??=`, `?.`, `aspect-r
 | Space / click / tap | Flap; starts a run; from 0.5 s after game over, returns to the ready screen |
 
 Each pillar scores 1 point when its right edge passes the bird's centre. The gap starts at 150 px and shrinks by 5 px every 5 points, down to 100 px. There is no ceiling: the bird can fly above the top of the screen, but a pillar still ends the run if the bird is over it. The best score is kept in `localStorage` and shown on the ready and game-over screens.
+
+### Lanehop controls
+
+| Input | Action |
+|---|---|
+| ← ↑ → ↓ | Hop one tile |
+| Space | Start; from 0.5 s after game over, start a new game |
+
+Hop from the bottom row across five road lanes, a safe middle row and five river lanes to the goal row. Cars and trucks kill on contact. On the river you must stand on a log or a turtle group, which carries you along; open water, or being carried off the edge, kills. One turtle group in each turtle lane dives every 4 seconds: it turns yellow half a second before it goes under for a second. The goal row has five slots between hedges: hopping into a free slot fills it and sends you back to the start; a hedge or a filled slot kills. Each crossing has 60 seconds, shown as a bar and a countdown. You have 3 lives. Each hop that reaches a row nearer the goal than before on this crossing scores 10, and each filled slot scores 50 more. Filling all five slots empties them and starts the next level, with every lane 20% faster than at level 1 for each level gained. The best score is kept in `localStorage` and shown on the ready and game-over screens. There is no pause, sound or touch control.
 
 ### Minefield controls
 
@@ -221,7 +231,7 @@ Wordfall needs a browser from about 2020 or later (it uses `??` and Unicode prop
 The tests need Node 18+ and nothing else:
 
 ```sh
-node tests/test-bricklash.mjs && node tests/test-crossline.mjs && node tests/test-driftrock.mjs && node tests/test-dropfour.mjs && node tests/test-echopad.mjs && node tests/test-gapwing.mjs && node tests/test-minefield.mjs && node tests/test-molebop.mjs && node tests/test-pairflip.mjs && node tests/test-rallyline.mjs && node tests/test-snake.mjs && node tests/test-stackfall.mjs && node tests/test-twofold.mjs && node tests/test-wordfall.mjs
+node tests/test-bricklash.mjs && node tests/test-crossline.mjs && node tests/test-driftrock.mjs && node tests/test-dropfour.mjs && node tests/test-echopad.mjs && node tests/test-gapwing.mjs && node tests/test-lanehop.mjs && node tests/test-minefield.mjs && node tests/test-molebop.mjs && node tests/test-pairflip.mjs && node tests/test-rallyline.mjs && node tests/test-snake.mjs && node tests/test-stackfall.mjs && node tests/test-twofold.mjs && node tests/test-wordfall.mjs
 ```
 
 `tests/harness.mjs` loads a game's inline `<script>` into `node:vm` with a stub DOM, so the tests can drive game state and key presses directly. GitHub Actions (`.github/workflows/test.yml`) runs every `tests/test-*.mjs` on pushes to `main` and on pull requests.

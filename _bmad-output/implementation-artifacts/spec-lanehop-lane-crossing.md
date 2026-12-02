@@ -1,0 +1,148 @@
+---
+title: 'Lanehop: original lane-crossing game'
+type: 'feature'
+created: '2026-12-02'
+status: 'done'
+baseline_revision: '2557bcfe680953796d1d0b9bd04861e0900b8309'
+review_loop_iteration: 0
+followup_review_recommended: false
+context: ['{project-root}/CLAUDE.md']
+warnings: ['oversized']
+deferred: []
+---
+
+<intent-contract>
+
+## Intent
+
+**Problem:** The collection has no lane-crossing game. The user asked for one: a single canvas HTML file with an original simple-shape character, 13 rows (start, 5 road lanes, safe middle row, 5 river lanes, goal row with 5 slots), one-tile hops on the arrow keys, cars that kill, logs that carry, water that kills, per-lane speed and direction, a 60 s timer per life, 3 lives, levels that speed the lanes up once all 5 slots are filled, +10 per new furthest row and +50 per slot. Stretch: turtles that dive periodically.
+
+**Approach:** Add `lanehop.html` in the shared game shape (top-level `let` state, `reset()`, `step(dt)` with a fixed 60 Hz `tick()`, read-only `render()`, `onKey` on `e.code`, rAF `frame`), the saved best from the `CLAUDE.md` rule, and `tests/test-lanehop.mjs`. Include the diving turtles.
+
+## Boundaries & Constraints
+
+**Always:**
+- Name Lanehop everywhere; own palette; the player is a coral circle with two eye dots (no frog). Canvas `width="624" height="672"` (13 columns × 13 rows of `TILE=48`, plus a 48 px HUD band at the bottom), `role="img"` with `aria-label`, `#status` `aria-live="polite"` written only on change, `#hint` listing the keys.
+- Units are px and ticks (`TICK = 1000/60`). Rows are numbered from the top: 0 goal, 1-5 river, 6 safe, 7-11 road, 12 start. Columns 0-12; goal slots at columns `[0, 3, 6, 9, 12]`, the rest of row 0 is hedge.
+- Player: `x` (left edge, px, float) and `row` (integer). Spawn at column 6 of row 12. A non-repeat ArrowUp/Down/Left/Right hops one tile at once while alive and playing: up/down change `row` (down from row 12 ignored); left/right change `x` by `TILE`, clamped to `[0, W − TILE]`. Landing on a row outside the river snaps `x` to the nearest column (`round(x / TILE) * TILE`). Repeats and other keys do nothing; `preventDefault` on arrows and Space.
+- Lanes (`base` px/tick at level 1, sign = direction, `len` in tiles, `n` objects evenly spaced on a loop `P = W + len·TILE`; object `i`'s left edge is `mod(off + i·P/n, P) − len·TILE`; `off` starts 0 and moves by the lane speed each tick):
+  - river: row 1 log `+1.0, len 3, n 3`; row 2 turtles `−1.2, len 2, n 4`; row 3 log `+0.8, len 5, n 2`; row 4 turtles `−1.0, len 3, n 3`; row 5 log `+1.4, len 4, n 3`.
+  - road: row 7 truck `−1.2, len 2, n 3`; row 8 car `+2.0, len 1, n 2`; row 9 truck `−0.8, len 2, n 2`; row 10 car `+1.4, len 1, n 3`; row 11 car `−1.0, len 1, n 3`.
+  - lane speed = `base × (1 + 0.2 × (level − 1))`.
+- Diving: in each turtle lane object 0 dives on a 240-tick cycle counted by a global tick counter `clock` (`clock % 240`): 0-149 up, 150-179 up but drawn as warning, 180-239 under. Under turtles hold nothing. Other turtle groups never dive.
+- Each tick, in order: `clock++`; on a river row find the object whose span holds the player centre (`x + TILE/2`) and is not under; move every lane; carry a supported player by that lane's speed, else the player drowns; a carried centre outside `[0, W]` dies; on a road row any car span overlapping the player span `[x + 6, x + TILE − 6]` (strict overlap) kills; then the timer counts down and at 0 kills.
+- Goal: a hop into row 0 at a free slot column (by snapped column) fills it, scores +10 (new row) +50, and sends the player back to the start with a fresh timer and furthest row; a hedge column or a filled slot kills. Filling the 5th slot: `level++`, all slots empty.
+- Score: +10 each time a hop reaches a row nearer the goal than this crossing's furthest; furthest resets to 12 at every return to the start (death or goal).
+- Timer: `TIME = 3600` ticks (60 s), reset at every return to the start; the HUD shows a bar and whole seconds left (`ceil(time / 60)`).
+- Death (car, water, carried off, hedge/filled slot, timer): `lives--`; at 0 the game is over at once; otherwise the player is gone for `DEAD_T = 60` ticks while lanes keep moving (the death spot is drawn as a cross), then back at the start. Input is ignored while gone.
+- Saved best per `CLAUDE.md`: key `lanehop-best`, top-level `best` outside `reset()`, read at load, re-read at game over and saved only when beaten, every access in try/catch; `Best: N` on the ready and game-over screens and in the game-over `#status`.
+- States `ready` → `playing` → `over`. Space starts from ready; from over Space starts a new game only after 500 ms.
+
+**Never:** no recreation of a specific existing game's name, character, art, sounds or layout (no frog, no "frogger" text); no audio, touch controls, pause, extra lives, time bonus or other creatures; no `setInterval`/`setTimeout`; no images or external resources.
+
+## I/O & Edge-Case Matrix
+
+| Scenario | Input / State | Expected Output / Behavior | Error Handling |
+|----------|--------------|---------------------------|----------------|
+| Load | page opens | ready screen: `Lanehop`, `Press Space to start`, `Best: N`; nothing moves | — |
+| Start | ready, Space | playing, level 1, score 0, lives 3, player col 6 row 12, time 3600 | repeat Space ignored |
+| Hop | ArrowUp from row 12 | row 11, score 10; ArrowDown back, then up again: no score | down at row 12, repeat key, left at x 0: no move |
+| Car | car span overlaps player span on row 9 | dies: lives 2, gone 60 ticks, then col 6 row 12, time 3600 | spans that only touch: alive |
+| Log | player on row 1 log moving +1.0 | x grows 1 px per tick | — |
+| Water | player on a river row with no object under its centre | dies | — |
+| Carried off | log carries centre past x 624 | dies | — |
+| Dive | player on turtle group 0 of row 2 at `clock % 240` = 179 | next tick (180) drowns; group 1 holds | 150-179 still holds |
+| Goal | hop into row 0 at col 3 | slot 3 filled, +60, back at start, time 3600 | col 2 (hedge) or a filled slot: dies |
+| Level | 5th slot filled | level 2, slots empty, lane speeds ×1.2 | — |
+| Timer | time runs to 0 | dies | — |
+| Game over | last life lost, score 150, best 100 | over; store `'150'`; `Best: 150`; status `Game over. Score: 150. Best: 150. Press Space to play again.` | throwing/missing storage: best 0 at load, in-memory best still rises; store raised by another tab kept |
+| Restart | over, Space before / after 500 ms | ignored / new game | — |
+
+</intent-contract>
+
+## Code Map
+
+- `driftrock.html:48-353` -- closest template: constants block, `reset()`, fixed-step `tick()`/`step(dt)` accumulator stopping at game over, `killShip()` saved-best pattern, `press()` ready/over/500 ms gate, `setText()`, `render()` HUD and ready/over text, `frame` with the 100 ms cap. Copy its shape; no held keys or `onblur` needed (hops are per press).
+- `driftrock.html:1-46` -- page skeleton (style block with `box-sizing: border-box` canvas, `#game-container`, `#status`, `#hint`, one bare `<script>`).
+- `tests/harness.mjs` -- `load(file, globals)` returns `run`, `key`, `listeners`, `texts`; pass `localStorage` and a custom `document` via `globals`.
+- `tests/test-driftrock.mjs:1-60` -- test scaffolding to mirror: markup asserts, `game()` stub asserting ids, `memStorage`, `json()`, `ticks()`, saved-best block.
+- `CLAUDE.md` -- game list (fourteen → fifteen, Lanehop between Gapwing and Minefield), test command, saved-best list unaffected except Lanehop joins the games that keep one.
+- `README.md` -- game table, play links, open-locally list, `### Lanehop controls` section between Gapwing and Minefield, test command.
+- `docs/CODEBASE_MAP.md` -- diagram nodes, tree, module section, test notes, step/keydown sequence notes, saved-best list, gotchas, navigation, spec tree line; all alphabetical.
+- `.github/workflows/test.yml` -- globs `tests/test-*.mjs`; no change.
+
+## Tasks & Acceptance
+
+**Execution:**
+- `lanehop.html` -- the game per the Boundaries and matrix.
+- `tests/test-lanehop.mjs` -- one test per matrix row, plus markup (one bare script, canvas size/role, aria-live status, hint, no timers/audio/images/"frog"), lane positions from `off`, per-level speed, read-only `render()`, change-only `#status` and the 100 ms dt cap.
+- `CLAUDE.md`, `README.md`, `docs/CODEBASE_MAP.md` -- add Lanehop everywhere games are listed, in alphabetical order.
+
+**Acceptance Criteria:**
+- Given the full test command from `CLAUDE.md` (with the new suite), when it runs, then all fifteen suites pass.
+- Given `lanehop.html` opened in a browser, when a game is played to game over, then no console error appears and the board shows goal hedge with 5 slots, 5 river lanes, the safe row, 5 road lanes and the start row.
+
+## Design Notes
+
+The goal-row hop resolves inside `hop()` (fill or die at once); everything else is judged in `tick()`. "60 s timer per life" is read as one timer per crossing attempt: it restarts with every new life and after each filled slot, because a goal costs no life and five crossings in one minute would not be playable at later levels.
+
+## Verification
+
+**Commands:**
+- `for f in tests/test-*.mjs; do node "$f" || exit 1; done` -- expected: every suite passes, including `tests/test-lanehop.mjs`.
+
+## Spec Change Log
+
+## Review Triage Log
+
+### 2026-12-02 — Review pass
+- verdicts: 29 findings — high 0, medium 1, low 23, false 5, maybe-false 0
+- findings:
+  - `[medium]` `[patch]` Intent: cars kill before the drawn shapes touch (vehicles drawn 4 px inside their span, player disc 8 px inside the tile, hit span 6 px inside) — vehicles now drawn over their full span and the disc radius is `TILE/2 − CAR_PAD` (18), so drawn edges equal hit edges; hit rules unchanged; draw-size tests added.
+  - `[low]` `[reject]` Intent: river support uses the object's full span while turtle discs are drawn 6 px inside it — the error forgives the player (survives 6 px over drawn water), never kills unfairly; aligning it changes the contract's support rule.
+  - `[low]` `[patch]` Intent: dive warning and hidden turtles are only drawn, never tested — grouped with the verification-gap dive row; canvas stub now records calls with colours; warning from tick 150 (not 149), group 0 hidden 180-239 asserted.
+  - `[false]` `[reject]` Intent: "lanes faster" only checked numerically — per-level speed is asserted on every lane; whether a player notices is not a defect.
+  - `[false]` `[reject]` Intent: the 60 s timer counts ticks, and the 100 ms cap pauses it in a background tab — the project's timing model; every fixed-step game here does the same on purpose.
+  - `[false]` `[reject]` Intent: the timer resets after a filled slot, against a literal "per life" — the intent says "Frogger-style", and in that genre each new hopper (after a death or a filled home) starts a fresh timer; the literal reading would give five crossings one minute. Raised in the run summary.
+  - `[false]` `[reject]` Intent: real browser key handling not exercised — the project's test surface; the implementer drove the page in headless Chrome to game over with no console errors.
+  - `[low]` `[patch]` Edge: Alt/Ctrl/Meta + Arrow is `preventDefault`-ed and hops (blocks Alt+Left Back) — `onKey` returns first on a modifier, as Dropfour/Minefield/Pairflip do; test added.
+  - `[low]` `[reject]` Edge: two hops between ticks skip the middle row's car or water check — needs two keydowns inside one frame (a janky frame); the fix adds an input queue.
+  - `[low]` `[reject]` Edge: `Infinity` or negative stored best — carried from Driftrock: needs a hand-edited store; shared saved-best pattern.
+  - `[low]` `[patch]` Verification gap: snap could be `Math.floor` with tests green — x 270 hops added (fills slot 2; lands at 288 on row 6).
+  - `[low]` `[patch]` Verification gap: lanes moving while the player is gone unpinned — `offs[8]` and `clock` asserted over 30 gone ticks.
+  - `[low]` `[patch]` Verification gap: support-before-move order unpinned — trailing-edge case (centre on log 1's left edge) asserts alive and x 89.
+  - `[low]` `[patch]` Verification gap: dive warning/hidden turtles unobserved — same root cause as the Intent dive row; fixed with it.
+  - `[low]` `[patch]` Verification gap (other): map lists the spec as in-progress — tree line now "status: done, one review pass logged, no deferred items".
+  - `[low]` `[reject]` Verification gap (other): map header still counts 52 files — carried: the header describes the scanner snapshot at `last_mapped`, as earlier passes logged.
+  - `[false]` `[reject]` Blind: spec missing from the diff — by workflow design the spec goes to the edge-case layer only.
+  - `[low]` `[patch]` Blind: spec status in the map — same as the verification-gap (other) row; fixed with it.
+  - `[low]` `[reject]` Blind: map totals stale — same as the 52-files row, carried.
+  - `[low]` `[patch]` Blind: modifier keys not filtered — same root cause as the Edge modifier row; fixed with it.
+  - `[low]` `[patch]` Blind: render rules untested (warn colour, hidden group, windscreen, filled-slot hopper, death cross) — recording stub added; warn, hidden, full-span car, filled-slot hopper and the death cross asserted.
+  - `[low]` `[patch]` Blind: HUD text unasserted — `Score`, `Lives`, `Level` asserted after a hop, a death and a level-up.
+  - `[low]` `[patch]` Blind: tick order and span edges unpinned — same as the verification-gap ordering row; fixed with it.
+  - `[low]` `[patch]` Blind: row-0 death path untested end to end — hedge-death respawn after 60 ticks and a last-life hedge death (game over from `hop()`, best saved) asserted.
+  - `[low]` `[patch]` Blind: wiring untested — `keydown` the only listener and `frame` re-queuing through a recording rAF asserted.
+  - `[low]` `[reject]` Blind: level-up has no extra feedback and slot fills are not announced — the HUD and `#status` show the new level; the intent asks for no more.
+  - `[low]` `[reject]` Blind: no touch input or keyboard notice — the intent names arrow keys; same as the other keyboard-only games; README says keyboard only.
+  - `[low]` `[reject]` Blind: speed never capped — level 10 is ×2.8 (fastest lane 5.6 px/tick, still well under the 36 px hit span per tick); reaching it is rare; the intent asks only "lanes faster".
+  - `[low]` `[patch]` Blind: death cross clipped at the edge after a carry-off — centre clamped to `[14, W − 14]`; test added.
+
+## Auto Run Result
+
+Status: done
+
+**Summary:** Added Lanehop, an original lane-crossing game (`lanehop.html`, 624x672 canvas, 60 Hz fixed step): 13 rows (start, 5 road lanes, safe row, 5 river lanes with logs and diving turtles, goal hedge with 5 slots), one-tile arrow hops, per-lane speed and direction, 60 s timer per crossing, 3 lives, levels that speed lanes ×(1 + 0.2·(level − 1)), +10 per new furthest row, +50 per slot, saved best under `lanehop-best`.
+
+**Files:**
+- `lanehop.html` — the game.
+- `tests/test-lanehop.mjs` — matrix rows, lane maths, drawing, HUD, wiring and saved best.
+- `CLAUDE.md`, `README.md`, `docs/CODEBASE_MAP.md` — Lanehop listed between Gapwing and Minefield; controls section; map module, tests, gotcha and navigation.
+
+**Review:** one pass, 29 findings. Patched 1 medium and 15 low rows (11 fixes); none deferred; 8 low and 5 false rejected with reasons in the triage log.
+
+**Follow-up review recommended:** false — patched entries: high 0, medium 1, low 10 entries; one medium (drawing only, hit rules unchanged, asserted).
+
+**Verification:** `for f in tests/test-*.mjs; do node "$f" || exit 1; done` — all 15 suites pass after the patches. The implementer played to game over in headless Chrome before the patches (no console errors); not re-run after the drawing patch.
+
+**Residual risks:** timer resets after each filled slot (read "per life" as per crossing — say if a literal per-life clock is wanted); no playtest of difficulty or later-level speed; the real rAF loop not watched in a browser; Firefox/Safari not run.
