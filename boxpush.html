@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Boxpush</title>
+    <style>
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            background-color: #17202a;
+            color: #e8ecf1;
+            font-family: Arial, sans-serif;
+            user-select: none;
+        }
+        #game-container { width: min(436px, 96vw); padding: 12px 0; }
+        h1 { margin: 0 0 10px; font-size: 28px; letter-spacing: 2px; color: #7fd1ae; }
+        .buttons { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+        button {
+            font: inherit; font-size: 14px; color: #17202a; background: #d9dee6;
+            border: 0; border-radius: 6px; padding: 6px 10px; cursor: pointer;
+        }
+        button.current { background: #7fd1ae; font-weight: bold; }
+        button:focus-visible { outline: 3px solid #e9b949; outline-offset: 2px; }
+        @media (forced-colors: active) {
+            button { border: 1px solid ButtonText; }
+            button.current { border-width: 3px; }
+            button:focus-visible { outline-color: CanvasText; }
+        }
+        #hud { margin-bottom: 8px; font-size: 16px; }
+        canvas {
+            display: block;
+            width: 100%;
+            height: auto;
+            box-sizing: border-box;
+            border: 2px solid #3b4a5a;
+            background-color: #17202a;
+        }
+        #status { min-height: 40px; line-height: 20px; margin-top: 8px; font-size: 16px; } /* two lines kept, so a wrap doesn't re-centre the page */
+        #hint { margin-top: 8px; font-size: 14px; color: #a7b1bd; }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <h1>Boxpush</h1>
+        <div class="buttons">
+            <button id="undo">Undo</button>
+            <button id="restart">Restart</button>
+        </div>
+        <div class="buttons">
+            <button id="lv1">Level 1</button>
+            <button id="lv2">Level 2</button>
+            <button id="lv3">Level 3</button>
+            <button id="lv4">Level 4</button>
+            <button id="lv5">Level 5</button>
+        </div>
+        <div id="hud"></div>
+        <canvas id="board" width="432" height="384" role="img" aria-label="Warehouse floor seen from above. Push every box onto a goal; the status line says when the level is solved"></canvas>
+        <div id="status" aria-live="polite"></div>
+        <div id="hint">Arrows: move and push · Z: undo · R: restart · 1-5: level</div>
+    </div>
+
+<script>
+// # wall, @ player, $ box, . goal, * box on goal, + player on goal, space floor; rows may be ragged
+const LEVELS = [
+  ['######', '#@   #', '# $  #', '###  #', '  #. #', '  ####'],
+  ['#######', '#  .  #', '# $@$ #', '#  .  #', '#######'],
+  ['########', '#.   . #', '# #$$# #', '#  @   #', '## $  .#', ' #######'],
+  [' #######', '##  .  #', '# $#$# #', '#. @ $.#', '# $ #  #', '## .  ##', ' ######'],
+  ['  ####', '###  ####', '#  $ $  #', '# #. .# #', '#. $@$  #', '### #.###', '  #   #', '  #####'],
+];
+const BEST_KEY = 'boxpush-best';
+const DIRS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+
+// ---- pure rules: cells are y*w+x indexes ----
+function parse(rows) {
+  const w = Math.max(...rows.map(r => r.length)), h = rows.length;
+  const walls = [], goals = [], boxes = [], players = [];
+  rows.forEach((row, y) => [...row].forEach((ch, x) => {
+    const i = y * w + x;
+    if (!' #@$.*+'.includes(ch)) throw new Error(`Unknown level symbol ${JSON.stringify(ch)}`);
+    if (ch === '#') walls.push(i);
+    if ('.*+'.includes(ch)) goals.push(i);
+    if ('$*'.includes(ch)) boxes.push(i);
+    if ('@+'.includes(ch)) players.push(i);
+  }));
+  if (players.length !== 1) throw new Error(`Level needs one player, found ${players.length}`);
+  if (!boxes.length || boxes.length !== goals.length) throw new Error(`Level has ${boxes.length} boxes and ${goals.length} goals`);
+  return { w, h, walls, goals, boxes, player: players[0] };
+}
+
+// the cell one step from c, or -1 off the grid (treated as wall)
+function next(lv, c, dx, dy) {
+  const x = c % lv.w + dx, y = Math.floor(c / lv.w) + dy;
+  return x < 0 || x >= lv.w || y < 0 || y >= lv.h ? -1 : y * lv.w + x;
+}
+
+const blocked = (lv, c) => c < 0 || lv.walls.includes(c);
+
+// cells the player can walk to, ignoring boxes: the floor that gets drawn
+function reach(lv) {
+  const seen = new Set([lv.player]), todo = [lv.player];
+  while (todo.length) {
+    const c = todo.pop();
+    for (const [dx, dy] of Object.values(DIRS)) {
+      const n = next(lv, c, dx, dy);
+      if (!blocked(lv, n) && !seen.has(n)) { seen.add(n); todo.push(n); }
+    }
+  }
+  return seen;
+}
+
+// best moves per level: a positive integer or null; junk, missing or blocked storage reads as null
+function readBest() {
+  try {
+    const a = JSON.parse(localStorage.getItem(BEST_KEY));
+    return LEVELS.map((_, i) => (Number.isInteger(a?.[i]) && a[i] > 0 ? a[i] : null));
+  } catch { return LEVELS.map(() => null); }
+}
+
+const lower = (a, b) => (a === null ? b : b === null ? a : Math.min(a, b));
+
+// ---- game shell ----
+let level = 0; // kept across reset()
+let lv, floor, player, boxes, pushes, history, note; // history: { player, boxes, pushes } before each counted move
+let best = readBest();
+
+const solved = () => boxes.every(b => lv.goals.includes(b));
+
+function reset() {
+  lv = parse(LEVELS[level]);
+  floor = reach(lv);
+  player = lv.player;
+  boxes = lv.boxes.slice();
+  pushes = 0;
+  history = [];
+  note = '';
+}
+
+function pick(i) {
+  if (i === level) return; // the loaded level's key or button keeps the attempt (and a solve) instead of wiping it
+  level = i;
+  reset();
+}
+
+function move(dx, dy) {
+  if (solved()) return;
+  const t = next(lv, player, dx, dy);
+  if (blocked(lv, t)) return;
+  const b = boxes.indexOf(t);
+  const beyond = next(lv, t, dx, dy);
+  if (b >= 0 && (blocked(lv, beyond) || boxes.includes(beyond))) return;
+  history.push({ player, boxes, pushes });
+  if (b >= 0) { boxes = boxes.slice(); boxes[b] = beyond; pushes++; }
+  player = t;
+  if (solved()) win();
+}
+
+function win() {
+  const stored = readBest(); // another tab may have solved more since load
+  best = best.map((v, i) => lower(v, stored[i]));
+  const n = history.length, improved = best[level] === null || n < best[level];
+  if (improved) {
+    best[level] = n;
+    try { localStorage.setItem(BEST_KEY, JSON.stringify(best)); } catch {}
+  }
+  note = `Level ${level + 1} solved in ${n} moves and ${pushes} pushes. ` +
+    (improved ? 'New record!' : `Record: ${best[level]} moves.`);
+}
+
+function undo() {
+  if (!history.length) return;
+  ({ player, boxes, pushes } = history.pop());
+}
+
+function onKey(e) {
+  if (e.ctrlKey || e.altKey || e.metaKey) return;
+  const dir = DIRS[e.code];
+  const digit = /^(?:Digit|Numpad)([1-5])$/.exec(e.code);
+  if (dir) { e.preventDefault(); move(...dir); }
+  else if (e.code === 'KeyZ' || e.key === 'z' || e.key === 'Z') undo(); // e.key too: on QWERTZ the key labelled Z sends KeyY
+  else if (e.repeat) return;
+  else if (e.code === 'KeyR' || e.key === 'r' || e.key === 'R') reset(); // e.key too: on Dvorak or Colemak the key labelled R sends another code
+  else if (digit && (e.code.startsWith('Digit') || e.key === digit[1])) pick(digit[1] - 1); // NumLock off, Numpad2 etc. send arrow keys; Digit codes are trusted (AZERTY types symbols there)
+  else return;
+  render();
+}
+
+// ---- rendering (reads game state; writes only the canvas and the DOM) ----
+const W = 432, H = 384, CELL = 48;
+const COL = { bg: '#17202a', floor: '#26333f', wall: '#5d6b7a', wallTop: '#7a8796', goal: '#e9b949', box: '#c9783e', boxEdge: '#8a4f25', done: '#4fa37f', player: '#8fd3f4', text: '#e8ecf1' };
+
+const $ = (id) => document.getElementById(id);
+const canvas = $('board'), ctx = canvas.getContext('2d');
+
+function setText(id, v) { const el = $(id); if (el.textContent !== v) el.textContent = v; }
+
+function render() {
+  const ox = (W - lv.w * CELL) / 2, oy = (H - lv.h * CELL) / 2;
+  const at = (c) => [ox + (c % lv.w) * CELL, oy + Math.floor(c / lv.w) * CELL];
+  ctx.fillStyle = COL.bg;
+  ctx.fillRect(0, 0, W, H);
+  for (const c of floor) { const [x, y] = at(c); ctx.fillStyle = COL.floor; ctx.fillRect(x, y, CELL, CELL); }
+  for (const c of lv.walls) {
+    const [x, y] = at(c);
+    ctx.fillStyle = COL.wall;
+    ctx.fillRect(x, y, CELL, CELL);
+    ctx.fillStyle = COL.wallTop;
+    ctx.fillRect(x + 3, y + 3, CELL - 6, CELL / 2 - 4);
+  }
+  const [px, py] = at(player);
+  ctx.fillStyle = COL.player;
+  ctx.beginPath();
+  ctx.arc(px + CELL / 2, py + CELL / 2, CELL / 2 - 8, 0, 2 * Math.PI);
+  ctx.fill();
+  for (const c of lv.goals) { // after the player, so a goal under the player still shows; a box covers it
+    const [x, y] = at(c);
+    ctx.strokeStyle = COL.goal;
+    ctx.lineWidth = 4;
+    ctx.strokeRect(x + 14, y + 14, CELL - 28, CELL - 28);
+  }
+  for (const c of boxes) {
+    const [x, y] = at(c), home = lv.goals.includes(c);
+    ctx.fillStyle = home ? COL.done : COL.box;
+    ctx.fillRect(x + 5, y + 5, CELL - 10, CELL - 10);
+    ctx.strokeStyle = COL.boxEdge;
+    ctx.lineWidth = 3;
+    ctx.strokeRect(x + 8, y + 8, CELL - 16, CELL - 16);
+    if (home) { // a goal-coloured centre, so a placed box isn't shown by colour alone
+      ctx.fillStyle = COL.goal;
+      ctx.fillRect(x + CELL / 2 - 5, y + CELL / 2 - 5, 10, 10);
+    }
+  }
+  if (solved()) {
+    ctx.fillStyle = 'rgba(23, 32, 42, 0.75)';
+    ctx.fillRect(0, H / 2 - 30, W, 60);
+    ctx.fillStyle = COL.text;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = 'bold 28px Arial';
+    ctx.fillText('Solved!', W / 2, H / 2);
+  }
+
+  const b = best[level];
+  setText('hud', `Level ${level + 1}/${LEVELS.length} · Moves: ${history.length} · Pushes: ${pushes} · Best: ${b === null ? 'none' : b}`);
+  setText('status', solved() ? note : `Level ${level + 1}. Push every box onto a goal.`);
+  LEVELS.forEach((_, i) => {
+    const el = $(`lv${i + 1}`), cls = i === level ? 'current' : '';
+    setText(el.id, best[i] === null ? `Level ${i + 1}` : `Level ${i + 1} (${best[i]})`);
+    if (el.className !== cls) el.className = cls;
+  });
+}
+
+document.addEventListener('keydown', onKey);
+document.addEventListener('click', (e) => {
+  const id = e.target?.id;
+  const lvl = /^lv([1-5])$/.exec(id);
+  if (id === 'undo') undo();
+  else if (id === 'restart') reset();
+  else if (lvl) pick(lvl[1] - 1);
+  else return;
+  render();
+});
+reset();
+render();
+</script>
+</body>
+</html>
