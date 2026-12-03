@@ -180,29 +180,75 @@ deferred:
   - `[low]` `[reject]` #hud and the level buttons' change-only writes are untested (blind-hunter) — one shared setText helper, pinned through the #status write count.
   - `[low]` `[patch]` The test context could record draw calls (blind-hunter) — grouped with the intent canvas row; patched there.
 
+### 2026-12-03 — Review pass (follow-up 2)
+- verdicts: 38 findings — high 0, medium 1, low 33, false 4, maybe-false 0
+- findings:
+  - `[low]` `[reject]` Visual legibility, forced colours, `#hint`, `min-height` and aria-label wording are checked only as source text, and the visuals were seen only in headless Firefox during the build (intent) — the repo checks CSS by source text (Dropfour, Twofold); there is no browser harness here.
+  - `[low]` `[patch]` R was bound to code `KeyR` only, so on Dvorak and Colemak the key labelled R does nothing (intent) — patched: `e.key` `r`/`R` also restarts, after the repeat check; test with `{code:'KeyP', key:'r'}`. Same defect as the edge row below.
+  - `[low]` `[reject]` Enter or Space on a focused button fires its click, so Enter on a level button resets that level and Space on Undo undoes (intent) — native button activation, the same call as the pass-2 Undo and Restart row; the same-level guard now stops Enter on the loaded level from resetting it.
+  - `[false]` `[reject]` A missing `localStorage` gives a ReferenceError in the vm, and quota, coercion and origin scoping are untested (intent) — a missing store throws inside the same try/catch and reads as null; real storage is outside the Node suite, as for the other games.
+  - `[low]` `[reject]` The `Solved!` banner is checked as drawn text, not its position (intent) — the spec names no banner position; a shifted banner is cosmetic.
+  - `[low]` `[reject]` A level that starts solved is frozen with an empty status and no record (intent) — no shipped level starts solved, and the intent doesn't ask for one.
+  - `[low]` `[reject]` A ragged row with a gap lets the player walk into padding cells (intent) — the shipped levels are closed, and the per-level edge test would flag a leak to the last column; a parser change for unshipped levels costs more than the fix is worth.
+  - `[low]` `[reject]` Tests pin optimal moves, not the difficulty a player feels (intent) — the intent's "increasing difficulty" is measured as strictly rising optimal moves; deadlock depth and push order need a judgement the intent doesn't give.
+  - `[low]` `[reject]` Bounding-box size doesn't rise from level 1 to 2, and levels 4 and 5 tie on boxes (intent) — size is not the difficulty measure; ties in box count are allowed; moves rise strictly.
+  - `[low]` `[reject]` Undo rolls back to the start of the level, and restart or a level switch can't be undone (intent) — "full history stack" reads as undo within an attempt; the choice is in the spec's I/O matrix.
+  - `[low]` `[reject]` Solved levels are implied by a record; there is no separate solved list, unlock or progression (intent) — the stretch asks to save solved levels and best counts; a non-null record is the solved set; unlocks are unasked features.
+  - `[low]` `[defer]` carried — CODEBASE_MAP's tree line says the spec has "no review pass yet" (intent). Map drift item.
+  - `[low]` `[reject]` carried — Ctrl+Z doesn't undo; Ctrl, Alt and Meta chords are ignored (intent). Same call as the pass-1 modifier row; keeps Ctrl+R reloading.
+  - `[low]` `[reject]` Holding Z repeats undo, so a held key rewinds the whole history (intent) — held arrows and Z repeat by design; a long press is the user's choice, and the README says so.
+  - `[low]` `[reject]` carried — numpad arrows with NumLock off don't move the player (intent). Same as the pass-2 edge row; a test pins it.
+  - `[low]` `[reject]` Unrequested extras: records on the level buttons, "New record!", and no touch steering (intent) — presentation within the intent; touch is in the spec's Never list.
+  - `[low]` `[patch]` R reset is bound to code `KeyR` only, so on Dvorak and Colemak R does nothing (edge) — patched with the intent row above.
+  - `[low]` `[reject]` The level row wraps once records fill in, and the canvas moves about 17 px (edge) — grouped with the blind layout row below. One shift after a solve; reserving height would leave permanent space above the board on every width, and needs a browser to measure.
+  - `[low]` `[reject]` Two tabs: a write between this tab's read and its write can drop the other tab's new record (edge) — the window is one synchronous read and write; a per-level key changes the stored format the spec fixes; the lost record is re-earned by a re-solve.
+  - `[low]` `[defer]` carried — the map tree line gives the spec's status as in-progress (blind). Map drift item.
+  - `[low]` `[defer]` carried — map totals are stale: total_files 55, last_mapped, total_tokens (blind). Map drift item.
+  - `[low]` `[defer]` carried — the map's canvas convention bullet says setText only for #status (blind). Map drift item.
+  - `[false]` `[reject]` CLAUDE.md's storage bullet says blocked or missing storage gives 0, but Boxpush reads null (blind) — the 0 rule sits in the points-score clause, and the same bullet names Boxpush's record exception; no contradiction.
+  - `[low]` `[defer]` carried — CLAUDE.md's shared-shape bullet allows e.key only for typing games (blind). CLAUDE.md item.
+  - `[low]` `[defer]` carried — the map's gotcha lists only some of the names the tests read (blind). Map item.
+  - `[false]` `[reject]` "Original" overstates a genre with classic rules (blind) — the guidance allows games in a genre with similar mechanics; the name, levels and code are original; the claim doesn't mislead.
+  - `[low]` `[patch]` No browser note for Boxpush, though it uses `:focus-visible`, `?.` and optional `catch` like the games that have one (blind) — patched: one sentence in the README and the map's Layout row.
+  - `[false]` `[reject]` The spec is outside the diff, and its status edit is uncommitted (blind) — the spec is committed with the reviewed files at finalize; the claims file is excluded from the diff by design.
+  - `[medium]` `[patch]` Pressing the key or button of the loaded level resets it and drops the attempt with no undo (blind) — patched: `pick` returns early for the loaded level; test: after a move on level 1, Digit1, Numpad1 and `lv1` keep the move, history and HUD. Shift+digit still picks a level, as any level change does.
+  - `[low]` `[reject]` The HUD has no "n of N boxes on goals" count (blind) — not asked; the intent asks for moves and pushes, and the board shows the boxes.
+  - `[low]` `[reject]` No pointer to the next level after a solve (blind) — auto-advance was rejected in the spec; a hint line is an unasked feature.
+  - `[low]` `[reject]` Records are keyed by level index, so editing or reordering levels moves them (blind) — future edit only; the levels are fixed by the intent; keying by id changes the stored format.
+  - `[low]` `[defer]` carried — a sixth level would throw on render and can't be reached, and the map's navigation note lists only `LEVELS` and `OPTIMAL` (blind). Navigation item.
+  - `[low]` `[reject]` The HUD and level row can wrap and move the board (blind) — grouped with the edge row above; same defect, same call.
+  - `[low]` `[patch]` Post-solve R, Restart, Undo and level buttons aren't asserted; removing their guards passes the suite (verification) — patched: from a solved position each control is asserted to change state and HUD; the comment matches.
+  - `[low]` `[patch]` Wall rectangles are never asserted, so walls could vanish or shift unseen (verification) — patched: each level-1 wall cell gets one wall-coloured rect and one top band; none in floor colour.
+  - `[low]` `[patch]` The drawn origin is checked only on level 1, so a hard-coded origin would clip level 5 unseen (verification) — patched: every fillRect and strokeRect for all five levels lies within 432x384.
+  - `[low]` `[patch]` The goal ring under a standing player is never tested (verification) — patched: a render with the player on a goal asserts the ring after the player arc.
+
 ## Auto Run Result
 
-- **Summary:** Built Boxpush as `boxpush.html`: a turn-based canvas box-pushing puzzle with five original BFS-checked levels (optimal 6/16/23/41/43 moves, 1-4 boxes), arrow moves that push one box and never pull, moves and pushes in the HUD, Z undo over the full history, R restart, level buttons and keys 1-5, and a fewest-moves record per level in `localStorage['boxpush-best']` shown on the level buttons. The follow-up pass fixed level keys on AZERTY and closed seven test gaps.
+- **Summary:** Built Boxpush as `boxpush.html`: a turn-based canvas box-pushing puzzle with five original BFS-checked levels (optimal 6/16/23/41/43 moves, 1–4 boxes), arrow moves that push one box and never pull, moves and pushes in the HUD, Z undo over the full history, R restart, level buttons and keys 1–5, and a fewest-moves record per level in `localStorage['boxpush-best']` shown on the level buttons. Passes 2 and 3 fixed AZERTY digit keys, numpad level jumps, Dvorak and Colemak R, and a level key wiping its attempt, and closed test gaps on post-solve controls, walls, drawn bounds and the goal under the player.
 - **Files changed (whole change):**
-  - `boxpush.html` -- the game. Latest pass: `Digit1-5` pick a level by code, `Numpad1-5` need e.key to be the digit.
-  - `tests/test-boxpush.mjs` -- every I/O matrix row, a BFS solver proving each level and replaying it through the page's keys, level sanity, records with a storage stub, recorded canvas draws (floor, box positions, placed-box cue, goal-ring order), click-path renders, banner on and off, parse errors by message.
-  - `README.md` -- games table, controls, QWERTZ Y and Z undo note.
+  - `boxpush.html` -- the game. Latest pass: `pick` returns at once for the loaded level; `KeyR` or `e.key` `r`/`R` restarts.
+  - `tests/test-boxpush.mjs` -- every I/O matrix row, the BFS solver and replay, level sanity, records with a storage stub, recorded canvas draws, click renders, the banner, post-solve controls, parse errors by message.
+  - `README.md` -- games table, controls, QWERTZ Z and Y undo, Dvorak R, browser note.
   - `CLAUDE.md`, `docs/CODEBASE_MAP.md` -- game lists, test command, turn-based canvas note, Boxpush section.
-- **Review findings, follow-up pass:** 39 findings: 0 high, 3 medium, 33 low, 3 false.
-  - Patched: 16 rows in 7 fixes (AZERTY digits, README Y note, records with blocked storage, click renders, banner off, parse errors, recorded drawing); the 3 medium are one defect.
-  - Deferred: 8 rows in 3 new items (map gotcha names, map level-change note, e.key convention in CLAUDE.md) beside the earlier map-drift item.
-  - Rejected: 12 low and 3 false. Reasons are in the triage log.
+  - `_bmad-output/implementation-artifacts/spec-boxpush-box-pushing-puzzle.md` -- this spec, with the review logs.
+- **Review findings, pass 3:** 38 findings: 0 high, 1 medium, 33 low, 4 false.
+  - Patched: 8 rows in 7 fixes (the medium pick fix, the two R-key rows, post-solve controls, walls, drawn bounds, the goal under the player, and the browser note).
+  - Deferred: 7 rows, all carried from earlier passes; no new deferred items.
+  - Rejected: 23 rows (19 low, 4 false). Reasons are in the triage log.
 - **Follow-up review recommended:** false. No high was patched in this pass.
 - **Verification:**
-  - `for f in tests/test-*.mjs; do node "$f" || exit 1; done` -- all 16 suites pass.
-  - The implementer broke the game six ways (no render after a click, Digit keys needing e.key, banner always drawn, `lower` dropping a record, a weaker player check, no centre mark on a placed box) and the suite failed each time.
+  - `for f in tests/test-*.mjs; do node "$f" || exit 1; done` -- all 16 suites pass after the patches (run by me).
+  - The implementer broke the game seven ways (R by code only, no early return in `pick`, R before the repeat check, walls in floor colour, no wall top band, a hard-coded origin, no undo when solved); each made the suite fail. Reported by the implementer, not re-run by me.
 - **Residual risks:**
-  - Not played by hand; looks seen only in headless Firefox screenshots, and the recorded draws check positions and order, not pixels.
-  - Key handling (QWERTZ, AZERTY, NumLock off) is tested with synthetic events, not real keyboards.
-  - On QWERTZ both the Z and the Y key undo, and held keys rewind the whole history.
-  - NumLock-off numpad arrows don't move the player.
-  - Keyboard-only movement; no touch.
-  - Map header counts, the spec tree line and the Canvas 2D bullet are stale (deferred).
+  - Not played by hand. Drawing is checked through recorded canvas calls and the headless Firefox screenshots from the build; no pixel comparison.
+  - Keys are tested with synthetic events, not real keyboards. On QWERTZ both the Z and the Y key undo.
+  - A held Z or arrow repeats, so a long press of Z rewinds the whole history.
+  - Numpad arrows with NumLock off don't move the player.
+  - Enter or Space fires a focused button, so Enter on a level button that isn't the loaded one loads that level.
+  - The HUD or level row can wrap and move the board about 17 px once records fill in.
+  - Records are keyed by level index; reordering levels would move them.
+  - Keyboard-only movement, no touch.
+  - Map header counts, the spec tree line, the canvas convention bullet, the gotcha names, the navigation note, and a CLAUDE.md note are deferred.
   - The README Play link stays dead until merge and GitHub Pages rebuild.
 
 ## Design Notes

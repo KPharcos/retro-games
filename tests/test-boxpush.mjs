@@ -125,6 +125,25 @@ assert.ok(!g.json('floor.has(24)'));
   const ring = at('strokeRect', COL.goal, gx + 14, gy + 14, 20, 20);
   assert.ok(disc >= 0 && ring > disc, 'ring after the player');
   assert.ok(ring < placed && ring < at('fillRect', COL.box, bx + 5, by + 5, 38, 38), 'ring before the boxes');
+  // walls: a wall-coloured cell and one lighter top band per wall cell, never a floor-coloured rect there
+  const walls = gd.json('lv.walls'), rects = (style) => gd.calls.filter(([n, f]) => n === 'fillRect' && f === style).map(([, , , ...a]) => a);
+  assert.deepEqual(rects(COL.wall), walls.map(c => [...px(c), 48, 48]));
+  assert.deepEqual(rects(COL.wallTop), walls.map(c => [px(c)[0] + 3, px(c)[1] + 3, 42, 20]));
+  for (const c of walls) assert.ok(at('fillRect', COL.floor, ...px(c), 48, 48) < 0, `floor colour on wall ${c}`);
+  // a player standing on a goal with no box: the goal ring is drawn over the disc
+  gd.run('player = 27; boxes = [14]');
+  gd.calls.length = 0;
+  gd.run('render()');
+  const standing = at('arc', COL.player, gx + 24, gy + 24, 16, 0, 2 * Math.PI);
+  assert.ok(standing >= 0 && at('strokeRect', COL.goal, gx + 14, gy + 14, 20, 20) > standing, 'ring over the standing player');
+  // every level, level 5's 9x8 included, draws inside the 432x384 canvas
+  for (let i = 0; i < 5; i++) {
+    gd.calls.length = 0;
+    gd.run(`level = ${i}; reset(); render()`);
+    const drawn = gd.calls.filter(([n]) => n === 'fillRect' || n === 'strokeRect');
+    assert.ok(drawn.length > 1, `level ${i + 1} drew`);
+    for (const [n, , , x, y, w, h] of drawn) assert.ok(x >= 0 && y >= 0 && x + w <= 432 && y + h <= 384, `level ${i + 1} ${n} ${[x, y, w, h]} off the canvas`);
+  }
 }
 
 // ---- moves on level 1: ['######','#@   #','# $  #','###  #','  #. #','  ####'], w 6 ----
@@ -187,13 +206,27 @@ assert.equal(g.state().moves, 2);
 g.key('KeyR');
 assert.deepEqual(g.state(), { level: 0, player: 7, boxes: [14], pushes: 0, moves: 0, solved: false });
 assert.equal(g.json('history.length'), 0);
+// Dvorak / Colemak: the key labelled R sends another code but types r; held, it still does nothing
+g.key('ArrowRight');
+g.key('KeyP', { key: 'r', repeat: true });
+g.key('KeyO', { key: 'R', repeat: true });
+assert.equal(g.state().moves, 1);
+g.key('KeyP', { key: 'r' });
+assert.deepEqual(g.state(), { level: 0, player: 7, boxes: [14], pushes: 0, moves: 0, solved: false });
 g.key('ArrowRight');
 g.click('restart');
 assert.deepEqual(g.state(), { level: 0, player: 7, boxes: [14], pushes: 0, moves: 0, solved: false });
 g.key('ArrowRight');
 g.key('KeyR', { ctrlKey: true }); // Ctrl+R stays the browser's reload: not prevented, not handled
 assert.equal(g.state().moves, 1);
-assert.equal(g.prevented(), 14, 'only the 14 arrow presses so far were prevented');
+assert.equal(g.prevented(), 15, 'only the 15 arrow presses so far were prevented');
+// the loaded level's key or button keeps the move and its history
+const attempt = g.json('{ level, player, boxes, pushes, history }');
+g.key('Digit1');
+g.key('Numpad1');
+g.click('lv1');
+assert.deepEqual(g.json('{ level, player, boxes, pushes, history }'), attempt);
+assert.equal(g.els.hud.textContent, 'Level 1/5 · Moves: 1 · Pushes: 0 · Best: none');
 g.key('KeyR');
 
 // two boxes in a row can't be pushed: level 2 middle row '# $@$ #' with a box set beside another
@@ -210,8 +243,8 @@ assert.equal(g.els.hud.textContent, 'Level 3/5 · Moves: 0 · Pushes: 0 · Best:
 assert.equal(g.els.lv3.className, 'current');
 assert.equal(g.els.lv1.className, '');
 g.key('ArrowLeft');
-g.key('Numpad3'); // reloads the level
-assert.equal(g.state().moves, 0);
+g.key('Numpad3'); // the loaded level: the attempt is kept
+assert.equal(g.state().moves, 1);
 g.click('lv5'); // each click renders: HUD, current class and status follow
 assert.equal(g.state().level, 4);
 const playing5 = 'Level 5. Push every box onto a goal.';
@@ -304,7 +337,7 @@ for (let i = 0; i < 5; i++) {
 
 // ---- solve and records ----
 const BEST = 'boxpush-best';
-const play = (h, i, path = paths[i]) => { h.key(`Digit${i + 1}`); for (const k of path) h.key(k); };
+const play = (h, i, path = paths[i]) => { h.key(`Digit${i + 1}`); h.key('KeyR'); for (const k of path) h.key(k); }; // R: the loaded level's digit keeps its attempt
 
 let store = memStorage();
 g = game({ localStorage: store });
@@ -320,10 +353,13 @@ assert.equal(g.els.status.textContent, `Level 1 solved in 6 moves and ${g.state(
 assert.equal(g.els.hud.textContent, `Level 1/5 · Moves: 6 · Pushes: ${g.state().pushes} · Best: 6`);
 assert.equal(g.els.lv1.textContent, 'Level 1 (6)');
 assert.ok(g.texts.includes('Solved!'));
-// solved: arrows ignored, Z / R / select still work
+// solved: arrows and the loaded level's key and button change nothing; Z, R, Restart, Undo and the other levels still work
 const frozen = g.state();
 for (const k of Object.keys(DIRS)) g.key(k);
+g.key('Digit1');
+g.click('lv1');
 assert.deepEqual(g.state(), frozen);
+assert.equal(g.els.status.textContent, `Level 1 solved in 6 moves and ${frozen.pushes} pushes. New record!`);
 g.key('KeyZ');
 assert.equal(g.state().solved, false);
 assert.equal(g.els.status.textContent, 'Level 1. Push every box onto a goal.');
@@ -334,6 +370,33 @@ g.key(paths[0].at(-1)); // solve again, same count: not a record, no write
 assert.equal(g.state().solved, true);
 assert.equal(store.sets, 1);
 assert.equal(g.els.status.textContent, `Level 1 solved in 6 moves and ${g.state().pushes} pushes. Record: 6 moves.`);
+const start1 = { level: 0, player: 7, boxes: [14], pushes: 0, moves: 0, solved: false };
+const fresh1 = 'Level 1/5 · Moves: 0 · Pushes: 0 · Best: 6';
+const resolve = () => {
+  for (const k of paths[0]) g.key(k);
+  assert.equal(g.state().solved, true);
+  assert.equal(g.els.hud.textContent, `Level 1/5 · Moves: 6 · Pushes: ${frozen.pushes} · Best: 6`);
+};
+g.key('KeyR'); // from solved
+assert.deepEqual(g.state(), start1);
+assert.equal(g.els.hud.textContent, fresh1);
+assert.equal(g.els.status.textContent, 'Level 1. Push every box onto a goal.');
+resolve();
+g.click('restart');
+assert.deepEqual(g.state(), start1);
+assert.equal(g.els.hud.textContent, fresh1);
+resolve();
+g.click('undo'); // the solving move is always a push
+assert.deepEqual([g.state().level, g.state().moves, g.state().pushes, g.state().solved], [0, 5, frozen.pushes - 1, false]);
+assert.equal(g.els.hud.textContent, `Level 1/5 · Moves: 5 · Pushes: ${frozen.pushes - 1} · Best: 6`);
+g.key(paths[0].at(-1));
+assert.equal(g.state().solved, true);
+g.click('lv2');
+assert.deepEqual(g.state(), { level: 1, player: 17, boxes: [16, 18], pushes: 0, moves: 0, solved: false });
+assert.equal(g.els.hud.textContent, 'Level 2/5 · Moves: 0 · Pushes: 0 · Best: none');
+assert.deepEqual([g.els.lv1.className, g.els.lv2.className], ['', 'current']);
+assert.equal(g.els.status.textContent, 'Level 2. Push every box onto a goal.');
+assert.equal(store.sets, 1, 'equal re-solves never write');
 // a worse solve: walk right and back first
 g.key('KeyR');
 play(g, 0, ['ArrowRight', 'ArrowLeft', ...paths[0]]);

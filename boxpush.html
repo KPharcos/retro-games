@@ -141,6 +141,7 @@ function reset() {
 }
 
 function pick(i) {
+  if (i === level) return; // the loaded level's key or button keeps the attempt (and a solve) instead of wiping it
   level = i;
   reset();
 }
@@ -182,7 +183,7 @@ function onKey(e) {
   if (dir) { e.preventDefault(); move(...dir); }
   else if (e.code === 'KeyZ' || e.key === 'z' || e.key === 'Z') undo(); // e.key too: on QWERTZ the key labelled Z sends KeyY
   else if (e.repeat) return;
-  else if (e.code === 'KeyR') reset();
+  else if (e.code === 'KeyR' || e.key === 'r' || e.key === 'R') reset(); // e.key too: on Dvorak or Colemak the key labelled R sends another code
   else if (digit && (e.code.startsWith('Digit') || e.key === digit[1])) pick(digit[1] - 1); // NumLock off, Numpad2 etc. send arrow keys; Digit codes are trusted (AZERTY types symbols there)
   else return;
   render();

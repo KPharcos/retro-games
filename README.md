@@ -33,10 +33,12 @@ You can also clone the repo and open `boxpush.html`, `bricklash.html`, `crosslin
 |---|---|
 | ← / → / ↑ / ↓ | Walk, or push the box ahead; repeats while held |
 | Z / Undo button | Undo one move, back to the start of the level; the Z key repeats while held. The key in the QWERTY Z position always undoes, and so does any key that types z, so on QWERTZ layouts both the Z and the Y key undo |
-| R / Restart button | Reload the level and clear its history |
-| 1-5 / Level buttons | Load that level |
+| R / Restart button | Reload the level and clear its history; held R doesn't repeat. The key in the QWERTY R position and any key that types r both work |
+| 1-5 / Level buttons | Load that level; the key or button of the level already loaded does nothing, so the attempt isn't lost |
 
-A push moves one box one cell, and only into floor or a goal: a box against a wall or another box doesn't move, and boxes are never pulled. Walking into a wall doesn't count as a move. A level is solved when every box sits on a goal; then the arrows stop, and Z, R and the level keys still work. The fewest moves for each solved level are kept in `localStorage` and shown in the HUD and on that level's button. Keys held with Ctrl, Alt or Meta are ignored, so Ctrl+R still reloads the page. There is no touch steering, sound or timer.
+A push moves one box one cell, and only into floor or a goal: a box against a wall or another box doesn't move, and boxes are never pulled. Walking into a wall doesn't count as a move. A level is solved when every box sits on a goal; then the arrows stop, and Z, R and the other levels' keys still work. The fewest moves for each solved level are kept in `localStorage` and shown in the HUD and on that level's button. Keys held with Ctrl, Alt or Meta are ignored, so Ctrl+R still reloads the page. There is no touch steering, sound or timer.
+
+Boxpush needs a browser from about 2022 or later (it uses `:focus-visible`, `?.` and optional `catch`).
 
 ### Bricklash controls
 
