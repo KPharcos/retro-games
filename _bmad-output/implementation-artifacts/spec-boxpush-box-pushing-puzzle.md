@@ -5,7 +5,8 @@ created: '2026-12-03'
 status: 'done'
 baseline_revision: '8c8bbe5755cad2f9b507709a677812a87c53f1f1'
 review_loop_iteration: 0
-followup_review_recommended: true
+followup_pass: true
+followup_review_recommended: false
 context: ['{project-root}/CLAUDE.md']
 warnings: ['oversized']
 deferred:
@@ -15,6 +16,27 @@ deferred:
       Review pass 1 (blind-hunter, verification-gap). The map is cartographer output linked from CLAUDE.md, so the fix edits an agent-context doc; a cartographer re-map refreshes it, as for earlier games.
     location: >-
       docs/CODEBASE_MAP.md
+    severity: low
+  - summary: >-
+      docs/CODEBASE_MAP.md Boxpush gotcha lists the names the tests read by name (level, player, boxes, pushes, history, best, LEVELS, solved()) but not floor, note, parse, reach and render.
+    evidence: |-
+      Follow-up review pass (edge-case-hunter, blind-hunter). Renaming one of those breaks the tests while the map says the list is complete. The map is cartographer output linked from CLAUDE.md, so the fix edits an agent-context doc.
+    location: >-
+      docs/CODEBASE_MAP.md
+    severity: low
+  - summary: >-
+      docs/CODEBASE_MAP.md navigation note for changing Boxpush levels names only OPTIMAL; adding a level also needs a new #lvN button, both [1-5] regexes, the hint text, the README and CLAUDE.md "five levels" wording and the test's hard-coded five-entry loops.
+    evidence: |-
+      Follow-up review pass (blind-hunter). Map edit, so deferred with the other map items.
+    location: >-
+      docs/CODEBASE_MAP.md
+    severity: low
+  - summary: >-
+      CLAUDE.md shared-shape bullet and the map conventions allow e.key only for typing games, but Boxpush reads e.key for Z and for the numpad digits.
+    evidence: |-
+      Follow-up review pass (blind-hunter). CLAUDE.md is an agent-context file, so the note is deferred; the map's convention bullet and sequence-diagram note carry the same wording.
+    location: >-
+      CLAUDE.md
     severity: low
 ---
 
@@ -115,20 +137,73 @@ deferred:
   - `[low]` `[patch]` No assert that render() leaves state unchanged (blind-hunter) — patched: snapshot before and after a mid-level render().
   - `[low]` `[reject]` The prevented-call total (now 14) is a running count (blind-hunter) — a change above it fails loudly, never silently; style only.
 
+### 2026-12-03 — Review pass (follow-up)
+- verdicts: 39 findings — high 0, medium 3, low 33, false 3, maybe-false 0
+- findings:
+  - `[low]` `[reject]` None of the five shipped levels uses `*` or `+` (intent) — the parser accepts them and a test parses a level with both; the intent asks for the symbols as the level format, not for levels that start part-solved.
+  - `[false]` `[reject]` carried — a level that starts solved never reaches win() (intent). No shipped level starts solved; every level's optimal solution is longer than 0 moves.
+  - `[low]` `[patch]` Canvas drawing is never exercised, because the test context records only fillText (intent) — patched: the stub records fillRect, strokeRect and arc with their colours; a drawing test checks floor, box positions, the placed-box cue and the goal-ring order. Grouped with the verification and blind rows.
+  - `[low]` `[reject]` The tests hard-code US-layout e.key values and never use a real keyboard (intent) — no browser harness in this repo; the layout cases (QWERTZ, AZERTY, NumLock off) are covered with the key values those layouts send.
+  - `[low]` `[patch]` On QWERTZ the Y key also undoes, since code KeyZ is accepted whatever its label (intent) — patched: README says both the Z and the Y key undo there. The code rule stays: trusting the position or the label alone breaks the other on a non-Latin layout.
+  - `[false]` `[reject]` carried — the record stores moves only, so "solved levels" is derived (intent). A non-null record is a solved level; the intent asks for best move counts.
+  - `[low]` `[reject]` carried — no move to the next level after a solve (intent). Not asked; level select covers it.
+  - `[low]` `[reject]` carried — restart and level switch can't be undone (intent). The intent asks for undo of moves.
+  - `[low]` `[reject]` carried — difficulty is pinned by BFS optimal moves and originality has no check (intent). A human-felt difficulty and originality have no oracle here.
+  - `[low]` `[reject]` Undo after a solve doesn't revoke the saved record (intent) — the record is the best ever reached; same call as Twofold's best.
+  - `[low]` `[reject]` Movement has no pointer or touch path (intent) — the spec's Never list excludes touch and swipe; the buttons cover undo, restart and level select.
+  - `[low]` `[reject]` The tests cite a spec that isn't in the diff (intent) — the spec is the claims file by design.
+  - `[low]` `[patch]` With blocked or missing storage, a second solve drops the first level's record, and no test notices (verification) — patched: a test solves levels 1 and 2 in one game with throwing and with missing storage and checks `best`, the HUD and the button labels.
+  - `[low]` `[patch]` The click listener's render() is unverified (verification) — patched: after clicks on lv5, Undo and Restart the test checks the HUD, the `current` class and the status.
+  - `[low]` `[patch]` Canvas drawing has no node-suite verification (verification, filed as defer) — routed to patch with the intent row above: the goal-ring order fix from pass 1 was unpinned, so a regression would ship green.
+  - `[low]` `[patch]` The "Solved!" banner can't fail if always drawn (verification) — patched: absent mid-level, present once solved, absent again after Z.
+  - `[low]` `[patch]` The two-player parse case also had a box and goal mismatch, so weakening the players check passed (verification) — patched: a balanced two-player level, and every parse throw matched by message. Grouped with the blind row.
+  - `[medium]` `[patch]` Keys 1-5 pick no level on AZERTY, because the digit rule needs e.key to match for Digit codes too (verification) — patched: only Numpad codes need the e.key match; Digit codes are trusted by code; the test that pinned the old behaviour now expects level 2. Grouped with the edge and blind rows.
+  - `[low]` `[patch]` Undoing on the QWERTZ Y key is untested (verification) — grouped with the README row above; the README states it.
+  - `[false]` `[reject]` carried — a level that starts solved (edge). Same as the row above.
+  - `[low]` `[patch]` carried — a ragged short row leaves open padding cells (edge). The pass-1 test already fails any level whose reachable cells touch the grid edge, which an unclosed short row always does; no new change.
+  - `[low]` `[reject]` NumLock-off numpad arrows don't move the player (edge) — the intent's arrow keys work; numpad steering was never asked, and the fix adds a branch.
+  - `[medium]` `[patch]` AZERTY digits (edge) — grouped with the verification row; patched there.
+  - `[low]` `[patch]` QWERTZ Y undoes (edge) — grouped with the README row; patched there.
+  - `[low]` `[defer]` carried — the map tree line gives the spec status as in-progress (edge). Already in `deferred`.
+  - `[low]` `[defer]` The map gotcha lists only some of the names the tests read (edge) — map edit; new `deferred` item.
+  - `[medium]` `[patch]` AZERTY digits (blind-hunter) — grouped with the verification row; patched there.
+  - `[low]` `[reject]` NumLock-off numpad arrows don't steer (blind-hunter) — same as the edge row.
+  - `[low]` `[patch]` The Z and Y undo is wider than documented (blind-hunter) — grouped with the README row; patched there.
+  - `[low]` `[defer]` carried — map total_files, total_tokens and last_mapped are stale (blind-hunter). Already in `deferred`.
+  - `[low]` `[defer]` carried — the map tree line for the spec is false (blind-hunter). Already in `deferred`.
+  - `[low]` `[defer]` carried — the map Canvas 2D bullet contradicts Boxpush's setText use (blind-hunter). Already in `deferred`.
+  - `[low]` `[defer]` CLAUDE.md and the map conventions allow e.key only for typing games (blind-hunter) — CLAUDE.md is agent-context; new `deferred` item.
+  - `[low]` `[reject]` Level button labels like "Level 1 (6)" have no legend for screen readers (blind-hunter) — the HUD names the best for the current level and the README explains the label; same call as the pass-1 aria-pressed row.
+  - `[low]` `[defer]` The navigation note for adding levels is incomplete (blind-hunter) — map edit; new `deferred` item.
+  - `[low]` `[defer]` The map gotcha names list is incomplete (blind-hunter) — same as the edge row; one `deferred` item.
+  - `[low]` `[patch]` assert.throws on parse doesn't match the error message (blind-hunter) — grouped with the verification parse row; patched there.
+  - `[low]` `[reject]` #hud and the level buttons' change-only writes are untested (blind-hunter) — one shared setText helper, pinned through the #status write count.
+  - `[low]` `[patch]` The test context could record draw calls (blind-hunter) — grouped with the intent canvas row; patched there.
+
 ## Auto Run Result
 
-- **Summary:** Built Boxpush as `boxpush.html`: a turn-based canvas box-pushing puzzle with five original BFS-checked levels (optimal 6/16/23/41/43 moves, 1-4 boxes), arrow moves that push one box and never pull, moves and pushes in the HUD, Z undo over the full history, R restart, level buttons and keys 1-5, and a fewest-moves record per level in `localStorage['boxpush-best']` shown on the level buttons.
-- **Files changed:**
-  - `boxpush.html` -- the game.
-  - `tests/test-boxpush.mjs` -- every I/O matrix row, a BFS solver proving each level and replaying it through the page's keys, level sanity (fit, enclosure, reach), records with a storage stub.
-  - `README.md`, `CLAUDE.md`, `docs/CODEBASE_MAP.md` -- Boxpush listed first alphabetically, controls, test command, turn-based canvas note.
-- **Review findings:** 31: 0 high, 2 medium, 26 low, 3 false.
-  - Patched: 18 rows in 10 fixes (2 medium: QWERTZ Z, NumLock-off numpad; 8 low).
-  - Deferred: 4 rows in one map-drift item.
-  - Rejected: 9 rows (6 low, 3 false); reasons in the triage log.
-- **Follow-up review recommended:** true. Two medium entries were patched; both key fixes (QWERTZ Z, NumLock-off numpad) are verified only with synthetic events, not on real keyboards.
-- **Verification:** `for f in tests/test-*.mjs; do node "$f" || exit 1; done` -- all 16 suites pass after the patches. The implementer saw levels 1 and 5 in headless Firefox screenshots; no hand play.
-- **Residual risks:** Not played by hand; drawing checked only in screenshots. Keyboard only, no touch. On QWERTZ the key labelled Y also undoes (it sends KeyZ). Map header counts stale (deferred). The README Play link is dead until merge and GitHub Pages rebuild.
+- **Summary:** Built Boxpush as `boxpush.html`: a turn-based canvas box-pushing puzzle with five original BFS-checked levels (optimal 6/16/23/41/43 moves, 1-4 boxes), arrow moves that push one box and never pull, moves and pushes in the HUD, Z undo over the full history, R restart, level buttons and keys 1-5, and a fewest-moves record per level in `localStorage['boxpush-best']` shown on the level buttons. The follow-up pass fixed level keys on AZERTY and closed seven test gaps.
+- **Files changed (whole change):**
+  - `boxpush.html` -- the game. Latest pass: `Digit1-5` pick a level by code, `Numpad1-5` need e.key to be the digit.
+  - `tests/test-boxpush.mjs` -- every I/O matrix row, a BFS solver proving each level and replaying it through the page's keys, level sanity, records with a storage stub, recorded canvas draws (floor, box positions, placed-box cue, goal-ring order), click-path renders, banner on and off, parse errors by message.
+  - `README.md` -- games table, controls, QWERTZ Y and Z undo note.
+  - `CLAUDE.md`, `docs/CODEBASE_MAP.md` -- game lists, test command, turn-based canvas note, Boxpush section.
+- **Review findings, follow-up pass:** 39 findings: 0 high, 3 medium, 33 low, 3 false.
+  - Patched: 16 rows in 7 fixes (AZERTY digits, README Y note, records with blocked storage, click renders, banner off, parse errors, recorded drawing); the 3 medium are one defect.
+  - Deferred: 8 rows in 3 new items (map gotcha names, map level-change note, e.key convention in CLAUDE.md) beside the earlier map-drift item.
+  - Rejected: 12 low and 3 false. Reasons are in the triage log.
+- **Follow-up review recommended:** false. No high was patched in this pass.
+- **Verification:**
+  - `for f in tests/test-*.mjs; do node "$f" || exit 1; done` -- all 16 suites pass.
+  - The implementer broke the game six ways (no render after a click, Digit keys needing e.key, banner always drawn, `lower` dropping a record, a weaker player check, no centre mark on a placed box) and the suite failed each time.
+- **Residual risks:**
+  - Not played by hand; looks seen only in headless Firefox screenshots, and the recorded draws check positions and order, not pixels.
+  - Key handling (QWERTZ, AZERTY, NumLock off) is tested with synthetic events, not real keyboards.
+  - On QWERTZ both the Z and the Y key undo, and held keys rewind the whole history.
+  - NumLock-off numpad arrows don't move the player.
+  - Keyboard-only movement; no touch.
+  - Map header counts, the spec tree line and the Canvas 2D bullet are stale (deferred).
+  - The README Play link stays dead until merge and GitHub Pages rebuild.
 
 ## Design Notes
 

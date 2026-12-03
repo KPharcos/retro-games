@@ -32,7 +32,7 @@ You can also clone the repo and open `boxpush.html`, `bricklash.html`, `crosslin
 | Input | Action |
 |---|---|
 | ← / → / ↑ / ↓ | Walk, or push the box ahead; repeats while held |
-| Z / Undo button | Undo one move, back to the start of the level; the Z key repeats while held (the key labelled Z also works on QWERTZ layouts) |
+| Z / Undo button | Undo one move, back to the start of the level; the Z key repeats while held. The key in the QWERTY Z position always undoes, and so does any key that types z, so on QWERTZ layouts both the Z and the Y key undo |
 | R / Restart button | Reload the level and clear its history |
 | 1-5 / Level buttons | Load that level |
 

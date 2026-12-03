@@ -183,7 +183,7 @@ function onKey(e) {
   else if (e.code === 'KeyZ' || e.key === 'z' || e.key === 'Z') undo(); // e.key too: on QWERTZ the key labelled Z sends KeyY
   else if (e.repeat) return;
   else if (e.code === 'KeyR') reset();
-  else if (digit && e.key === digit[1]) pick(digit[1] - 1); // NumLock off: Numpad2 etc. send arrow keys, not digits
+  else if (digit && (e.code.startsWith('Digit') || e.key === digit[1])) pick(digit[1] - 1); // NumLock off, Numpad2 etc. send arrow keys; Digit codes are trusted (AZERTY types symbols there)
   else return;
   render();
 }

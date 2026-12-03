@@ -20,10 +20,17 @@ for (let i = 1; i <= 5; i++) assert.match(html, new RegExp(`<button id="lv${i}">
 assert.match(html, /:focus-visible \{ outline/);
 
 // ---- Stubs ----
-// one persistent element per id (every id must exist in the markup); writes counts textContent writes
+// one persistent element per id (every id must exist in the markup); writes counts textContent writes;
+// the canvas context records fillText strings in texts, and fillRect / strokeRect / arc as [name, fillStyle, strokeStyle, ...args] in calls
 function makeDoc() {
-  const els = {}, listeners = {}, writes = {}, texts = [];
-  const ctx = new Proxy({}, { get: (_, k) => (k === 'fillText' ? (t) => texts.push(t) : () => {}), set: () => true });
+  const els = {}, listeners = {}, writes = {}, texts = [], calls = [], pen = {};
+  const ctx = new Proxy({}, {
+    get: (_, k) => (...a) => {
+      if (k === 'fillText') texts.push(a[0]);
+      if (k === 'fillRect' || k === 'strokeRect' || k === 'arc') calls.push([k, pen.fillStyle, pen.strokeStyle, ...a]);
+    },
+    set: (_, k, v) => { pen[k] = v; return true; },
+  });
   const node = (id) => {
     let text = '';
     writes[id] = 0;
@@ -41,7 +48,7 @@ function makeDoc() {
     },
     addEventListener: (type, fn) => { listeners[type] = fn; },
   };
-  return { document, els, listeners, writes, texts };
+  return { document, els, listeners, writes, texts, calls };
 }
 
 function memStorage(init = {}) {
@@ -73,7 +80,11 @@ assert.equal(p2.w, 5);
 assert.equal(p2.player, 6);
 assert.deepEqual(p2.goals, [6, 7]);
 assert.deepEqual(p2.boxes, [7, 11]);
-for (const bad of [['#  $.#'], ['#@@$..#'], ['#@$$.#'], ['#@$..#'], ['#@ #'], ['#@$.-#'], ['#@$.\t#'], ['#@$.x#']]) assert.throws(() => g.run(`parse(${JSON.stringify(bad)})`), bad.join());
+for (const [bad, why] of [
+  [['#  $.#'], /one player, found 0/], [['#@@$$..#'], /one player, found 2/], // the second has 2 boxes and 2 goals: only the player rule fires
+  [['#@$$.#'], /2 boxes and 1 goals/], [['#@$..#'], /1 boxes and 2 goals/], [['#@ #'], /0 boxes and 0 goals/],
+  [['#@$.-#'], /Unknown level symbol "-"/], [['#@$.\t#'], /Unknown level symbol "\\t"/], [['#@$.x#'], /Unknown level symbol "x"/],
+]) assert.throws(() => g.run(`parse(${JSON.stringify(bad)})`), why, bad.join());
 
 // ---- opening page: level 1, HUD, buttons ----
 assert.deepEqual(g.state(), { level: 0, player: 7, boxes: [14], pushes: 0, moves: 0, solved: false });
@@ -87,6 +98,34 @@ assert.equal(g.json('LEVELS.length'), 5);
 // the drawn floor of level 1 is exactly the walkable inside; the outside corner (24) is not in it
 assert.deepEqual(g.json('[...floor].sort((a, b) => a - b)'), [7, 8, 9, 10, 13, 14, 15, 16, 21, 22, 27, 28]);
 assert.ok(!g.json('floor.has(24)'));
+
+// ---- drawing, through the recorded canvas calls: level 1 is 6x6, so it sits at (72, 48) on the 432x384 canvas ----
+{
+  const gd = game(), COL = gd.json('COL');
+  const px = (c) => [72 + (c % 6) * 48, 48 + Math.floor(c / 6) * 48];
+  gd.run('boxes = [27, 14]; render()'); // 27 is the goal, 14 the box's start; the player is at 7
+  gd.calls.length = 0;
+  gd.run('render()');
+  const at = (k, style, ...args) => gd.calls.findIndex(([n, f, s, ...a]) => n === k && (k === 'strokeRect' ? s : f) === style && JSON.stringify(a) === JSON.stringify(args));
+  // one floor-coloured fillRect per floor cell, at its cell
+  const floorRects = gd.calls.filter(([n, f]) => n === 'fillRect' && f === COL.floor).map(([, , , ...a]) => a);
+  assert.deepEqual(floorRects, gd.json('[...floor]').map(c => [...px(c), 48, 48]));
+  // the unplaced box: plain colour at its cell, no goal-coloured centre
+  const [bx, by] = px(14);
+  assert.ok(at('fillRect', COL.box, bx + 5, by + 5, 38, 38) >= 0, 'unplaced box');
+  assert.ok(at('fillRect', COL.goal, bx + 19, by + 19, 10, 10) < 0, 'no centre on an unplaced box');
+  // the placed box: done colour plus a goal-coloured centre
+  const [gx, gy] = px(27);
+  const placed = at('fillRect', COL.done, gx + 5, gy + 5, 38, 38);
+  assert.ok(placed >= 0, 'placed box');
+  assert.ok(at('fillRect', COL.goal, gx + 19, gy + 19, 10, 10) > placed, 'goal-coloured centre on a placed box');
+  // the goal ring comes after the player disc and before the box fills
+  const [ppx, ppy] = px(7);
+  const disc = at('arc', COL.player, ppx + 24, ppy + 24, 16, 0, 2 * Math.PI);
+  const ring = at('strokeRect', COL.goal, gx + 14, gy + 14, 20, 20);
+  assert.ok(disc >= 0 && ring > disc, 'ring after the player');
+  assert.ok(ring < placed && ring < at('fillRect', COL.box, bx + 5, by + 5, 38, 38), 'ring before the boxes');
+}
 
 // ---- moves on level 1: ['######','#@   #','# $  #','###  #','  #. #','  ####'], w 6 ----
 g.key('ArrowUp'); // wall
@@ -173,8 +212,23 @@ assert.equal(g.els.lv1.className, '');
 g.key('ArrowLeft');
 g.key('Numpad3'); // reloads the level
 assert.equal(g.state().moves, 0);
-g.click('lv5');
+g.click('lv5'); // each click renders: HUD, current class and status follow
 assert.equal(g.state().level, 4);
+const playing5 = 'Level 5. Push every box onto a goal.';
+const clicked = (hud, status = playing5) => {
+  assert.equal(g.els.hud.textContent, `Level 5/5 · Moves: ${hud} · Pushes: 0 · Best: none`);
+  assert.equal(g.els.lv5.className, 'current');
+  assert.equal(g.els.lv3.className, '');
+  assert.equal(g.els.status.textContent, status);
+};
+clicked(0);
+g.key('ArrowUp');
+clicked(1);
+g.click('undo');
+clicked(0);
+g.key('ArrowUp');
+g.click('restart');
+clicked(0);
 for (const [code, o] of [['Digit6', {}], ['Digit0', {}], ['Digit2', { repeat: true }], ['Digit2', { ctrlKey: true }], ['Numpad2', { altKey: true }]]) {
   g.key(code, o);
   assert.equal(g.state().level, 4, code);
@@ -184,8 +238,9 @@ g.listeners.click({ target: null });
 assert.equal(g.state().level, 4);
 // NumLock off: Numpad2 sends key ArrowDown and must not pick level 2 (nor move: its code isn't an arrow)
 g.key('Numpad2', { key: 'ArrowDown' });
-g.key('Digit2', { key: '"' }); // a layout where Digit2 types another character
-assert.equal(g.state().level, 4);
+assert.deepEqual([g.state().level, g.state().moves], [4, 0]);
+g.key('Digit2', { key: 'é' }); // AZERTY: the unshifted number row types symbols, and Digit codes are trusted
+assert.equal(g.state().level, 1);
 g.key('Numpad1');
 assert.equal(g.state().level, 0);
 assert.equal(g.els.status.textContent, 'Level 1. Push every box onto a goal.');
@@ -253,6 +308,9 @@ const play = (h, i, path = paths[i]) => { h.key(`Digit${i + 1}`); for (const k o
 
 let store = memStorage();
 g = game({ localStorage: store });
+g.texts.length = 0;
+g.run('render()');
+assert.ok(!g.texts.includes('Solved!'), 'no banner mid-level');
 play(g, 0);
 assert.equal(g.state().solved, true);
 assert.equal(g.state().moves, 6);
@@ -269,6 +327,9 @@ assert.deepEqual(g.state(), frozen);
 g.key('KeyZ');
 assert.equal(g.state().solved, false);
 assert.equal(g.els.status.textContent, 'Level 1. Push every box onto a goal.');
+g.texts.length = 0;
+g.run('render()');
+assert.ok(!g.texts.includes('Solved!'), 'banner gone after undo');
 g.key(paths[0].at(-1)); // solve again, same count: not a record, no write
 assert.equal(g.state().solved, true);
 assert.equal(store.sets, 1);
@@ -321,6 +382,11 @@ for (const globals of [{ localStorage: throwing }, {}]) {
   assert.equal(g.state().solved, true);
   assert.deepEqual(g.json('best'), [6, null, null, null, null]);
   assert.match(g.els.status.textContent, /New record!$/);
+  play(g, 1); // storage still reads all null: lower(6, null) must keep level 1's record
+  assert.deepEqual(g.json('best'), [6, 16, null, null, null]);
+  assert.match(g.els.hud.textContent, /^Level 2\/5 .*Best: 16$/);
+  assert.equal(g.els.lv1.textContent, 'Level 1 (6)');
+  assert.equal(g.els.lv2.textContent, 'Level 2 (16)');
 }
 
 // every level plays through the page's own rules along the solver's path
