@@ -19,7 +19,7 @@ New games follow the shared shape:
 - exactly one bare `<script>`;
 - top-level `let` state;
 - `reset()`, `step(dt)` and a read-only `render()`;
-- `onKey(e)` on `e.code` via `document.addEventListener` (a typing game reads typed letters from `e.key`, as Wordfall does, and keeps control keys on `e.code`);
+- `onKey(e)` on `e.code` via `document.addEventListener` (a typing game reads typed letters from `e.key`, as Wordfall does, and keeps control keys on `e.code`; a game may also accept `e.key` for a key named by its letter, as Boxpush does for Z and R, so the labelled key works on other layouts);
 - pointer input, if any, via `document.addEventListener('pointerdown', …)`; a game whose cells are buttons may use one document `click` listener instead (Crossline, Pairflip), which also carries keyboard Enter/Space;
 - a rAF `frame` loop;
 - if it has a points score, a saved best: `localStorage` key `<name>-best`, a top-level `best` outside `reset()` read at load, re-read at game end (another tab may have raised it) and saved only when the score beats it, every storage access in try/catch (blocked or missing storage gives 0), and the best shown on the game-over screen and in the game-over `#status` (games without a points score, such as Crossline, Dropfour, Minefield, Pairflip and Rallyline, keep none; Boxpush keeps a fewest-moves record per level instead, a JSON array under `boxpush-best`);
