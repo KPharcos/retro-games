@@ -12,11 +12,12 @@ The totals count the 55 tracked project files, measured by the scanner at this r
 
 ## System Overview
 
-The project holds fifteen standalone browser games, each a single HTML file built on the same testable pattern (nine canvas games with a rAF loop; Crossline and Twofold, turn-based DOM games; and Echopad, Minefield, Molebop and Pairflip, DOM games whose rAF loop only drives their clocks). A shared Node harness drives it in `node:vm`, and a BMAD agent-framework install produced the specs. There is no build step and no package.json.
+The project holds sixteen standalone browser games, each a single HTML file built on the same testable pattern (nine canvas games with a rAF loop; Boxpush, a turn-based canvas game with no loop; Crossline and Twofold, turn-based DOM games; and Echopad, Minefield, Molebop and Pairflip, DOM games whose rAF loop only drives their clocks). A shared Node harness drives it in `node:vm`, and a BMAD agent-framework install produced the specs. There is no build step and no package.json.
 
 ```mermaid
 graph TB
     subgraph Games["Games (open directly in browser)"]
+        Box[boxpush.html]
         Brick[bricklash.html]
         Cross[crossline.html]
         Drift[driftrock.html]
@@ -35,6 +36,7 @@ graph TB
     end
     subgraph Tests["tests/"]
         H[harness.mjs<br/>load: vm + stub DOM]
+        TBX[test-boxpush.mjs]
         TBL[test-bricklash.mjs]
         TC[test-crossline.mjs]
         TDR[test-driftrock.mjs]
@@ -61,6 +63,7 @@ graph TB
     subgraph Output
         Specs[_bmad-output/implementation-artifacts/spec-*.md]
     end
+    TBX --> H
     TBL --> H
     TC --> H
     TDR --> H
@@ -76,6 +79,7 @@ graph TB
     TF --> H
     TT --> H
     TW --> H
+    H -->|regex-extracts script| Box
     H -->|regex-extracts script| Brick
     H -->|regex-extracts script| Cross
     H -->|regex-extracts script| Drift
@@ -96,6 +100,7 @@ graph TB
     Scripts --> Render
     Adapters -->|thin pointers| Skills
     Skills -->|bmad-build-auto writes| Specs
+    Specs -.documents.-> Box
     Specs -.documents.-> Brick
     Specs -.documents.-> Cross
     Specs -.documents.-> Drift
@@ -117,6 +122,7 @@ graph TB
 
 ```
 retro-games/
+├── boxpush.html        # Boxpush: box-pushing puzzle, 5 levels, 432x384 canvas, turn-based (no step/rAF), full undo, localStorage per-level best moves
 ├── bricklash.html      # Bricklash: brick-breaker, 480x640 canvas, 120 Hz fixed step, wide/multi power-ups, localStorage best
 ├── crossline.html      # Crossline: 3x3 noughts and crosses vs alpha-beta minimax, DOM button cells, turn-based, no step/rAF
 ├── driftrock.html      # Driftrock: line-art ship and splitting rocks, 800x600 canvas, 60 Hz fixed step, hyperspace, saucer, localStorage best
@@ -134,6 +140,7 @@ retro-games/
 ├── wordfall.html       # Wordfall: falling-words typing game, 480x640 canvas, EN/HU lists, step(dt) in ms, localStorage best
 ├── tests/
 │   ├── harness.mjs         # load(file, globals): runs a game's <script> in node:vm with stub DOM
+│   ├── test-boxpush.mjs    # Boxpush self-check, BFS solver over every level (`node tests/test-boxpush.mjs`)
 │   ├── test-bricklash.mjs  # Bricklash self-check (`node tests/test-bricklash.mjs`)
 │   ├── test-crossline.mjs  # Crossline self-check (`node tests/test-crossline.mjs`)
 │   ├── test-driftrock.mjs  # Driftrock self-check (`node tests/test-driftrock.mjs`)
@@ -153,6 +160,7 @@ retro-games/
 ├── _bmad-output/
 │   └── implementation-artifacts/
 │       ├── crossline-lost-position-block.patch # Crossline's lost-position tie-break, saved at review pass 3's intent gap; already applied
+│       ├── spec-boxpush-box-pushing-puzzle.md # status: in-progress, first implementation, no review pass yet
 │       ├── spec-bricklash-brick-breaker.md # status: done, three review passes logged, two deferred map items (resolved by this refresh)
 │       ├── spec-crossline-tictactoe.md   # status: done, three review passes logged, one intent gap settled by the user, eight deferred items
 │       ├── spec-driftrock-space-rocks.md # status: done, three review passes logged, no deferred items, a user decision (wrap-aware collision, respawn waits for a clear centre) in the change log
@@ -186,6 +194,23 @@ retro-games/
 ```
 
 ## Module Guide
+
+### boxpush.html
+
+**Purpose**: Original box-pushing puzzle on a 432×384 canvas: walk with the arrows, push one box at a time (never pull, never two), and solve a level by putting every box on a goal. Five original levels of rising difficulty (optimal 6 / 16 / 23 / 41 / 43 moves), own name and slate / mint / amber palette; no sound, assets or touch steering.
+**Entry point**: open the file in a browser. The script ends with `reset(); render();`. There is no `step(dt)` and no rAF loop: `onKey` and the `click` listener run an action, then call `render()`.
+
+| Item | Detail |
+|---|---|
+| Constants | `LEVELS` (5 string arrays: `#` wall, `@` player, `$` box, `.` goal, `*` box on goal, `+` player on goal, space floor, ragged rows allowed), `BEST_KEY = 'boxpush-best'`, `DIRS` (arrow code → `[dx, dy]`). Render: `W=432`, `H=384`, `CELL=48` (fits the 9x8 level 5), `COL`. |
+| Pure rules | Cells are `y*w+x` indexes. `parse(rows)` → `{ w, h, walls, goals, boxes, player }` (`w` is the longest row); throws on any symbol outside `#@$.*+` and space, and unless exactly one player and as many boxes as goals (at least one). `next(lv, c, dx, dy)` (the neighbour, `-1` off the grid), `blocked(lv, c)` (off the grid or a wall), `reach(lv)` (flood fill from the player, ignoring boxes: the floor that is drawn), `readBest()` (5 entries, each a positive integer or `null`; junk, missing or throwing storage gives `null`), `lower(a, b)` (the smaller, `null` meaning none). |
+| State | Top-level `let`s: `level` (0-4, outside `reset()`), `lv` (the parsed level), `floor`, `player`, `boxes`, `pushes`, `history` (`{ player, boxes, pushes }` snapshots before each counted move; moves are `history.length`), `note` (the solved status); `best` (outside `reset()`, `readBest()` at load). `solved()` is derived: every box on a goal. |
+| Shell | `reset()` reloads `LEVELS[level]` and clears history (doesn't render). `pick(i)` sets `level` and resets. `move(dx, dy)`: ignored once solved; a wall ahead does nothing; a box ahead moves only if the cell beyond is neither wall nor box; otherwise pushes a snapshot, steps (and the box, `pushes+1`), and calls `win()` on a solve. `boxes` is replaced, never mutated, so snapshots share arrays safely. `win()` re-reads storage, merges it into `best` with `lower`, and writes the JSON array only when this solve beats the level's record; `note` says the level, moves, pushes and `New record!` or `Record: N moves.` `undo()` pops one snapshot (nothing at the start). |
+| Render | `render()` only reads state: floor cells from `reach`, walls with a lighter top band, the player as a blue disc, goals as amber rings drawn over it (so a goal under the player shows), boxes over the goals (orange, or green with an amber centre on a goal), and a `Solved!` band once solved; the level is centred. `setText()` writes `#hud` (`Level n/5 · Moves: m · Pushes: p · Best: b|none`), `#status` (`Level n. Push every box onto a goal.` or the solved `note`) and each `#lvN` button (`Level N` or `Level N (best)`) only on change; the current level's button gets class `current`. |
+| Input | `keydown` → `onKey`: Ctrl/Alt/Meta return first (Ctrl+R reloads the page); arrows `preventDefault` and `move` (repeats included); `KeyZ` or `e.key` `z`/`Z` undoes (repeats included; the key covers QWERTZ, where the labelled Z sends `KeyY`); other repeats return; `KeyR` resets; `Digit1`–`5` / `Numpad1`–`5` pick only when `e.key` is that digit (with NumLock off the numpad sends arrow keys). One `click` listener by `e.target?.id`: `#undo`, `#restart`, `#lv1`–`#lv5`. No pointer or touch steering. |
+| Persistence | `localStorage['boxpush-best']`: a JSON array of 5 entries, best moves or `null`. Read at load, re-read and merged at each solve (another tab may have solved more), written only on a new record; every access in try/catch, so a blocked store still updates the in-memory best. |
+| A11y | Canvas `role="img"` with an `aria-label`; `#status` `aria-live="polite"`, written only on change; a box on a goal is marked by its amber centre, not colour alone; the current level button is bold as well as coloured, and thicker-bordered under forced colours. |
+| Layout | `#game-container` `min(436px, 96vw)`; the canvas scales to its width; `#status` reserves two 20 px lines. |
 
 ### bricklash.html
 
@@ -443,7 +468,7 @@ retro-games/
 | A11y | Canvas `role="img"` with an `aria-label`; `#status` `aria-live="polite"`, written only on change. The target and typed letters exist only on the canvas, and correct vs wrong is shown by colour. |
 | Layout | Canvas `width="480" height="640"`, CSS `max-width:100%`, `max-height:80vh`; static `#hint`. Needs a browser from about 2020 (`??`, Unicode property escapes). |
 
-### tests/: harness.mjs, test-bricklash.mjs, test-crossline.mjs, test-driftrock.mjs, test-dropfour.mjs, test-echopad.mjs, test-gapwing.mjs, test-lanehop.mjs, test-minefield.mjs, test-molebop.mjs, test-pairflip.mjs, test-rallyline.mjs, test-snake.mjs, test-stackfall.mjs, test-twofold.mjs, test-wordfall.mjs
+### tests/: harness.mjs, test-boxpush.mjs, test-bricklash.mjs, test-crossline.mjs, test-driftrock.mjs, test-dropfour.mjs, test-echopad.mjs, test-gapwing.mjs, test-lanehop.mjs, test-minefield.mjs, test-molebop.mjs, test-pairflip.mjs, test-rallyline.mjs, test-snake.mjs, test-stackfall.mjs, test-twofold.mjs, test-wordfall.mjs
 
 **harness.mjs** exports `load(file, globals = {})`. It:
 - reads `file` relative to `tests/` (`new URL(file, import.meta.url)`), so tests pass `'../<name>.html'`;
@@ -456,6 +481,8 @@ retro-games/
 - `key(code, repeat=false)`
 - `listeners`
 - `texts`
+
+**test-boxpush.mjs** covers each row of the Boxpush spec's I/O matrix: page markup (one bare script; no rAF, timers, audio, assets, pointer or touch handlers, emoji or the classic game's name; the 432x384 labelled canvas, aria-live `#status`, Undo / Restart / Level 1-5 buttons), `parse` (plain, `*` and `+`, ragged rows, and the throws for 0 or 2 players, boxes ≠ goals and unknown symbols), level 1's exact drawn floor, `render()` leaving state unchanged, QWERTZ undo (`KeyY` with key `z`), NumLock-off `Numpad2` (key `ArrowDown`) not picking a level, the opening HUD, status and button classes, walk / wall / push / blocked push / no pull on level 1, modifiers ignored, undo to the start (key, repeat, button) and past it, restart (key, held key ignored, button, Ctrl+R not handled), two boxes in a row, level select by digit, numpad and click with Digit6, repeats and modifiers ignored, and `preventDefault` only on arrows. A BFS solver (its own move rules, not the page's) proves each level solvable with optimal moves 6 / 16 / 23 / 41 / 43 and box counts 1 / 2 / 3 / 4 / 4; each level must fit the canvas at 48 px cells, have every box and goal reachable and no reachable cell on the grid edge; then every path is replayed through the page's keys and its push count checked against the solver's. Records use a `memStorage` stub: a first solve writes `[6,null,…]`, arrows ignored once solved, Z / re-solve at equal or worse counts don't write, the button shows the record after a reload, another tab's entries are merged (lower kept) before the write or instead of it, junk values and junk entries read as `null`, and throwing or missing storage still raises the in-memory best. Level 5's BFS explores about 110k states; the whole file runs in about 0.3 s. Run it with `node tests/test-boxpush.mjs`.
 
 **test-bricklash.mjs** covers each row of the Bricklash spec's I/O matrix and the three review passes: markup (canvas 480x640, one script, no named-game branding), the opening serve (60 bricks, ball on the paddle, HUD text), serve follow and keyup, launch angle and speed with repeat and right-click ignored, launch re-seating the ball after a pointer move, paddle bounce at centre and both edges (normal and wide), no bounce while rising or once the previous bottom was below the paddle top, the 1 px reach cutoff, misses past either side, paddle clamp by keys and pointer (half-size rect, wide paddle at the wall), walls and ceiling, bricks from below / left / right, one brick per tick at a seam, the corner double flip, flip-away when already leaving, row values, losing a life (the 640/642/645 boundary) and multi-ball loss, game over with `step()` frozen and Space/click restart (right-click ignored), level clear with power-ups cleared, level 2 speed and the 720 cap, the 120 Hz step and 100 ms dt cap, capsule rolls through a queued `Math.random` stub, the wide timer (1200 ticks, restart, wall clamp, centre-kept shrink), multi-ball angles, the capsule catch box (edges inclusive) and a missed capsule falling off, power-ups cleared on life loss and game over, `preventDefault` scope, arrow release and `onblur`, rAF wiring, read-only `render()`, HUD values and `#status` writes (change-only, "1 life"). Helpers: `play(balls, more)` resets into play with given balls, `ball(i)` spreads a ball into a host array (vm arrays fail `deepEqual`), `near()` for float tolerance, `hold` parks a ball, `snap()` JSON-snapshots state. It builds custom documents for the pointer clamp (Proxy context, mutable `getBoundingClientRect`) and for `#status` write counts, and loads with a `Math` stub (`Object.create(Math)` with a queued `rq`) and a recording rAF. The best-score block mirrors Gapwing's with a `memStorage` stub: read at load, drawn on the serve and over screens (not while playing), saved only when beaten, another tab's higher record kept, writes that throw keep the in-memory best, junk after load re-read as 0, and junk, throwing or missing storage reading as 0. Run it with `node tests/test-bricklash.mjs`.
 
@@ -548,7 +575,7 @@ sequenceDiagram
     Note over step: bricklash: tick() every 1000/120 ms unless over<br/>driftrock: tick() every 1000/60 ms while playing, overTime while over<br/>dropfour: the falling disc lands, then the computer's setTimeout<br/>echopad: press flash, end lock, playback lights and tones<br/>gapwing: tick() every 1000/60 ms while playing<br/>lanehop: tick() every 1000/60 ms while playing, overTime while over<br/>minefield: timer while playing, long press at 450 ms<br/>molebop: round clock, pops, end lock<br/>pairflip: timer, flip-back after 800 ms<br/>rallyline: tick() every 1000/60 ms unless over<br/>snake: tick() every 1000/speed ms once started, unless paused or over<br/>stackfall: once started, fall every interval() ms, or lock 500 ms after resting<br/>wordfall: words fall by dt, spawn every interval() ms while playing<br/>first frame only renders (DOM games: render only when shown() changes)
     frame->>render: render() (read-only)
     frame->>Browser: requestAnimationFrame(frame)
-    Note over Browser,step: keydown → onKey(e) mutates state (e.code; wordfall reads letters from e.key), keyup in bricklash, driftrock and rallyline, input → readControls() in rallyline<br/>pointer events: bricklash pointermove and pointerdown, crossline click (no frame loop), dropfour pointerdown, click and change, echopad pointerdown, click and change, gapwing pointerdown → flap(), minefield pointer*, contextmenu and click, molebop pointerdown and click, pairflip click, twofold pointer* and click
+    Note over Browser,step: keydown → onKey(e) mutates state (e.code; wordfall reads letters from e.key), keyup in bricklash, driftrock and rallyline, input → readControls() in rallyline<br/>boxpush has no frame loop: keydown and click call render() directly<br/>pointer events: bricklash pointermove and pointerdown, crossline click (no frame loop), dropfour pointerdown, click and change, echopad pointerdown, click and change, gapwing pointerdown → flap(), minefield pointer*, contextmenu and click, molebop pointerdown and click, pairflip click, twofold pointer* and click
 ```
 
 ### BMAD config resolution
@@ -575,9 +602,9 @@ sequenceDiagram
   - Pointer input, if any, also goes on `document` (the harness's stub elements have no `addEventListener`). The one exception is the window blur in Bricklash, Driftrock and Rallyline, a bare top-level `onblur` assignment.
   - Other events (`keyup`, `click`, `contextmenu`, `input`, `change`) also go on `document`. Dropfour reads its `#depth` select and Echopad its `#strict` checkbox from a document-level `change` listener. Page controls such as Rallyline's `#two` and `#ai` are read by one `readControls()`, called from a document-level `input` listener (mouse) and from `onKey` (Space on the checkbox), never at load; keep the markup defaults equal to the script's initial state and set `autocomplete="off"`.
   - A `frame(t)` rAF loop caps dt at 100ms. The script ends with `reset(); requestAnimationFrame(frame);`.
-- **DOM games** (Crossline, Twofold) are turn-based: no canvas, `step(dt)` or rAF loop; actions mutate state and call `render()`, which reuses one element per cell or tile (so Twofold's CSS transitions animate it). Echopad, Minefield, Molebop and Pairflip are DOM-based too but keep `step(dt)` and the rAF loop for their clocks (Echopad's playback, press flash and end lock; Minefield's timer and long press; Molebop's round, pops and end lock; Pairflip's timer and 800 ms flip-back), rendering from the loop only when what they show changes.
-- Canvas 2D draws the board in the canvas games. DOM HUD text goes through `setText()`, which skips unchanged values so `aria-live` doesn't re-announce them. The canvas games draw their score on the canvas (Dropfour has none: its canvas text is the column numbers and the thinking text) and use `setText()` only for `#status` (Dropfour also for `#history`); Crossline writes `#wins`, `#losses`, `#draws`, `#status` and each cell's text through an element-taking `setText(el, v)`, Echopad `#round`, `#best`, `#message` and `#status`, Minefield `#mines`, `#time` and `#status`, Molebop `#score`, `#time`, `#best`, `#message` and `#status`, Pairflip `#moves`, `#time`, `#result` and `#status`, and Twofold `#score`, `#best`, `#message-text` and `#status`, through `setText()`.
-- **Saved best:** a new game with a points score keeps a best in `localStorage` under `<name>-best`. `best` is a top-level `let` outside `reset()`, read at load; at game end it is re-read (another tab may have raised it) and saved only when the score beats it; every access is in try/catch, so blocked or missing storage gives 0 and the in-memory best still rises. The best shows on the game-over screen and in the game-over `#status`. Bricklash, Driftrock, Gapwing, Lanehop, Molebop, Stackfall and Wordfall follow this. Existing exceptions: Snake's `snakeHighScore` and Twofold's `twofoldBest` predate the key form and keep their keys; Echopad re-reads and saves on each completed round and Twofold on every move that changes the board, not at game end; Snake's and Twofold's game-over `#status` carry no best. Games without a points score (Crossline, Dropfour, Minefield, Pairflip, Rallyline) keep none.
+- **DOM games** (Crossline, Twofold) are turn-based: no canvas, `step(dt)` or rAF loop; actions mutate state and call `render()`, which reuses one element per cell or tile (so Twofold's CSS transitions animate it). Echopad, Minefield, Molebop and Pairflip are DOM-based too but keep `step(dt)` and the rAF loop for their clocks (Echopad's playback, press flash and end lock; Minefield's timer and long press; Molebop's round, pops and end lock; Pairflip's timer and 800 ms flip-back), rendering from the loop only when what they show changes. Boxpush is turn-based on a canvas: no `step(dt)` or rAF loop, and its key and click actions call `render()`, which redraws the whole canvas.
+- Canvas 2D draws the board in the canvas games. DOM HUD text goes through `setText()`, which skips unchanged values so `aria-live` doesn't re-announce them. The canvas games draw their score on the canvas (Boxpush writes its counters to `#hud`, its `#status` and the level button labels through `setText()` instead; Dropfour has none: its canvas text is the column numbers and the thinking text) and use `setText()` only for `#status` (Dropfour also for `#history`); Crossline writes `#wins`, `#losses`, `#draws`, `#status` and each cell's text through an element-taking `setText(el, v)`, Echopad `#round`, `#best`, `#message` and `#status`, Minefield `#mines`, `#time` and `#status`, Molebop `#score`, `#time`, `#best`, `#message` and `#status`, Pairflip `#moves`, `#time`, `#result` and `#status`, and Twofold `#score`, `#best`, `#message-text` and `#status`, through `setText()`.
+- **Saved best:** a new game with a points score keeps a best in `localStorage` under `<name>-best`. `best` is a top-level `let` outside `reset()`, read at load; at game end it is re-read (another tab may have raised it) and saved only when the score beats it; every access is in try/catch, so blocked or missing storage gives 0 and the in-memory best still rises. The best shows on the game-over screen and in the game-over `#status`. Bricklash, Driftrock, Gapwing, Lanehop, Molebop, Stackfall and Wordfall follow this. Existing exceptions: Snake's `snakeHighScore` and Twofold's `twofoldBest` predate the key form and keep their keys; Echopad re-reads and saves on each completed round and Twofold on every move that changes the board, not at game end; Snake's and Twofold's game-over `#status` carry no best. Games without a points score (Crossline, Dropfour, Minefield, Pairflip, Rallyline) keep none. Boxpush has no points score but keeps the fewest moves per level: a JSON array of 5 entries (`null` for unsolved) under `boxpush-best`, re-read, merged entry by entry (lower kept) and written only on a new record at each solve, shown in `#hud` and on the level buttons.
 - Each game gets a test file `tests/test-<name>.mjs` that uses `load()` from `tests/harness.mjs`.
 - Specs go to `_bmad-output/implementation-artifacts/spec-<name>.md`. Record changes in a Spec Change Log rather than rewriting history.
 
@@ -590,7 +617,8 @@ sequenceDiagram
 - **Only the stubbed DOM surface works at load time:** `getElementById().getContext()`, `.textContent`, `addEventListener` and `requestAnimationFrame`. Anything else, such as `.style`, `window` or `setInterval`, needs a stub passed via `load(file, globals)`.
 - **`listeners[type]` keeps only the last listener per event type**, and the default `getElementById` returns a fresh element on every call, so `setText` writes can't be observed without a custom `document` in `globals`. `globals` are spread after the defaults, so they replace `Math`, `document` or `requestAnimationFrame` wholesale.
 - **Stubbed `Math` must be `Object.create(Math)`** with overrides on top; spreading `Math` gives an empty object because its properties are non-enumerable.
-- **The default `getElementById` stub accepts any id**, so a renamed element id won't fail a test unless the test passes its own `document` that asserts the id is in the markup. Crossline, Driftrock, Dropfour, Echopad, Lanehop, Minefield, Molebop, Pairflip, Rallyline and Twofold do it in their main stub; Snake and Stackfall in a dedicated `idCheck` stub run through `frame(0)`, which also pins the looked-up ids to `gameCanvas` and `status`. Wordfall pins `gameCanvas` as source text instead (`<canvas id="gameCanvas"` and the script's `getElementById('gameCanvas')`). Bricklash and Gapwing don't.
+- **The default `getElementById` stub accepts any id**, so a renamed element id won't fail a test unless the test passes its own `document` that asserts the id is in the markup. Boxpush, Crossline, Driftrock, Dropfour, Echopad, Lanehop, Minefield, Molebop, Pairflip, Rallyline and Twofold do it in their main stub; Snake and Stackfall in a dedicated `idCheck` stub run through `frame(0)`, which also pins the looked-up ids to `gameCanvas` and `status`. Wordfall pins `gameCanvas` as source text instead (`<canvas id="gameCanvas"` and the script's `getElementById('gameCanvas')`). Bricklash and Gapwing don't.
+- **Boxpush's drawing is unchecked by the node suite.** The harness's stub canvas context records nothing but `fillText`, so the drawing is only checked in a browser (one headless Firefox screenshot of levels 1 and 5 during implementation). Its tests read `level`, `player`, `boxes`, `pushes`, `history`, `best`, `LEVELS` and `solved()` by name, so renames break them.
 - **Bricklash's `onblur` is a bare global, not a listener.** It never appears in `listeners`; tests call `run('onblur()')`. Hand-built balls have no `px`/`py` until their first `tick()`, so calling `paddleHit` or `brickHit` on them directly skips the previous-position rules (NaN compares false). Its tests read `balls`, `bricks`, `capsules`, `wide`, `acc`, `last`, `keyL`, `keyR`, `paddleX`, `paddleW`, `best`, `COLORS` and `WIDE_W` by name, so renames break them.
 - **Crossline builds its nine cells at load**, so the default harness `document` throws (no `createElement`); tests pass `makeDoc()`. The minimax runs synchronously inside a click (a cold empty-board search is about 10–15 ms in Node with alpha-beta; a slow phone is unmeasured). Its tests read `board`, `computerFirst`, `easy`, `wins`, `losses`, `draws`, `note`, `LINES`, `winLine`, `getBestMove`, `play`, `reset` and `render` by name. The never-loses walk pins its ending counts (569 human-first, 73 computer-first), so a change to the AI's tie-break or scoring that still never loses can move them; the lost-position blocking rule leaves them alone, since Normal play never reaches a lost position. The node suite can't see Crossline's CSS or layout (it pins CSS as source text only) and never fires native Enter/Space on a focused cell (it checks only that a fresh Enter isn't prevented); both were checked once in headless Chrome during review.
 - **Driftrock's tests use `calm()`**, which empties `rocks` and sets `clear = -1e9` so no wave spawns; code passed to it runs after that, so a test that calls `startWave()` there must set `clear` again. Its `onblur` is a bare global like Bricklash's (`run('onblur()')`). A saucer shot is created and moved in the same tick, so it is first seen 5 px out with 89 ticks left. Rock contact doesn't break the rock, and the over screen is frozen (rocks stop). Collision, the saucer's aim, the rock spawn distance and the saucer's spawn check all measure the shorter way across each edge (`shortest`), so objects touching across an edge collide. The canvas ignores `devicePixelRatio`, so the thin line art blurs on high-DPI screens. Hit circles are larger than the drawings: rock outlines reach 0.75–1.0 of the hit radius, the ship's 12 px circle surrounds a narrow dart, and the saucer's 15 px circle surrounds a diamond only 11 px tall each way. Tests read most top-level names (`ship`, `rocks`, `bullets`, `sBullets`, `saucer`, `saucerT`, `clear`, `invuln`, `hyperCD`, `respawn`, `edgePoint`, `makeRock`, `startWave`, …) by name, so renames break them. The node suite can't see the canvas pixels; one headless Chrome run during implementation played to game over with no console errors.
@@ -616,6 +644,7 @@ sequenceDiagram
   2. Add `tests/test-<name>.mjs` that calls `load('../<name>.html')`.
   3. Optionally add `_bmad-output/implementation-artifacts/spec-<name>.md`.
   4. List it in alphabetical order everywhere games are listed (`CLAUDE.md`, `README.md`, this map).
+- **Change Boxpush levels or rules:** `LEVELS` is at the top of `boxpush.html` (keep the canvas big enough: `CELL=48` fits 9x8); `parse()`, `move()`, `undo()` and `win()` hold the rules and records. New or changed levels must stay BFS-solvable with strictly rising optimal moves: update `OPTIMAL` in `tests/test-boxpush.mjs`.
 - **Change Bricklash speeds, sizes or power-ups:** the constants and `speed()` are at the top of `bricklash.html`; `tick()` runs one 120 Hz step, `paddleHit()` sets the bounce angle, `brickHit()` scores and drops capsules, `catchCapsule()` applies them, `serve()` clears power-ups, `loseLife()` clears them on the last life and re-reads and saves the best, `onKey`/`onKeyUp`/`onPointerMove`/`onblur` handle input. Then update `tests/test-bricklash.mjs`.
 - **Change Crossline rules or the AI:** the pure rules (`LINES`, `winLine`, `value`, `getBestMove`) are at the top of `crossline.html`; `play()`, `computerMove()` (Easy's chance is `EASY_RANDOM`, the script's first line) and `result()` (tally and status text) wire them to state. Then update `tests/test-crossline.mjs`.
 - **Change Driftrock physics, waves or the saucer:** the constants are at the top of `driftrock.html`; `tick()` runs one 60 Hz step, `startWave()` and `edgePoint()` place rocks, `makeRock()` sets speed and outline, `moveSaucer()` steers and fires, `killShip()` handles lives and saves the best. Then update `tests/test-driftrock.mjs`.
@@ -631,7 +660,7 @@ sequenceDiagram
 - **Change Stackfall shapes, speed, scoring or lock delay:** the constants and `level()`/`interval()` are at the top of `stackfall.html`; `step()` owns gravity and the lock timer, `lock()` clears rows and scores, `spawn()` ends the game on a blocked spawn and re-reads and saves the best, `onKey()` holds the `started` gate (a non-repeat Space starts without dropping). Then update `tests/test-stackfall.mjs`.
 - **Change Twofold rules:** the pure functions (`track`, `slide`, `addTile`, `canMove`) are at the top of `twofold.html`; `move()` wires them to state. Then update `tests/test-twofold.mjs`.
 - **Change Wordfall lists, speeds or typing rules:** the constants and the `EN`/`HU` lists are at the top of `wordfall.html` (keep each list 200 unique and prefix-free); `interval()` sets the spawn ramp, `step()` falls, culls and spawns, `gameOver()` re-reads and saves the best, `lock()`/`complete()`/`type()`/`backspace()` hold the typing rules, `onKey()` the key filters. Then update `tests/test-wordfall.mjs`.
-- **Run the tests:** `node tests/test-bricklash.mjs && node tests/test-crossline.mjs && node tests/test-driftrock.mjs && node tests/test-dropfour.mjs && node tests/test-echopad.mjs && node tests/test-gapwing.mjs && node tests/test-lanehop.mjs && node tests/test-minefield.mjs && node tests/test-molebop.mjs && node tests/test-pairflip.mjs && node tests/test-rallyline.mjs && node tests/test-snake.mjs && node tests/test-stackfall.mjs && node tests/test-twofold.mjs && node tests/test-wordfall.mjs`. CI (`.github/workflows/test.yml`) runs the same suites by globbing `tests/test-*.mjs`. Nothing in the repo drives the games in a real browser.
+- **Run the tests:** `node tests/test-boxpush.mjs && node tests/test-bricklash.mjs && node tests/test-crossline.mjs && node tests/test-driftrock.mjs && node tests/test-dropfour.mjs && node tests/test-echopad.mjs && node tests/test-gapwing.mjs && node tests/test-lanehop.mjs && node tests/test-minefield.mjs && node tests/test-molebop.mjs && node tests/test-pairflip.mjs && node tests/test-rallyline.mjs && node tests/test-snake.mjs && node tests/test-stackfall.mjs && node tests/test-twofold.mjs && node tests/test-wordfall.mjs`. CI (`.github/workflows/test.yml`) runs the same suites by globbing `tests/test-*.mjs`. Nothing in the repo drives the games in a real browser.
 - **Customize a BMAD agent or workflow:** use `_bmad/custom/<skill>.toml` (team) or `.user.toml` (personal). The `bmad-customize` skill helps with this.
 - **Change BMAD output paths:** set `[core].output_folder` and `[modules.<mod>].*_artifacts` in `_bmad/custom/config.toml`.
 - **Add or remove BMAD modules:** `npx bmad-method@6.12.4 install --directory . --modules bmm,gds,cis,tea,bmb,bmad-loop --tools claude-code,opencode,qwen --set gds.primary_platform=other --action update --yes`. Leaving a module out of `--modules` does not delete its skill directories; remove those by hand.

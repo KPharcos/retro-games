@@ -4,6 +4,7 @@ Small retro browser games. Each game is one self-contained HTML file with no bui
 
 | Game | File | What it is |
 |---|---|---|
+| Boxpush | `boxpush.html` | An original box-pushing puzzle: push every box onto a goal across 5 levels, with move and push counters, full undo, restart, level select and a saved best move count per level (keyboard, or mouse / touch for the buttons) |
 | Bricklash | `bricklash.html` | An original brick-breaker: bounce the ball off the paddle to clear a 6x10 wall, with faster levels, wide-paddle and multi-ball power-ups and a saved best score (mouse, touch or keyboard) |
 | Crossline | `crossline.html` | An original noughts-and-crosses game on a 3x3 board against a computer that never loses a round played entirely with Easy off, with a Computer starts toggle, an Easy mode and a wins / losses / draws tally (mouse, touch or keyboard) |
 | Driftrock | `driftrock.html` | An original line-art space shooter: steer a drifting ship on a wrapping screen and shoot rocks that split as they break, with growing waves, hyperspace, a shooting saucer and a saved best score (keyboard only) |
@@ -22,9 +23,20 @@ Small retro browser games. Each game is one self-contained HTML file with no bui
 
 ## Play
 
-Play online: [Bricklash](https://kpharcos.github.io/retro-games/bricklash.html) · [Crossline](https://kpharcos.github.io/retro-games/crossline.html) · [Driftrock](https://kpharcos.github.io/retro-games/driftrock.html) · [Dropfour](https://kpharcos.github.io/retro-games/dropfour.html) · [Echopad](https://kpharcos.github.io/retro-games/echopad.html) · [Gapwing](https://kpharcos.github.io/retro-games/gapwing.html) · [Lanehop](https://kpharcos.github.io/retro-games/lanehop.html) · [Minefield](https://kpharcos.github.io/retro-games/minefield.html) · [Molebop](https://kpharcos.github.io/retro-games/molebop.html) · [Pairflip](https://kpharcos.github.io/retro-games/pairflip.html) · [Rallyline](https://kpharcos.github.io/retro-games/rallyline.html) · [Snake](https://kpharcos.github.io/retro-games/snake.html) · [Stackfall](https://kpharcos.github.io/retro-games/stackfall.html) · [Twofold](https://kpharcos.github.io/retro-games/twofold.html) · [Wordfall](https://kpharcos.github.io/retro-games/wordfall.html)
+Play online: [Boxpush](https://kpharcos.github.io/retro-games/boxpush.html) · [Bricklash](https://kpharcos.github.io/retro-games/bricklash.html) · [Crossline](https://kpharcos.github.io/retro-games/crossline.html) · [Driftrock](https://kpharcos.github.io/retro-games/driftrock.html) · [Dropfour](https://kpharcos.github.io/retro-games/dropfour.html) · [Echopad](https://kpharcos.github.io/retro-games/echopad.html) · [Gapwing](https://kpharcos.github.io/retro-games/gapwing.html) · [Lanehop](https://kpharcos.github.io/retro-games/lanehop.html) · [Minefield](https://kpharcos.github.io/retro-games/minefield.html) · [Molebop](https://kpharcos.github.io/retro-games/molebop.html) · [Pairflip](https://kpharcos.github.io/retro-games/pairflip.html) · [Rallyline](https://kpharcos.github.io/retro-games/rallyline.html) · [Snake](https://kpharcos.github.io/retro-games/snake.html) · [Stackfall](https://kpharcos.github.io/retro-games/stackfall.html) · [Twofold](https://kpharcos.github.io/retro-games/twofold.html) · [Wordfall](https://kpharcos.github.io/retro-games/wordfall.html)
 
-You can also clone the repo and open `bricklash.html`, `crossline.html`, `driftrock.html`, `dropfour.html`, `echopad.html`, `gapwing.html`, `lanehop.html`, `minefield.html`, `molebop.html`, `pairflip.html`, `rallyline.html`, `snake.html`, `stackfall.html`, `twofold.html` or `wordfall.html` in a browser.
+You can also clone the repo and open `boxpush.html`, `bricklash.html`, `crossline.html`, `driftrock.html`, `dropfour.html`, `echopad.html`, `gapwing.html`, `lanehop.html`, `minefield.html`, `molebop.html`, `pairflip.html`, `rallyline.html`, `snake.html`, `stackfall.html`, `twofold.html` or `wordfall.html` in a browser.
+
+### Boxpush controls
+
+| Input | Action |
+|---|---|
+| ← / → / ↑ / ↓ | Walk, or push the box ahead; repeats while held |
+| Z / Undo button | Undo one move, back to the start of the level; the Z key repeats while held (the key labelled Z also works on QWERTZ layouts) |
+| R / Restart button | Reload the level and clear its history |
+| 1-5 / Level buttons | Load that level |
+
+A push moves one box one cell, and only into floor or a goal: a box against a wall or another box doesn't move, and boxes are never pulled. Walking into a wall doesn't count as a move. A level is solved when every box sits on a goal; then the arrows stop, and Z, R and the level keys still work. The fewest moves for each solved level are kept in `localStorage` and shown in the HUD and on that level's button. Keys held with Ctrl, Alt or Meta are ignored, so Ctrl+R still reloads the page. There is no touch steering, sound or timer.
 
 ### Bricklash controls
 
@@ -231,7 +243,7 @@ Wordfall needs a browser from about 2020 or later (it uses `??` and Unicode prop
 The tests need Node 18+ and nothing else:
 
 ```sh
-node tests/test-bricklash.mjs && node tests/test-crossline.mjs && node tests/test-driftrock.mjs && node tests/test-dropfour.mjs && node tests/test-echopad.mjs && node tests/test-gapwing.mjs && node tests/test-lanehop.mjs && node tests/test-minefield.mjs && node tests/test-molebop.mjs && node tests/test-pairflip.mjs && node tests/test-rallyline.mjs && node tests/test-snake.mjs && node tests/test-stackfall.mjs && node tests/test-twofold.mjs && node tests/test-wordfall.mjs
+node tests/test-boxpush.mjs && node tests/test-bricklash.mjs && node tests/test-crossline.mjs && node tests/test-driftrock.mjs && node tests/test-dropfour.mjs && node tests/test-echopad.mjs && node tests/test-gapwing.mjs && node tests/test-lanehop.mjs && node tests/test-minefield.mjs && node tests/test-molebop.mjs && node tests/test-pairflip.mjs && node tests/test-rallyline.mjs && node tests/test-snake.mjs && node tests/test-stackfall.mjs && node tests/test-twofold.mjs && node tests/test-wordfall.mjs
 ```
 
 `tests/harness.mjs` loads a game's inline `<script>` into `node:vm` with a stub DOM, so the tests can drive game state and key presses directly. GitHub Actions (`.github/workflows/test.yml`) runs every `tests/test-*.mjs` on pushes to `main` and on pull requests.
@@ -247,7 +259,7 @@ Copy the shape of `gapwing.html`:
 - a `requestAnimationFrame` loop
 - if it has a points score, a best saved in `localStorage` under `<name>-best`, re-read before saving and shown at game over and in `#status`
 
-A turn-based DOM game like `twofold.html` may skip `step(dt)` and the loop: its moves update state and call `render()` directly, and CSS does the animation.
+A turn-based game like `twofold.html` (DOM) or `boxpush.html` (canvas) may skip `step(dt)` and the loop: its moves update state and call `render()` directly. Twofold's slides are CSS transitions; Boxpush has no animation.
 
 Then add a `tests/test-<name>.mjs` that calls `load('../<name>.html')` from `tests/harness.mjs`. Wherever games are listed (this README, `CLAUDE.md`, the codebase map), add the new one in alphabetical order. See [docs/CODEBASE_MAP.md](docs/CODEBASE_MAP.md) for the full layout.
 

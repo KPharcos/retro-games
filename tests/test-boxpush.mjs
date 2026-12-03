@@ -1,0 +1,336 @@
+// Self-check for boxpush.html: runs its <script> in node:vm with a stub DOM and asserts the rules in spec-boxpush-box-pushing-puzzle.md.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { load } from './harness.mjs';
+
+const html = readFileSync(new URL('../boxpush.html', import.meta.url), 'utf8');
+
+// ---- Page: one bare <script>, labelled canvas, the controls; no loop, timers, audio, assets or emoji ----
+assert.equal(html.match(/<script/g).length, 1);
+assert.match(html, /<script>\n/);
+for (const banned of ['requestAnimationFrame', 'setTimeout', 'setInterval', '<audio', 'Audio(', 'AudioContext', 'src=', 'href=', '@import', 'url(', 'pointerdown', 'touchstart']) assert.ok(!html.includes(banned), banned);
+assert.ok(!/\p{Extended_Pictographic}/u.test(html), 'emoji in page');
+assert.ok(!/sokoban/i.test(html), 'product name in page');
+assert.match(html, /<title>Boxpush<\/title>/);
+assert.match(html, /<canvas id="board" width="432" height="384" role="img" aria-label="[^"]+"><\/canvas>/);
+assert.match(html, /<div id="status" aria-live="polite"><\/div>/);
+assert.match(html, /<button id="undo">Undo<\/button>/);
+assert.match(html, /<button id="restart">Restart<\/button>/);
+for (let i = 1; i <= 5; i++) assert.match(html, new RegExp(`<button id="lv${i}">Level ${i}</button>`));
+assert.match(html, /:focus-visible \{ outline/);
+
+// ---- Stubs ----
+// one persistent element per id (every id must exist in the markup); writes counts textContent writes
+function makeDoc() {
+  const els = {}, listeners = {}, writes = {}, texts = [];
+  const ctx = new Proxy({}, { get: (_, k) => (k === 'fillText' ? (t) => texts.push(t) : () => {}), set: () => true });
+  const node = (id) => {
+    let text = '';
+    writes[id] = 0;
+    return {
+      id, className: '',
+      get textContent() { return text; },
+      set textContent(v) { text = String(v); writes[id]++; },
+      getContext: () => ctx,
+    };
+  };
+  const document = {
+    getElementById: (id) => {
+      assert.ok(html.includes(`id="${id}"`), `no element with id="${id}"`);
+      return (els[id] ??= node(id));
+    },
+    addEventListener: (type, fn) => { listeners[type] = fn; },
+  };
+  return { document, els, listeners, writes, texts };
+}
+
+function memStorage(init = {}) {
+  const data = { ...init };
+  return { data, sets: 0, getItem(k) { return k in data ? data[k] : null; }, setItem(k, v) { this.sets++; data[k] = String(v); } };
+}
+const throwing = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); } };
+
+function game(globals = {}) {
+  const d = makeDoc();
+  const g = load('../boxpush.html', { document: d.document, ...globals });
+  const json = (expr) => JSON.parse(g.run(`JSON.stringify(${expr})`)); // arrays cross the vm boundary badly
+  let prevented = 0;
+  // e.key as a US layout with NumLock on gives it: '3' for Digit3 / Numpad3, 'z' for KeyZ, the code itself for arrows
+  const keyOf = (code) => /^(?:Digit|Numpad)(\d)$/.exec(code)?.[1] ?? (code.startsWith('Key') ? code.slice(3).toLowerCase() : code);
+  const key = (code, o = {}) => d.listeners.keydown({ code, key: keyOf(code), repeat: false, preventDefault: () => prevented++, ...o });
+  const click = (id) => d.listeners.click({ target: d.document.getElementById(id) });
+  const state = () => json('{ level, player, boxes, pushes, moves: history.length, solved: solved() }');
+  return { ...g, ...d, prevented: () => prevented, json, key, click, state };
+}
+
+// ---- parse ----
+let g = game();
+const parse = (rows) => g.json(`parse(${JSON.stringify(rows)})`);
+assert.deepEqual(parse(['#####', '#@$.#', '#####']), { w: 5, h: 3, walls: [0, 1, 2, 3, 4, 5, 9, 10, 11, 12, 13, 14], goals: [8], boxes: [7], player: 6 });
+// * is box + goal, + is player + goal, ragged rows padded to the widest
+const p2 = parse(['####', '#+*#', '#$  #', '####']);
+assert.equal(p2.w, 5);
+assert.equal(p2.player, 6);
+assert.deepEqual(p2.goals, [6, 7]);
+assert.deepEqual(p2.boxes, [7, 11]);
+for (const bad of [['#  $.#'], ['#@@$..#'], ['#@$$.#'], ['#@$..#'], ['#@ #'], ['#@$.-#'], ['#@$.\t#'], ['#@$.x#']]) assert.throws(() => g.run(`parse(${JSON.stringify(bad)})`), bad.join());
+
+// ---- opening page: level 1, HUD, buttons ----
+assert.deepEqual(g.state(), { level: 0, player: 7, boxes: [14], pushes: 0, moves: 0, solved: false });
+assert.equal(g.els.hud.textContent, 'Level 1/5 · Moves: 0 · Pushes: 0 · Best: none');
+assert.equal(g.els.status.textContent, 'Level 1. Push every box onto a goal.');
+for (let i = 1; i <= 5; i++) {
+  assert.equal(g.els[`lv${i}`].textContent, `Level ${i}`);
+  assert.equal(g.els[`lv${i}`].className, i === 1 ? 'current' : '');
+}
+assert.equal(g.json('LEVELS.length'), 5);
+// the drawn floor of level 1 is exactly the walkable inside; the outside corner (24) is not in it
+assert.deepEqual(g.json('[...floor].sort((a, b) => a - b)'), [7, 8, 9, 10, 13, 14, 15, 16, 21, 22, 27, 28]);
+assert.ok(!g.json('floor.has(24)'));
+
+// ---- moves on level 1: ['######','#@   #','# $  #','###  #','  #. #','  ####'], w 6 ----
+g.key('ArrowUp'); // wall
+g.key('ArrowLeft'); // wall
+assert.deepEqual(g.state(), { level: 0, player: 7, boxes: [14], pushes: 0, moves: 0, solved: false });
+assert.equal(g.prevented(), 2, 'arrows prevent default even when blocked');
+g.key('ArrowDown'); // walk
+assert.deepEqual(g.state(), { level: 0, player: 13, boxes: [14], pushes: 0, moves: 1, solved: false });
+assert.equal(g.els.hud.textContent, 'Level 1/5 · Moves: 1 · Pushes: 0 · Best: none');
+g.key('ArrowRight', { repeat: true }); // push: a held arrow repeats
+assert.deepEqual(g.state(), { level: 0, player: 14, boxes: [15], pushes: 1, moves: 2, solved: false });
+g.key('ArrowRight');
+assert.deepEqual(g.state(), { level: 0, player: 15, boxes: [16], pushes: 2, moves: 3, solved: false });
+g.key('ArrowRight'); // box ahead, wall beyond: blocked push
+assert.deepEqual(g.state(), { level: 0, player: 15, boxes: [16], pushes: 2, moves: 3, solved: false });
+g.key('ArrowLeft'); // walking away never pulls the box
+assert.deepEqual(g.state(), { level: 0, player: 14, boxes: [16], pushes: 2, moves: 4, solved: false });
+assert.equal(g.json('history.length'), 4);
+// modifiers are ignored entirely
+g.key('ArrowRight', { ctrlKey: true });
+g.key('ArrowRight', { altKey: true });
+g.key('ArrowRight', { metaKey: true });
+assert.equal(g.state().player, 14);
+
+// render() only reads state
+const before = g.json('{ level, player, boxes, pushes, history, note, best, floor: [...floor] }');
+g.run('render()');
+assert.deepEqual(g.json('{ level, player, boxes, pushes, history, note, best, floor: [...floor] }'), before);
+
+// undo to the start, extra Z does nothing; Z repeats while held
+g.key('KeyZ');
+assert.deepEqual(g.state(), { level: 0, player: 15, boxes: [16], pushes: 2, moves: 3, solved: false });
+g.key('KeyZ', { repeat: true });
+g.key('KeyZ', { repeat: true });
+g.key('KeyZ', { repeat: true });
+assert.deepEqual(g.state(), { level: 0, player: 7, boxes: [14], pushes: 0, moves: 0, solved: false });
+g.key('KeyZ');
+assert.deepEqual(g.state(), { level: 0, player: 7, boxes: [14], pushes: 0, moves: 0, solved: false });
+g.click('undo');
+assert.equal(g.state().moves, 0);
+// the Undo button: a push undone puts the box back
+g.key('ArrowDown'); g.key('ArrowRight');
+g.click('undo');
+assert.deepEqual(g.state(), { level: 0, player: 13, boxes: [14], pushes: 0, moves: 1, solved: false });
+// QWERTZ: the key labelled Z sends code KeyY with key 'z' (Shift gives 'Z'); a plain KeyY 'y' does nothing
+g.key('ArrowRight');
+g.key('KeyY');
+assert.equal(g.state().moves, 2);
+g.key('KeyY', { key: 'z' });
+assert.equal(g.state().moves, 1);
+g.key('ArrowRight');
+g.key('KeyY', { key: 'Z', repeat: true });
+assert.equal(g.state().moves, 1);
+
+// restart: R mid-level, a held R is ignored, the button works
+g.key('ArrowRight');
+g.key('KeyR', { repeat: true });
+assert.equal(g.state().moves, 2);
+g.key('KeyR');
+assert.deepEqual(g.state(), { level: 0, player: 7, boxes: [14], pushes: 0, moves: 0, solved: false });
+assert.equal(g.json('history.length'), 0);
+g.key('ArrowRight');
+g.click('restart');
+assert.deepEqual(g.state(), { level: 0, player: 7, boxes: [14], pushes: 0, moves: 0, solved: false });
+g.key('ArrowRight');
+g.key('KeyR', { ctrlKey: true }); // Ctrl+R stays the browser's reload: not prevented, not handled
+assert.equal(g.state().moves, 1);
+assert.equal(g.prevented(), 14, 'only the 14 arrow presses so far were prevented');
+g.key('KeyR');
+
+// two boxes in a row can't be pushed: level 2 middle row '# $@$ #' with a box set beside another
+g.key('Digit2');
+g.run('boxes = [16, 17]; player = 18'); // row 2 of w 7: cells 15..19 are floor, boxes at 16 and 17
+g.key('ArrowLeft');
+assert.deepEqual(g.state(), { level: 1, player: 18, boxes: [16, 17], pushes: 0, moves: 0, solved: false });
+g.key('KeyR');
+
+// ---- level select ----
+g.key('Digit3');
+assert.equal(g.state().level, 2);
+assert.equal(g.els.hud.textContent, 'Level 3/5 · Moves: 0 · Pushes: 0 · Best: none');
+assert.equal(g.els.lv3.className, 'current');
+assert.equal(g.els.lv1.className, '');
+g.key('ArrowLeft');
+g.key('Numpad3'); // reloads the level
+assert.equal(g.state().moves, 0);
+g.click('lv5');
+assert.equal(g.state().level, 4);
+for (const [code, o] of [['Digit6', {}], ['Digit0', {}], ['Digit2', { repeat: true }], ['Digit2', { ctrlKey: true }], ['Numpad2', { altKey: true }]]) {
+  g.key(code, o);
+  assert.equal(g.state().level, 4, code);
+}
+g.listeners.click({ target: { id: 'status' } }); // a click elsewhere does nothing
+g.listeners.click({ target: null });
+assert.equal(g.state().level, 4);
+// NumLock off: Numpad2 sends key ArrowDown and must not pick level 2 (nor move: its code isn't an arrow)
+g.key('Numpad2', { key: 'ArrowDown' });
+g.key('Digit2', { key: '"' }); // a layout where Digit2 types another character
+assert.equal(g.state().level, 4);
+g.key('Numpad1');
+assert.equal(g.state().level, 0);
+assert.equal(g.els.status.textContent, 'Level 1. Push every box onto a goal.');
+
+// ---- BFS solver: each level solvable, optimal move counts strictly rising ----
+const DIRS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+function solve(lv) {
+  const wall = new Set(lv.walls), goals = new Set(lv.goals);
+  const step = (c, [dx, dy]) => {
+    const x = c % lv.w + dx, y = Math.floor(c / lv.w) + dy;
+    return x < 0 || x >= lv.w || y < 0 || y >= lv.h || wall.has(y * lv.w + x) ? -1 : y * lv.w + x;
+  };
+  const start = { player: lv.player, boxes: [...lv.boxes].sort((a, b) => a - b), path: [], pushes: 0 };
+  const seen = new Set([`${start.player}|${start.boxes}`]);
+  let frontier = [start];
+  while (frontier.length) {
+    const nextFrontier = [];
+    for (const s of frontier) {
+      if (s.boxes.every(b => goals.has(b))) return s;
+      for (const [code, d] of Object.entries(DIRS)) {
+        const t = step(s.player, d);
+        if (t < 0) continue;
+        let boxes = s.boxes, pushed = 0;
+        if (boxes.includes(t)) {
+          pushed = 1;
+          const u = step(t, d);
+          if (u < 0 || boxes.includes(u)) continue;
+          boxes = boxes.map(b => (b === t ? u : b)).sort((a, b) => a - b);
+        }
+        const k = `${t}|${boxes}`;
+        if (seen.has(k)) continue;
+        seen.add(k);
+        nextFrontier.push({ player: t, boxes, path: [...s.path, code], pushes: s.pushes + pushed });
+      }
+    }
+    frontier = nextFrontier;
+  }
+  return null;
+}
+const OPTIMAL = [[6, 1], [16, 2], [23, 3], [41, 4], [43, 4]];
+const paths = [], pathPushes = [];
+for (let i = 0; i < 5; i++) {
+  const lv = g.json(`parse(LEVELS[${i}])`);
+  assert.equal(lv.boxes.length, OPTIMAL[i][1], `level ${i + 1} boxes`);
+  // fits the 432x384 canvas at 48 px cells; every box and goal is reachable; the reachable area is enclosed
+  assert.ok(lv.w * 48 <= 432 && lv.h * 48 <= 384, `level ${i + 1} fits`);
+  const inside = g.json(`[...reach(parse(LEVELS[${i}]))]`);
+  for (const c of [...lv.boxes, ...lv.goals]) assert.ok(inside.includes(c), `level ${i + 1} cell ${c} reachable`);
+  for (const c of inside) {
+    const x = c % lv.w, y = Math.floor(c / lv.w);
+    assert.ok(x > 0 && x < lv.w - 1 && y > 0 && y < lv.h - 1, `level ${i + 1} cell ${c} on the edge`);
+  }
+  const sol = solve(lv);
+  assert.ok(sol, `level ${i + 1} solvable`);
+  const path = sol.path;
+  pathPushes.push(sol.pushes);
+  assert.equal(path.length, OPTIMAL[i][0], `level ${i + 1} optimal moves`);
+  if (i) assert.ok(path.length > paths[i - 1].length, `level ${i + 1} harder`);
+  paths.push(path);
+}
+
+// ---- solve and records ----
+const BEST = 'boxpush-best';
+const play = (h, i, path = paths[i]) => { h.key(`Digit${i + 1}`); for (const k of path) h.key(k); };
+
+let store = memStorage();
+g = game({ localStorage: store });
+play(g, 0);
+assert.equal(g.state().solved, true);
+assert.equal(g.state().moves, 6);
+assert.equal(store.data[BEST], '[6,null,null,null,null]');
+assert.equal(store.sets, 1);
+assert.equal(g.els.status.textContent, `Level 1 solved in 6 moves and ${g.state().pushes} pushes. New record!`);
+assert.equal(g.els.hud.textContent, `Level 1/5 · Moves: 6 · Pushes: ${g.state().pushes} · Best: 6`);
+assert.equal(g.els.lv1.textContent, 'Level 1 (6)');
+assert.ok(g.texts.includes('Solved!'));
+// solved: arrows ignored, Z / R / select still work
+const frozen = g.state();
+for (const k of Object.keys(DIRS)) g.key(k);
+assert.deepEqual(g.state(), frozen);
+g.key('KeyZ');
+assert.equal(g.state().solved, false);
+assert.equal(g.els.status.textContent, 'Level 1. Push every box onto a goal.');
+g.key(paths[0].at(-1)); // solve again, same count: not a record, no write
+assert.equal(g.state().solved, true);
+assert.equal(store.sets, 1);
+assert.equal(g.els.status.textContent, `Level 1 solved in 6 moves and ${g.state().pushes} pushes. Record: 6 moves.`);
+// a worse solve: walk right and back first
+g.key('KeyR');
+play(g, 0, ['ArrowRight', 'ArrowLeft', ...paths[0]]);
+assert.equal(g.state().moves, 8);
+assert.equal(store.sets, 1);
+assert.match(g.els.status.textContent, /in 8 moves .*Record: 6 moves\.$/);
+// status is written only when its text changes
+const w = g.writes.status;
+g.run('render()'); g.run('render()');
+assert.equal(g.writes.status, w);
+
+// reload: the button shows the record (acceptance)
+g = game({ localStorage: store });
+assert.equal(g.els.lv1.textContent, 'Level 1 (6)');
+assert.equal(g.els.lv2.textContent, 'Level 2');
+assert.match(g.els.hud.textContent, /Best: 6$/);
+assert.deepEqual(g.json('best'), [6, null, null, null, null]);
+
+// another tab solved more: merged (lower of each pair) and kept on write
+store = memStorage({ [BEST]: '[9,null,null,null,null]' });
+g = game({ localStorage: store });
+store.data[BEST] = '[7,20,null,null,50]'; // after load
+play(g, 1);
+assert.deepEqual(JSON.parse(store.data[BEST]), [7, 16, null, null, 50]);
+assert.deepEqual(g.json('best'), [7, 16, null, null, 50]);
+// another tab's record beats this solve: no write, in-memory best merged
+store.data[BEST] = '[3,16,null,null,50]';
+const sets = store.sets;
+play(g, 0);
+assert.equal(store.sets, sets);
+assert.deepEqual(g.json('best'), [3, 16, null, null, 50]);
+assert.match(g.els.status.textContent, /Record: 3 moves\.$/);
+
+// junk storage reads as null; junk entries read as null
+for (const junk of ['not json', '{}', '"abc"', '5', '[0,-2,1.5,"7",true]', 'null']) {
+  g = game({ localStorage: memStorage({ [BEST]: junk }) });
+  assert.deepEqual(g.json('best'), [null, null, null, null, null], junk);
+}
+g = game({ localStorage: memStorage({ [BEST]: '[4,"x",null,12]' }) });
+assert.deepEqual(g.json('best'), [4, null, null, 12, null]);
+// blocked or missing storage: all null, a solve still updates the in-memory best
+for (const globals of [{ localStorage: throwing }, {}]) {
+  g = game(globals);
+  assert.deepEqual(g.json('best'), [null, null, null, null, null]);
+  play(g, 0);
+  assert.equal(g.state().solved, true);
+  assert.deepEqual(g.json('best'), [6, null, null, null, null]);
+  assert.match(g.els.status.textContent, /New record!$/);
+}
+
+// every level plays through the page's own rules along the solver's path
+g = game({ localStorage: memStorage() });
+for (let i = 0; i < 5; i++) {
+  play(g, i);
+  assert.equal(g.state().solved, true, `level ${i + 1} solved in page`);
+  assert.equal(g.state().moves, OPTIMAL[i][0]);
+  assert.equal(g.state().pushes, pathPushes[i], `level ${i + 1} pushes match the solver`);
+}
+assert.deepEqual(g.json('best'), OPTIMAL.map(([m]) => m));
+
+console.log('boxpush: all tests passed');
