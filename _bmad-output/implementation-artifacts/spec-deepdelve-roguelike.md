@@ -5,7 +5,8 @@ created: '2026-12-04'
 status: 'done'
 baseline_revision: 'e08fee5ab963754f0292a0dd28fc295a0c055a2e'
 review_loop_iteration: 0
-followup_review_recommended: true
+followup_pass: true
+followup_review_recommended: false
 context: ['{project-root}/CLAUDE.md']
 warnings: ['oversized']
 deferred:
@@ -22,6 +23,20 @@ deferred:
       Review pass 1 (blind-hunter). The map is cartographer output linked from CLAUDE.md, so the fix edits an agent-context doc; a cartographer re-map refreshes it, as for earlier games.
     location: >-
       docs/CODEBASE_MAP.md
+    severity: low
+  - summary: >-
+      #log is a live region (role="log") whose whole text is rewritten with setText on every turn, so a screen reader may re-read the older lines each time instead of only the new one.
+    evidence: |-
+      Review pass 2 (edge-case-hunter, maybe-false). Replacing the text of a live region can announce the whole new text, but this depends on the browser and screen reader and was not run with one. Settle it by playing a few turns with NVDA or VoiceOver: only the newest line spoken means false. A fix would render one child element per message, or add a separate live region for the newest line.
+    location: >-
+      deepdelve.html render() setText('log', ...)
+    severity: medium (unverified)
+  - summary: >-
+      The map's Boxpush-style gotcha lists the names Deepdelve's tests read, but tests/test-deepdelve.mjs also reads manhattan and monstersTurn by name.
+    evidence: |-
+      Review pass 2 (edge-case-hunter). Renaming either breaks the tests with no warning in docs/CODEBASE_MAP.md. The map is an agent-context doc, so a cartographer re-map picks it up with the other drift items.
+    location: >-
+      docs/CODEBASE_MAP.md Gotchas
     severity: low
 ---
 
@@ -136,6 +151,47 @@ deferred:
   - `[false]` `[reject]` (intent) the inventory UI may mean a richer panel — the stretch asks for an inventory UI and one exists (Potion and Scroll buttons with counts, disabled at 0); sword and armor are applied on pickup per the contract.
   - `[low]` `[reject]` (intent) rendering is checked only through recorded canvas calls, not pixels — same as every canvas game here; the repo has no browser tests.
 
+### 2026-12-04 — Review pass (follow-up pass 2)
+- verdicts: 37 findings — high 0, medium 4, low 30, false 1, maybe-false 2
+- findings:
+  - `[maybe-false]` `[defer]` carried: (blind) Space on a focused New run button may also activate it (Firefox may fire the click on keyup) — same claim as pass 1's Space-on-a-focused-button row; still needs a real-browser check.
+  - `[medium]` `[reject]` carried: (blind) difficulty cliff, now measured with two bots (median death on floor 4) — pass 1 rejected the same claim: every number is in the contract, so a fix edits this build's spec. Left to the user.
+  - `[low]` `[reject]` carried: (blind) New run replays the same dungeon because the seed stays in `#seed` — the contract says R, New run and Enter start from the `#seed` value.
+  - `[low]` `[reject]` (blind) the same-keys replay test's 400 random keys never fight, pick up or descend — `Math.random` is pinned to one use by a source assertion, `gen` by the golden seed, and combat is pure arithmetic tested row by row; a pathing bot in the test is more than a direct correction.
+  - `[low]` `[reject]` (blind) NumLock-off numpad arrows do nothing and `DIRS` doubles as the monster step order — Boxpush looks keys up by `e.code` the same way and CLAUDE.md puts `onKey` on `e.code`; aliases would need `DIRS` split in two.
+  - `[low]` `[reject]` (blind) lit floor and remembered floor colours are close (1.5:1) — cosmetic; the lit/dim split is by colour and the pass 1 screenshot read fine; no stated contrast requirement for floor dots.
+  - `[low]` `[reject]` carried: (blind) phones are unplayable and the README says "touch for the buttons" — same as the pass 1 row; the wording matches Boxpush's and is true, and the contract forbids pointer movement.
+  - `[low]` `[reject]` (blind) duplicate announcements on death and descent from `#log` and `#status`, and a static canvas `aria-label` — a repeated line on two events is not a defect worth a second live-region design; the map is canvas-only in every canvas game here.
+  - `[low]` `[defer]` carried: (blind) stale map header, spec-tree line and `setText()` sentence — pass 1 deferred the same claims; the fix edits an agent-context doc.
+  - `[low]` `[reject]` (blind) no in-game legend or monster HP — not in the intent; a feature addition.
+  - `[low]` `[reject]` (blind) no saved deepest floor — the contract's Never list excludes a saved best.
+  - `[low]` `[reject]` (blind) `isKey` accepts `e.code` or `e.key`, so a Dvorak `p` (code `KeyR`) restarts the run — the contract says letter keys accept `e.key` like Boxpush, which has the same trade-off; the fix edits this build's spec.
+  - `[low]` `[reject]` (blind) the `Math.random` count assertion is brittle, and no tests for Shift R, other click targets or a button target — the count enforces the contract's "only `Math.random` use"; the other cases are already handled by existing branches.
+  - `[low]` `[reject]` (blind) no `?seed=` sharing — a feature addition.
+  - `[low]` `[patch]` (edge) a held Q or F repeats and spends every potion or scroll, each repeat giving monsters a turn — fixed: `else if (e.repeat) return;` before the Q and F branches; the test checks held F and Q change nothing, a held arrow still moves, and fresh presses work.
+  - `[low]` `[reject]` (edge) Dvorak `p` restarts via `KeyR` — same as the blind row; contract.
+  - `[low]` `[reject]` (edge) NumLock-off numpad arrows are not handled — same as the blind row; Boxpush convention.
+  - `[maybe-false]` `[defer]` (edge) rewriting `#log`'s text each turn may make screen readers re-read old lines — depends on the screen reader; settle by playing with NVDA or VoiceOver (deferred, medium unverified).
+  - `[low]` `[defer]` carried: (edge) the map's spec-tree line still says in-progress, no review pass — same claim as the pass 1 map-drift row.
+  - `[low]` `[defer]` carried: (edge) the map's `setText()` sentence omits Deepdelve — same claim as the pass 1 map-drift row.
+  - `[low]` `[defer]` (edge) the map's gotcha omits `manhattan` and `monstersTurn` from the names the tests read — agent-context doc; deferred with the map drift.
+  - `[false]` `[reject]` (edge) wall bumps, empty-item keys and stairs skip the monster turn, against the Approach — the contract states each of these takes no monster turn; the Approach sentence is a summary of the normal case.
+  - `[low]` `[reject]` (edge) the player's Bresenham line and a monster's own line can differ (about 1.3% of pairs) — the contract defines monster sight as the player's FOV; the fix edits this build's spec.
+  - `[medium]` `[patch]` (verification-gap) no test follows a plain step onto a free cell with a monster turn (mutant survives) — fixed: `#@...g...#`, ArrowRight, the goblin ends one tile closer.
+  - `[low]` `[patch]` (verification-gap) a monster stepping into a wall is not caught (mutant survives) — fixed: the goblin at `#.g.#` under a wall ends on `2*W+1`.
+  - `[low]` `[patch]` (verification-gap) reading a scroll is not shown to use a turn (mutant survives) — fixed: after F the troll and orc each step closer.
+  - `[low]` `[patch]` (verification-gap) the scroll's nearest rule is Euclidean but nothing tells it from Manhattan (mutant survives) — fixed: a monster at (+2,+2) is hit rather than one at (+3,0).
+  - `[medium]` `[patch]` (verification-gap) the New run button while dead is untested (mutant survives) — fixed: click `newrun` at hp -1, floor 3 gives floor 1, hp 20; the misleading "alive or dead" comment now says "while alive".
+  - `[low]` `[patch]` (verification-gap) Enter in `#seed` while dead is untested (mutant survives) — fixed: a dead hero, seed `fresh`, Enter starts a new run on that seed.
+  - `[low]` `[patch]` (verification-gap) the `e.key === '.'` wait fallback is never exercised alone — filed as defer, but the fix is one assertion on a change this story made; fixed: `{ code: 'Slash', key: '.' }` waits.
+  - `[low]` `[reject]` carried: (intent) the intent's expectations live in a real browser (focus, default actions, pixels, announcements) but the tests use stubs — same claim as the pass 1 canvas-calls row; the repo has no browser tests.
+  - `[low]` `[reject]` (intent) the golden seed pins an RNG draw order the intent leaves open — deliberate, from pass 1: the README promises a shared seed replays a dungeon.
+  - `[low]` `[reject]` (intent) tests click disabled buttons through the stub, which a browser would never dispatch — the handler's own `dead()` guard is what is tested; harmless.
+  - `[low]` `[reject]` (intent) items may land in room 0 or next to the start — the contract says distinct cells away from start, stairs and monsters, and the sweep checks exactly that.
+  - `[low]` `[defer]` carried: (intent) docs inside the diff are stale (spec-tree line, header counts) — same as the map-drift rows.
+  - `[low]` `[reject]` (intent) a killing player blow is one merged log line while a monster's lethal hit is two — each event adds the lines the contract lists; no wrong output.
+  - `[medium]` `[reject]` carried: (intent) balance has no test or play session, and the fixed numbers likely wall around floor 3–4 — same as the difficulty row above.
+
 ## Design Notes
 
 Seeding per floor (not one stream for the whole run) keeps floor 3 identical no matter how many turns floors 1–2 took; deterministic damage means the seed plus the key sequence fully replays a run, and tests need no RNG stubs. Monster vision reuses the player's FOV (line of sight is symmetric enough on this grid), so no per-monster ray casting.
@@ -174,3 +230,12 @@ function hash(s) { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.co
   - The implementer took one headless Firefox screenshot of the opening screen. Nobody played the game end to end in a browser.
 - **Residual risks:** balance has not been tested by play. The golden-seed checks lock in the current generation, so any intended generation change must update them. The working tree has an untracked `.idea/` from before the run, which was left alone.
 
+### Follow-up pass 2 (2026-12-04)
+
+- **Review findings:** 37 findings: 0 high, 4 medium, 30 low, 1 false, 2 maybe-false.
+  - Patched: 8 entries (2 medium: the free-cell step followed by a monster turn, New run while dead; 6 low). The only game change is one line: `deepdelve.html` ignores a held Q or F (`e.repeat`). The other seven are test additions in `tests/test-deepdelve.mjs`, each shown to fail on the mutant named in the review (monster turn after a step, monster stepping into a wall, scroll using a turn, Euclidean nearest, New run while dead, Enter in `#seed` while dead, the `.` wait fallback).
+  - Deferred: 2 new items (live-region rewrite of `#log`, medium unverified; map gotcha names, low). Four rows are carried deferrals from pass 1 (Space on a focused button, map drift).
+  - Rejected: the rest, with reasons in the triage log. Rows carried from pass 1 keep their verdicts. The two decisions left to the user are unchanged: New run reuses the seed in the field, and the difficulty likely walls around floor 3–4 (two naive bots died at a median of floor 4).
+- **Follow-up review recommended:** false. This pass patched no high, so the work has converged.
+- **Verification:** `for f in tests/test-*.mjs; do node "$f" || exit 1; done` -- all 17 suites pass after the patches (run by me).
+- **Residual risks:** the seed-field blur, the live `#log` region and Space on a focused button have never been run in a real browser or with a screen reader; balance has not been tested by play.

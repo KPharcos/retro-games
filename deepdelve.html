@@ -270,6 +270,7 @@ function onKey(e) {
   else if (dead()) return;
   else if (dir) move(...dir);
   else if (e.code === 'Space' || e.code === 'Period' || e.key === '.') monstersTurn();
+  else if (e.repeat) return; // a held Q or F mustn't spend every potion or scroll
   else if (isKey(e, 'Q')) quaff();
   else if (isKey(e, 'F')) readScroll();
   else return;

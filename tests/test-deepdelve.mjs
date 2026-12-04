@@ -269,6 +269,20 @@ g.setup([
 ]);
 g.key('Space');
 assert.deepEqual(g.json('lvl.monsters.map(m => m.at)'), [W + 2, W + 3]);
+// a plain step onto a free cell is followed by a monster turn
+g.setup(['##########', '#@...g...#', '##########']);
+g.key('ArrowRight');
+assert.equal(g.json('hero.at'), W + 2);
+assert.equal(g.json('lvl.monsters[0].at'), W + 4);
+// a key that types '.' waits, whatever its code
+g.setup(['##########', '#@...g...#', '##########']);
+g.key('Slash', { key: '.' });
+assert.equal(g.json('lvl.monsters[0].at'), W + 4);
+// a monster never steps into a wall: up (W+2) would be closer, but it's wall, so it goes left
+g.setup(['#####', '#@###', '#.g.#', '#####']);
+assert.ok(g.run(`vis.has(${2 * W + 2})`), 'the goblin is seen');
+g.key('Space');
+assert.equal(g.json('lvl.monsters[0].at'), 2 * W + 1);
 
 // ---- Attack ----
 g = game();
@@ -353,6 +367,38 @@ g.setup([
 g.run('hero.scrolls = 1');
 g.click('scroll');
 assert.deepEqual(g.json('lvl.monsters.map(m => [m.ch, m.hp])'), [['o', 4], ['T', 24]], 'list order breaks the tie');
+// nearest is Euclidean: the orc at (+2,+2) (8) beats the goblin at (+3,0) (9), though the goblin is nearer by Manhattan distance
+g.setup([
+  '##########',
+  '#@..g....#',
+  '#........#',
+  '#..o.....#',
+  '##########',
+]);
+assert.ok(g.run(`vis.has(${W + 4}) && vis.has(${3 * W + 3})`), 'both seen');
+g.run('hero.scrolls = 1');
+g.key('KeyF');
+assert.deepEqual(g.json('lvl.monsters.map(m => [m.ch, m.hp])'), [['g', 8], ['o', 4]]);
+// reading takes a turn: the troll steps closer
+g.setup(['#########', '#@..T...#', '#.o.....#', '#########']);
+g.run('hero.scrolls = 1');
+g.key('KeyF');
+assert.deepEqual(g.json('lvl.monsters.map(m => [m.ch, m.hp, m.at])'), [['T', 24, W + 3], ['o', 4, W + 2]]);
+// a held F or Q does nothing (nothing used, no turn); a held arrow still moves; fresh presses work
+g.setup(['#########', '#@....g.#', '#########']);
+g.run('hero.scrolls = 1; hero.potions = 1; hero.hp = 5; render()');
+{
+  const held = g.state();
+  g.key('KeyF', { repeat: true });
+  g.key('KeyQ', { repeat: true });
+  assert.deepEqual(g.state(), held, 'held F and Q');
+  g.key('ArrowRight', { repeat: true });
+  assert.equal(g.json('hero.at'), W + 2, 'held arrow');
+  g.key('KeyF');
+  assert.equal(g.json('hero.scrolls'), 0);
+  g.key('KeyQ');
+  assert.deepEqual(g.json('[hero.potions, hero.hp]'), [0, 15]);
+}
 // none visible: kept, no turn
 g.setup([
   '#######',
@@ -466,6 +512,15 @@ g.key('Space');
   g.key('KeyR');
   assert.deepEqual(g.json('[depth, hero.hp, hero.potions]'), [1, 20, 0]);
   assert.equal(g.els.status.textContent, 'Floor 1. Find the > stairs to go deeper.');
+  // the New run button while dead
+  g.run('hero.hp = -1; depth = 3; render()');
+  g.click('newrun');
+  assert.deepEqual(g.json('[depth, hero.hp]'), [1, 20]);
+  // Enter in the Seed field while dead
+  g.run('hero.hp = -1; depth = 3; render()');
+  g.els.seed.value = 'fresh';
+  g.key('Enter', { target: g.els.seed });
+  assert.deepEqual(g.json('[seed, depth, hero.hp]'), ['fresh', 1, 20]);
 }
 // two adjacent monsters: the first kills, the second doesn't hit a dead hero
 g = game();
@@ -477,7 +532,7 @@ assert.deepEqual(g.json('messages'), ['The goblin hits you for 3.', 'You die on 
 g.run('hero.hp = 0; render()');
 g.key('KeyP', { key: 'r' });
 assert.equal(g.json('hero.hp'), 20);
-// the New run button, alive or dead
+// the New run button while alive
 g.run('hero.hp = 3');
 g.click('newrun');
 assert.equal(g.json('hero.hp'), 20);
