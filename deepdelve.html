@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Deepdelve</title>
+    <style>
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            background-color: #12171d;
+            color: #e8ecf1;
+            font-family: Arial, sans-serif;
+        }
+        #game-container { width: min(964px, 96vw); padding: 12px 0; }
+        h1 { margin: 0 0 10px; font-size: 28px; letter-spacing: 2px; color: #e9b949; }
+        .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; font-size: 16px; }
+        input { font: inherit; width: 9em; padding: 4px 6px; border-radius: 6px; border: 1px solid #5d6b7a; background: #1d252e; color: #e8ecf1; }
+        button {
+            font: inherit; font-size: 14px; color: #12171d; background: #d9dee6;
+            border: 0; border-radius: 6px; padding: 6px 10px; cursor: pointer;
+        }
+        button:disabled { background: #5d6b7a; color: #1d252e; cursor: default; }
+        button:focus-visible, input:focus-visible { outline: 3px solid #e9b949; outline-offset: 2px; }
+        @media (forced-colors: active) {
+            button { border: 1px solid ButtonText; }
+            button:disabled { border-color: GrayText; }
+            button:focus-visible, input:focus-visible { outline-color: CanvasText; }
+        }
+        #hud { margin-bottom: 8px; font-size: 16px; }
+        canvas {
+            display: block;
+            width: 100%;
+            height: auto;
+            box-sizing: border-box;
+            border: 2px solid #3b4a5a;
+            background-color: #0b0f13;
+        }
+        #log { min-height: 100px; line-height: 20px; margin-top: 8px; font-size: 15px; white-space: pre-line; color: #c3ccd6; } /* five lines kept */
+        #status { min-height: 40px; line-height: 20px; margin-top: 8px; font-size: 16px; } /* two lines kept, so a wrap doesn't re-centre the page */
+        #hint { margin-top: 8px; font-size: 14px; color: #a7b1bd; }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <h1>Deepdelve</h1>
+        <div class="bar">
+            <label for="seed">Seed</label>
+            <input id="seed" maxlength="24" autocomplete="off" spellcheck="false">
+            <button id="newrun">New run</button>
+        </div>
+        <div id="hud"></div>
+        <canvas id="board" width="960" height="480" role="img" aria-label="Dungeon map seen from above, drawn in letters: @ is you, # walls, > stairs down, lowercase and capital letters monsters. The log below says what happens each turn"></canvas>
+        <div class="bar" style="margin: 8px 0 0">
+            <button id="potion">Potion (0)</button>
+            <button id="scroll">Scroll (0)</button>
+        </div>
+        <div id="log" role="log" aria-live="polite"></div>
+        <div id="status" aria-live="polite"></div>
+        <div id="hint">Arrows: move and attack · Space or .: wait · Q: drink potion · F: read scroll · R: new run · Enter in Seed: new run with that seed</div>
+    </div>
+
+<script>
+const W = 60, H = 30, RADIUS = 8;
+const TYPES = [
+  { ch: 'r', name: 'rat', hp: 4, atk: 2, def: 0 },
+  { ch: 'g', name: 'goblin', hp: 8, atk: 4, def: 1 },
+  { ch: 'o', name: 'orc', hp: 14, atk: 6, def: 2 },
+  { ch: 'T', name: 'troll', hp: 24, atk: 8, def: 3 },
+];
+const ITEM_NAMES = { '!': 'a potion', '?': 'a scroll', '/': 'a sword (+2 attack)', '[': 'armor (+1 defense)' };
+const DIRS = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
+
+// ---- pure rules: cells are y*W+x indexes; map[c] is 1 for wall, 0 for floor ----
+function mulberry32(a) {
+  return () => {
+    a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function hash(s) { // 32-bit FNV-1a over code points
+  let h = 2166136261;
+  for (const c of s) h = Math.imul(h ^ c.codePointAt(0), 16777619);
+  return h >>> 0;
+}
+
+const manhattan = (a, b) => Math.abs(a % W - b % W) + Math.abs(Math.floor(a / W) - Math.floor(b / W));
+const dist2 = (a, b) => (a % W - b % W) ** 2 + (Math.floor(a / W) - Math.floor(b / W)) ** 2;
+const centre = (r) => (r.y + (r.h >> 1)) * W + r.x + (r.w >> 1);
+const inRoom = (r, c) => c % W >= r.x && c % W < r.x + r.w && Math.floor(c / W) >= r.y && Math.floor(c / W) < r.y + r.h;
+
+// one floor of seed s; same (seed, floor) always gives the same result
+function gen(seed, floor) {
+  const rnd = mulberry32(hash(seed + '#' + floor));
+  const int = (a, b) => a + Math.floor(rnd() * (b - a + 1));
+  const map = new Array(W * H).fill(1), rooms = [];
+  const dig = (x, y) => { map[y * W + x] = 0; };
+  // ranges keep every room off the border with a wall between; rooms must not overlap or touch, corners included
+  for (let t = 0; rooms.length < 10 && (t < 60 || rooms.length < 2); t++) {
+    const w = int(5, 11), h = int(4, 7), x = int(2, W - 2 - w), y = int(2, H - 2 - h);
+    if (rooms.some(r => x <= r.x + r.w && r.x <= x + w && y <= r.y + r.h && r.y <= y + h)) continue;
+    rooms.push({ x, y, w, h });
+    for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++) dig(xx, yy);
+  }
+  for (let i = 1; i < rooms.length; i++) { // L-shaped tunnel from the previous room's centre
+    const a = centre(rooms[i - 1]), b = centre(rooms[i]);
+    const [ax, ay, bx, by] = [a % W, Math.floor(a / W), b % W, Math.floor(b / W)];
+    const cy = rnd() < 0.5 ? ay : by; // horizontal leg at ay (horizontal first) or at by (vertical first)
+    for (let x = Math.min(ax, bx); x <= Math.max(ax, bx); x++) dig(x, cy);
+    for (let y = Math.min(ay, by); y <= Math.max(ay, by); y++) dig(cy === ay ? bx : ax, y);
+  }
+  const start = centre(rooms[0]), stairs = centre(rooms[rooms.length - 1]);
+  const free = [];
+  for (let c = 0; c < W * H; c++) if (!map[c] && c !== start && c !== stairs) free.push(c);
+  const take = (ok) => { const opts = free.filter(ok), c = opts[Math.floor(rnd() * opts.length)]; free.splice(free.indexOf(c), 1); return c; };
+  const top = Math.min(3, Math.floor(floor / 2)), monsters = [];
+  for (let i = 0; i < Math.min(12, 3 + floor); i++) {
+    const type = TYPES[rnd() < 0.5 ? top : Math.max(0, top - 1)];
+    monsters.push({ ...type, hp: type.hp + floor - 1, atk: type.atk + Math.floor((floor - 1) / 3), at: take(c => !inRoom(rooms[0], c)) });
+  }
+  const items = [{ ch: '!', at: take(() => true) }];
+  for (const [ch, p] of [['!', 0.5], ['?', 0.5], ['/', 0.3], ['[', 0.3]]) if (rnd() < p) items.push({ ch, at: take(() => true) });
+  return { map, rooms, start, stairs, monsters, items };
+}
+
+// cells within RADIUS whose Bresenham line from `from` meets no wall before reaching them
+function fov(map, from) {
+  const seen = new Set(), fx = from % W, fy = Math.floor(from / W);
+  for (let y = Math.max(0, fy - RADIUS); y <= Math.min(H - 1, fy + RADIUS); y++) {
+    for (let x = Math.max(0, fx - RADIUS); x <= Math.min(W - 1, fx + RADIUS); x++) {
+      if ((x - fx) ** 2 + (y - fy) ** 2 > RADIUS * RADIUS) continue;
+      let cx = fx, cy = fy, err = Math.abs(x - fx) - Math.abs(y - fy), clear = true;
+      const dx = Math.abs(x - fx), dy = Math.abs(y - fy), sx = Math.sign(x - fx), sy = Math.sign(y - fy);
+      while (cx !== x || cy !== y) {
+        if ((cx !== fx || cy !== fy) && map[cy * W + cx]) { clear = false; break; }
+        const e2 = 2 * err;
+        if (e2 > -dy) { err -= dy; cx += sx; }
+        if (e2 < dx) { err += dx; cy += sy; }
+      }
+      if (clear) seen.add(y * W + x);
+    }
+  }
+  return seen;
+}
+
+// ---- game shell ----
+const $ = (id) => document.getElementById(id);
+let seed, depth, lvl, hero, seen, vis, messages;
+
+const dead = () => hero.hp <= 0;
+
+function log(s) {
+  messages.push(s);
+  if (messages.length > 5) messages.shift();
+}
+
+function reset() {
+  const input = $('seed');
+  seed = input.value.trim() || String(100000 + Math.floor(Math.random() * 900000));
+  input.value = seed;
+  hero = { hp: 20, max: 20, atk: 4, def: 1, potions: 0, scrolls: 0 };
+  messages = [];
+  enter(1);
+}
+
+function enter(n) {
+  depth = n;
+  lvl = gen(seed, n);
+  hero.at = lvl.start;
+  seen = new Set();
+  look();
+  log(n === 1 ? `Seed ${seed}. You enter floor 1.` : `You descend to floor ${n}.`);
+}
+
+function look() {
+  vis = fov(lvl.map, hero.at);
+  for (const c of vis) seen.add(c);
+}
+
+function strike(m, dmg, by) {
+  m.hp -= dmg;
+  if (m.hp <= 0) lvl.monsters.splice(lvl.monsters.indexOf(m), 1);
+  log(`${by} the ${m.name} for ${dmg}${m.hp <= 0 ? ', killing it' : ''}.`);
+}
+
+function move(dx, dy) {
+  const t = hero.at + dy * W + dx; // the border is all wall, so t stays on the grid
+  if (lvl.map[t]) return; // a wall bump takes no turn
+  const m = lvl.monsters.find(m => m.at === t);
+  if (m) strike(m, Math.max(1, hero.atk - m.def), 'You hit');
+  else {
+    hero.at = t;
+    if (t === lvl.stairs) return enter(depth + 1); // no monster turn on the way down
+    const i = lvl.items.findIndex(it => it.at === t);
+    if (i >= 0) {
+      const { ch } = lvl.items.splice(i, 1)[0];
+      if (ch === '/') hero.atk += 2;
+      else if (ch === '[') hero.def += 1;
+      else if (ch === '!') hero.potions++;
+      else hero.scrolls++;
+      log(`You pick up ${ITEM_NAMES[ch]}.`);
+    }
+    look();
+  }
+  monstersTurn();
+}
+
+function quaff() {
+  if (!hero.potions) return log('You have no potion.');
+  if (hero.hp >= hero.max) return log('You are already at full health.');
+  const n = Math.min(10, hero.max - hero.hp);
+  hero.hp += n;
+  hero.potions--;
+  log(`You drink a potion and heal ${n}.`);
+  monstersTurn();
+}
+
+function readScroll() {
+  if (!hero.scrolls) return log('You have no scroll.');
+  let target = null;
+  for (const m of lvl.monsters) if (vis.has(m.at) && (!target || dist2(m.at, hero.at) < dist2(target.at, hero.at))) target = m;
+  if (!target) return log('No monster in sight; you keep the scroll.');
+  hero.scrolls--;
+  strike(target, 10, 'The scroll blasts');
+  monstersTurn();
+}
+
+// a monster sees the player when the player sees it
+function monstersTurn() {
+  for (const m of lvl.monsters) {
+    if (dead()) return;
+    if (!vis.has(m.at)) continue;
+    const d = manhattan(m.at, hero.at);
+    if (d === 1) {
+      const dmg = Math.max(1, m.atk - hero.def);
+      hero.hp -= dmg;
+      log(`The ${m.name} hits you for ${dmg}.`);
+      if (dead()) log(`You die on floor ${depth}.`);
+      continue;
+    }
+    let to = -1, bestD = d;
+    for (const [dx, dy] of Object.values(DIRS)) {
+      const n = m.at + dy * W + dx;
+      if (lvl.map[n] || n === hero.at || lvl.monsters.some(o => o.at === n)) continue;
+      if (manhattan(n, hero.at) < bestD) { bestD = manhattan(n, hero.at); to = n; }
+    }
+    if (to >= 0) m.at = to;
+  }
+}
+
+const isKey = (e, letter) => e.code === 'Key' + letter || e.key === letter || e.key === letter.toLowerCase();
+
+function onKey(e) {
+  if (e.ctrlKey || e.altKey || e.metaKey) return;
+  if (e.target?.id === 'seed') { // typing a seed doesn't move the player
+    if (e.key !== 'Enter') return;
+    e.target.blur?.(); // hand the keys back to the game
+    reset();
+    return render();
+  }
+  const dir = DIRS[e.code];
+  if (dir || e.code === 'Space') e.preventDefault();
+  if (isKey(e, 'R')) { if (e.repeat) return; reset(); } // e.key too, so the labelled key works on other layouts
+  else if (dead()) return;
+  else if (dir) move(...dir);
+  else if (e.code === 'Space' || e.code === 'Period' || e.key === '.') monstersTurn();
+  else if (isKey(e, 'Q')) quaff();
+  else if (isKey(e, 'F')) readScroll();
+  else return;
+  render();
+}
+
+// ---- rendering (reads game state; writes only the canvas and the DOM) ----
+const CW = 960, CH = 480, CELL = 16;
+const COL = {
+  bg: '#0b0f13', dim: '#36424f', text: '#e8ecf1',
+  '#': '#8a97a6', '.': '#4f5d6c', '>': '#e9b949', '@': '#7fd1ae',
+  '!': '#f07a94', '?': '#b79cf5', '/': '#e8ecf1', '[': '#7fb2e0',
+  r: '#c9a27a', g: '#8fd46a', o: '#e8913f', T: '#ff6b5e',
+};
+
+const canvas = $('board'), ctx = canvas.getContext('2d');
+
+function setText(id, v) { const el = $(id); if (el.textContent !== v) el.textContent = v; }
+
+function render() {
+  ctx.fillStyle = COL.bg;
+  ctx.fillRect(0, 0, CW, CH);
+  ctx.font = `bold ${CELL}px monospace`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const items = new Map(lvl.items.map(it => [it.at, it.ch])), mons = new Map(lvl.monsters.map(m => [m.at, m.ch]));
+  for (const c of seen) { // one glyph per remembered cell; monsters only where seen now
+    const lit = vis.has(c);
+    let ch = lvl.map[c] ? '#' : '.';
+    if (c === lvl.stairs) ch = '>';
+    if (items.has(c)) ch = items.get(c);
+    if (lit && mons.has(c)) ch = mons.get(c);
+    if (c === hero.at) ch = '@';
+    ctx.fillStyle = lit ? COL[ch] : COL.dim;
+    ctx.fillText(ch, (c % W) * CELL + CELL / 2, Math.floor(c / W) * CELL + CELL / 2);
+  }
+  if (dead()) {
+    ctx.fillStyle = 'rgba(11, 15, 19, 0.8)';
+    ctx.fillRect(0, CH / 2 - 50, CW, 100);
+    ctx.fillStyle = COL.text;
+    ctx.font = 'bold 36px Arial';
+    ctx.fillText('You died', CW / 2, CH / 2 - 14);
+    ctx.font = '18px Arial';
+    ctx.fillText(`Floor ${depth} · press R for a new run`, CW / 2, CH / 2 + 24);
+  }
+
+  setText('hud', `Floor ${depth} · HP ${Math.max(0, hero.hp)}/${hero.max} · Atk ${hero.atk} · Def ${hero.def} · Seed ${seed}`);
+  setText('potion', `Potion (${hero.potions})`);
+  setText('scroll', `Scroll (${hero.scrolls})`);
+  $('potion').disabled = dead() || !hero.potions;
+  $('scroll').disabled = dead() || !hero.scrolls;
+  setText('log', messages.join('\n'));
+  setText('status', dead() ? `You died on floor ${depth}. Press R or New run to start again.` : `Floor ${depth}. Find the > stairs to go deeper.`);
+}
+
+document.addEventListener('keydown', onKey);
+document.addEventListener('click', (e) => {
+  const id = e.target?.id;
+  if (id === 'newrun') reset();
+  else if (dead()) return;
+  else if (id === 'potion') quaff();
+  else if (id === 'scroll') readScroll();
+  else return;
+  render();
+});
+reset();
+render();
+</script>
+</body>
+</html>

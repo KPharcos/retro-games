@@ -7,6 +7,7 @@ Small retro browser games. Each game is one self-contained HTML file with no bui
 | Boxpush | `boxpush.html` | An original box-pushing puzzle: push every box onto a goal across 5 levels, with move and push counters, full undo, restart, level select and a saved best move count per level (keyboard, or mouse / touch for the buttons) |
 | Bricklash | `bricklash.html` | An original brick-breaker: bounce the ball off the paddle to clear a 6x10 wall, with faster levels, wide-paddle and multi-ball power-ups and a saved best score (mouse, touch or keyboard) |
 | Crossline | `crossline.html` | An original noughts-and-crosses game on a 3x3 board against a computer that never loses a round played entirely with Easy off, with a Computer starts toggle, an Easy mode and a wins / losses / draws tally (mouse, touch or keyboard) |
+| Deepdelve | `deepdelve.html` | An original turn-based dungeon crawler on a 60x30 map: explore rooms by line of sight, bump monsters to fight, pick up potions, scrolls, swords and armor and take the stairs to harder floors; a seed replays the same dungeon (keyboard, or mouse / touch for the buttons) |
 | Driftrock | `driftrock.html` | An original line-art space shooter: steer a drifting ship on a wrapping screen and shoot rocks that split as they break, with growing waves, hyperspace, a shooting saucer and a saved best score (keyboard only) |
 | Dropfour | `dropfour.html` | An original four-in-a-row game on a 7x6 board against a computer that looks ahead with alpha-beta minimax, with three difficulties, a move history and undo (mouse, touch or keyboard) |
 | Echopad | `echopad.html` | An original repeat-the-pattern memory game: watch and hear a growing sequence on four tone pads, then play it back, with a Strict toggle and a saved best round (mouse, touch or keyboard) |
@@ -23,9 +24,9 @@ Small retro browser games. Each game is one self-contained HTML file with no bui
 
 ## Play
 
-Play online: [Boxpush](https://kpharcos.github.io/retro-games/boxpush.html) · [Bricklash](https://kpharcos.github.io/retro-games/bricklash.html) · [Crossline](https://kpharcos.github.io/retro-games/crossline.html) · [Driftrock](https://kpharcos.github.io/retro-games/driftrock.html) · [Dropfour](https://kpharcos.github.io/retro-games/dropfour.html) · [Echopad](https://kpharcos.github.io/retro-games/echopad.html) · [Gapwing](https://kpharcos.github.io/retro-games/gapwing.html) · [Lanehop](https://kpharcos.github.io/retro-games/lanehop.html) · [Minefield](https://kpharcos.github.io/retro-games/minefield.html) · [Molebop](https://kpharcos.github.io/retro-games/molebop.html) · [Pairflip](https://kpharcos.github.io/retro-games/pairflip.html) · [Rallyline](https://kpharcos.github.io/retro-games/rallyline.html) · [Snake](https://kpharcos.github.io/retro-games/snake.html) · [Stackfall](https://kpharcos.github.io/retro-games/stackfall.html) · [Twofold](https://kpharcos.github.io/retro-games/twofold.html) · [Wordfall](https://kpharcos.github.io/retro-games/wordfall.html)
+Play online: [Boxpush](https://kpharcos.github.io/retro-games/boxpush.html) · [Bricklash](https://kpharcos.github.io/retro-games/bricklash.html) · [Crossline](https://kpharcos.github.io/retro-games/crossline.html) · [Deepdelve](https://kpharcos.github.io/retro-games/deepdelve.html) · [Driftrock](https://kpharcos.github.io/retro-games/driftrock.html) · [Dropfour](https://kpharcos.github.io/retro-games/dropfour.html) · [Echopad](https://kpharcos.github.io/retro-games/echopad.html) · [Gapwing](https://kpharcos.github.io/retro-games/gapwing.html) · [Lanehop](https://kpharcos.github.io/retro-games/lanehop.html) · [Minefield](https://kpharcos.github.io/retro-games/minefield.html) · [Molebop](https://kpharcos.github.io/retro-games/molebop.html) · [Pairflip](https://kpharcos.github.io/retro-games/pairflip.html) · [Rallyline](https://kpharcos.github.io/retro-games/rallyline.html) · [Snake](https://kpharcos.github.io/retro-games/snake.html) · [Stackfall](https://kpharcos.github.io/retro-games/stackfall.html) · [Twofold](https://kpharcos.github.io/retro-games/twofold.html) · [Wordfall](https://kpharcos.github.io/retro-games/wordfall.html)
 
-You can also clone the repo and open `boxpush.html`, `bricklash.html`, `crossline.html`, `driftrock.html`, `dropfour.html`, `echopad.html`, `gapwing.html`, `lanehop.html`, `minefield.html`, `molebop.html`, `pairflip.html`, `rallyline.html`, `snake.html`, `stackfall.html`, `twofold.html` or `wordfall.html` in a browser.
+You can also clone the repo and open `boxpush.html`, `bricklash.html`, `crossline.html`, `deepdelve.html`, `driftrock.html`, `dropfour.html`, `echopad.html`, `gapwing.html`, `lanehop.html`, `minefield.html`, `molebop.html`, `pairflip.html`, `rallyline.html`, `snake.html`, `stackfall.html`, `twofold.html` or `wordfall.html` in a browser.
 
 ### Boxpush controls
 
@@ -65,6 +66,25 @@ You are X, the computer is O. Three marks in a row, column or diagonal win the r
 Crossline is DOM-based and turn-based: each cell is a `<button>`, there is no canvas and no animation loop. Each cell has a label with its row, column, mark and, when it is part of the winning line, that too, and `#status` names the computer's move and the result.
 
 Crossline needs a browser from about 2022 or later (it uses `?.`, `aspect-ratio`, `min()` and `:focus-visible`).
+
+### Deepdelve controls
+
+| Input | Action |
+|---|---|
+| ← / → / ↑ / ↓ | Move one tile; into a monster attacks it, onto an item picks it up, onto `>` goes down a floor |
+| Space / . | Wait a turn |
+| Q / Potion button | Drink a potion: heal 10, up to your maximum HP |
+| F / Scroll button | Read a scroll: 10 damage to the nearest monster you can see |
+| R / New run button | Start a new run from the seed in the Seed field; held R doesn't repeat |
+| Enter in the Seed field | Start a new run with that seed |
+
+You are `@` on a 60x30 map of rooms and corridors. You see up to 8 tiles in straight lines; tiles you have seen stay on the map, dimmed, but monsters are only shown where you can see them now. Walls are `#`, floor `.`, the stairs down `>`, potions `!`, scrolls `?`, swords `/` and armor `[`; monsters are letters: `r` rat, `g` goblin, `o` orc, `T` troll. You start with 20 HP, attack 4 and defense 1. A hit does attack minus defense, at least 1. A sword gives +2 attack and armor +1 defense at once; potions and scrolls are kept until used. A monster you can see can see you: it steps closer or, when next to you, attacks. Monsters you can't see stay put. Each floor has more and tougher monsters. Walking into a wall, a potion at full HP and a scroll with no monster in sight take no turn. Taking the stairs keeps your stats and items. The last 5 messages are shown under the map. At 0 HP the run ends and the status line names the floor you reached. There is no score and nothing is saved.
+
+The same seed always builds the same floors, and since combat has no randomness, the same seed and the same keys replay the same run. A blank Seed field gets a random 6-digit seed. Keys typed in the Seed field don't move you. Keys held with Ctrl, Alt or Meta are ignored. The key in the QWERTY Q, F or R position and any key that types q, f or r both work.
+
+Deepdelve is turn-based on a canvas, like Boxpush: there is no animation loop, and each key or button press redraws the map.
+
+Deepdelve needs a browser from about 2022 or later (it uses `:focus-visible`, `?.` and `min()`).
 
 ### Driftrock controls
 
@@ -245,7 +265,7 @@ Wordfall needs a browser from about 2020 or later (it uses `??` and Unicode prop
 The tests need Node 18+ and nothing else:
 
 ```sh
-node tests/test-boxpush.mjs && node tests/test-bricklash.mjs && node tests/test-crossline.mjs && node tests/test-driftrock.mjs && node tests/test-dropfour.mjs && node tests/test-echopad.mjs && node tests/test-gapwing.mjs && node tests/test-lanehop.mjs && node tests/test-minefield.mjs && node tests/test-molebop.mjs && node tests/test-pairflip.mjs && node tests/test-rallyline.mjs && node tests/test-snake.mjs && node tests/test-stackfall.mjs && node tests/test-twofold.mjs && node tests/test-wordfall.mjs
+node tests/test-boxpush.mjs && node tests/test-bricklash.mjs && node tests/test-crossline.mjs && node tests/test-deepdelve.mjs && node tests/test-driftrock.mjs && node tests/test-dropfour.mjs && node tests/test-echopad.mjs && node tests/test-gapwing.mjs && node tests/test-lanehop.mjs && node tests/test-minefield.mjs && node tests/test-molebop.mjs && node tests/test-pairflip.mjs && node tests/test-rallyline.mjs && node tests/test-snake.mjs && node tests/test-stackfall.mjs && node tests/test-twofold.mjs && node tests/test-wordfall.mjs
 ```
 
 `tests/harness.mjs` loads a game's inline `<script>` into `node:vm` with a stub DOM, so the tests can drive game state and key presses directly. GitHub Actions (`.github/workflows/test.yml`) runs every `tests/test-*.mjs` on pushes to `main` and on pull requests.
@@ -261,7 +281,7 @@ Copy the shape of `gapwing.html`:
 - a `requestAnimationFrame` loop
 - if it has a points score, a best saved in `localStorage` under `<name>-best`, re-read before saving and shown at game over and in `#status`
 
-A turn-based game like `twofold.html` (DOM) or `boxpush.html` (canvas) may skip `step(dt)` and the loop: its moves update state and call `render()` directly. Twofold's slides are CSS transitions; Boxpush has no animation.
+A turn-based game like `twofold.html` (DOM) or `boxpush.html` and `deepdelve.html` (canvas) may skip `step(dt)` and the loop: its moves update state and call `render()` directly. Twofold's slides are CSS transitions; Boxpush and Deepdelve have no animation.
 
 Then add a `tests/test-<name>.mjs` that calls `load('../<name>.html')` from `tests/harness.mjs`. Wherever games are listed (this README, `CLAUDE.md`, the codebase map), add the new one in alphabetical order. See [docs/CODEBASE_MAP.md](docs/CODEBASE_MAP.md) for the full layout.
 
