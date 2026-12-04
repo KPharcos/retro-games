@@ -117,6 +117,7 @@ assert.notDeepEqual(g.json('gen("abc", 1)').map, g.json('gen("abc", 2)').map);
 
 // ---- Sweep: 200 seeds x floors 1-8 ----
 const TYPES = g.json('TYPES');
+assert.deepEqual(g.json('TYPES.map(t => [t.ch, t.hp, t.atk, t.def])'), [['r', 4, 2, 0], ['g', 8, 4, 1], ['o', 14, 6, 2], ['T', 24, 8, 3]]);
 const tier = { r: 0, g: 1, o: 2, T: 3 };
 const xy = (c) => [c % W, Math.floor(c / W)];
 for (let s = 0; s < 200; s++) {
@@ -226,6 +227,7 @@ g = game();
   assert.deepEqual(at(W + 3), ['>' + COL['>']]);
   assert.deepEqual(at(W + 4), ['[' + COL['[']]);
   assert.deepEqual(at(W + 6), ['r' + COL.r]);
+  assert.deepEqual(at(1), ['#' + COL['#']], 'lit wall above the hero');
 }
 
 // ---- Wall bump ----
@@ -241,6 +243,21 @@ g.setup([
   assert.deepEqual(g.state(), before, 'wall bump: no move, no monster turn, no log');
   g.key('ArrowLeft');
   assert.deepEqual(g.state(), before);
+}
+
+// ---- Open-floor steps: each arrow from the centre, and a NumLock-off numpad arrow (code Numpad8, key ArrowUp) ----
+{
+  const room = ['#####', '#...#', '#.@.#', '#...#', '#####'], c = 2 * W + 2;
+  for (const [k, d] of [['ArrowUp', -W], ['ArrowDown', W], ['ArrowLeft', -1], ['ArrowRight', 1]]) {
+    g.setup(room);
+    g.key(k);
+    assert.equal(g.json('hero.at'), c + d, k);
+  }
+  g.setup(room);
+  const p = g.prevented();
+  g.key('Numpad8', { key: 'ArrowUp' });
+  assert.equal(g.json('hero.at'), c - W, 'numpad arrow');
+  assert.equal(g.prevented(), p + 1, 'numpad arrow prevented');
 }
 
 // ---- Chase: visible monster closes in; unseen one stays ----
@@ -300,8 +317,13 @@ g.key('ArrowRight');
 assert.equal(g.json('lvl.monsters.length'), 0);
 assert.equal(g.json('messages.at(-1)'), 'You hit the goblin for 3, killing it.');
 assert.equal(g.json('hero.hp'), 14);
+// a monster left on exactly 0 hp dies
+g.setup(['#####', '#@r.#', '#####']);
+g.key('ArrowRight');
+assert.equal(g.json('lvl.monsters.length'), 0);
+assert.equal(g.json('messages.at(-1)'), 'You hit the rat for 4, killing it.');
 // damage is at least 1
-g.run('hero.def = 10; hero.atk = 1');
+g.run('hero.def = 10; hero.atk = 1; hero.hp = 14');
 g.setup(['#####', '#@o.#', '#####']);
 g.key('ArrowRight');
 assert.equal(g.json('lvl.monsters[0].hp'), 13);
@@ -316,6 +338,11 @@ assert.deepEqual(g.json('messages'), ['You pick up a sword (+2 attack).', 'You p
 assert.equal(g.els.potion.textContent, 'Potion (1)');
 assert.equal(g.els.scroll.textContent, 'Scroll (1)');
 assert.ok(!g.els.potion.disabled && !g.els.scroll.disabled);
+// a pickup step is followed by a monster turn: the goblin three tiles off closes in
+g.setup(['########', '#@/.g..#', '########']);
+g.key('ArrowRight');
+assert.equal(g.json('lvl.items.length'), 0);
+assert.equal(g.json('lvl.monsters[0].at'), W + 3);
 
 // ---- Potion ----
 g = game();
@@ -340,6 +367,12 @@ assert.ok(g.els.potion.disabled);
 g.run('hero.potions = 1; hero.hp = 1; render()');
 g.key('KeyA', { key: 'q' });
 assert.equal(g.json('hero.hp'), 11);
+// and a key that types f reads a scroll
+g.setup(['#######', '#@..g.#', '#######']);
+g.run('hero.scrolls = 1');
+g.key('KeyA', { key: 'f' });
+assert.equal(g.json('hero.scrolls'), 0);
+assert.equal(g.json('messages.at(-1)'), 'The scroll blasts the goblin for 10, killing it.');
 
 // ---- Scroll: nearest visible monster, ties by list order; none in sight keeps it ----
 g = game();
@@ -358,7 +391,7 @@ g.key('KeyF');
 assert.deepEqual(g.json('lvl.monsters.map(m => m.hp)'), [24, 4, 8], 'orc at 2 is hit before the troll at 4');
 assert.equal(g.json('hero.scrolls'), 1);
 assert.equal(g.json('messages.at(-1)'), 'The scroll blasts the orc for 10.');
-// tie: troll and orc both at distance 2, troll listed first
+// tie: orc and troll both at distance 2; setup lists monsters in row-scan order, so the orc is listed first
 g.setup([
   '#########',
   '#.o.@.T.#',
@@ -442,7 +475,7 @@ g.key('ArrowRight');
   assert.notDeepEqual(g.json('lvl.monsters'), fresh.monsters);
 }
 g = game('abc');
-// floor 3 is the same whatever happened on floors 1-2
+// entering floor 3 from a fresh game builds exactly gen(seed, 3)
 g.run('enter(3)');
 assert.deepEqual(g.json('lvl'), game('abc').json('gen("abc", 3)'));
 
@@ -472,17 +505,21 @@ g.setup([
   '#@...............................g#',
   '##################################',
 ]);
+assert.ok(!g.json(`seen.has(${W + 10})`), 'x=10 is beyond sight at the start');
 for (let i = 0; i < 20; i++) g.key('ArrowRight');
 {
   const COL = g.json('COL'), heroAt = g.json('hero.at');
   assert.ok(g.json('seen.has(61)'), 'start cell still remembered');
   assert.ok(!g.json('vis.has(61)'));
+  assert.ok(g.json(`seen.has(${W + 10}) && !vis.has(${W + 10})`), 'revealed mid-walk, now out of view');
   g.run('lvl.monsters[0].at = 62'); // a monster on a remembered, unseen cell
   g.texts.length = 0;
   g.run('render()');
   const at = (c) => g.texts.filter(t => t[2] === (c % W) * 16 + 8 && t[3] === Math.floor(c / W) * 16 + 8);
   assert.deepEqual(at(62).map(t => t[0] + t[1]), ['.' + COL.dim], 'dim floor, no monster');
   assert.deepEqual(at(61).map(t => t[0] + t[1]), ['.' + COL.dim]);
+  assert.deepEqual(at(W + 10).map(t => t[0] + t[1]), ['.' + COL.dim], 'revealed mid-walk, drawn dim');
+  assert.deepEqual(at(1).map(t => t[0] + t[1]), ['#' + COL.dim], 'remembered wall drawn dim');
   assert.deepEqual(at(heroAt).map(t => t[0] + t[1]), ['@' + COL['@']]);
   // unseen monster didn't move
   g.key('Space');

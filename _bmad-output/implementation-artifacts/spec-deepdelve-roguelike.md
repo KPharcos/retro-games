@@ -38,6 +38,14 @@ deferred:
     location: >-
       docs/CODEBASE_MAP.md Gotchas
     severity: low
+  - summary: >-
+      docs/CODEBASE_MAP.md says the #log live region announces hits, pickups and damage; that has not been checked with a screen reader, so the sentence states an unverified behaviour as fact.
+    evidence: |-
+      Review pass 3 (blind-hunter). The map is agent-context linked from CLAUDE.md, so the fix edits an agent-context doc; a cartographer re-map or a manual edit qualifies the sentence, as for the other map drift items.
+    location: >-
+      docs/CODEBASE_MAP.md Accessibility row
+    severity: low
+
 ---
 
 <intent-contract>
@@ -192,6 +200,74 @@ deferred:
   - `[low]` `[reject]` (intent) a killing player blow is one merged log line while a monster's lethal hit is two — each event adds the lines the contract lists; no wrong output.
   - `[medium]` `[reject]` carried: (intent) balance has no test or play session, and the fixed numbers likely wall around floor 3–4 — same as the difficulty row above.
 
+### 2026-12-04 — Review pass (follow-up pass 3)
+- verdicts: 63 findings — high 0, medium 6, low 47, false 6, maybe-false 4
+- note: duplicate findings from different layers keep their own rows and share the route of their group partner (rows 31/56, 32/49, 33/50, 24/35/48/55, 37/63, 47/57, 51/52).
+- findings:
+  - `[low]` `[patch]` (blind) README FOV "up to 8 tiles in straight lines" overstates diagonal reach — sight is a radius-8 circle; the blind's probe saw (+5,+5) at 7.07 and not (+6,+6) at 8.49 — fixed: clause reworded to "every tile within a radius of 8 that has a clear line of sight".
+  - `[low]` `[reject]` (blind) carried: touch wording and no limits line for the buttons — pass 2 row: the wording matches Boxpush's and is true (only the buttons take touch), and the contract forbids pointer movement on the map.
+  - `[false]` `[reject]` (blind) Deepdelve's README Play link 404s until merge — the link follows the Pages pattern of every game and resolves once main deploys; the change itself is not wrong.
+  - `[low]` `[reject]` (blind) held Q and F being ignored is not in the README — a documentation detail; each control row is correct for a press.
+  - `[low]` `[reject]` (blind) New run drops the current run with no confirm, and the README doesn't say the run is lost — the contract says R, New run and Enter start a new run at any time and specifies no confirm; the README row says it starts a new run.
+  - `[low]` `[reject]` (blind) carried: Dvorak 'p' (code KeyR) restarts the run — pass 2 row: the contract says letter keys accept e.key like Boxpush, which has the same trade-off.
+  - `[low]` `[reject]` (blind) README gives no caveat that a generator or balance change alters old seeds — the golden-seed test and the spec's residual risks already record it; a README caveat is not a defect fix.
+  - `[false]` `[reject]` (blind) spec `status: in-review` and `review_loop_iteration: 0` while two passes are logged — status is this run's own state, set to done at finalize; review_loop_iteration counts bad_spec loopbacks, and none has happened.
+  - `[low]` `[reject]` (blind) spec deferred item 1 says Space or Enter may double-act — Enter is not a game key on a focused button (onKey handles Enter only inside #seed), so the claim overstates; the fix edits this build's spec, so it is rejected and noted in residual risks.
+  - `[low]` `[reject]` (blind) spec says R, New run and Enter restart "at any time", but R typed in #seed is text — the fix would edit the spec; the code follows the contract's rule that keys typed in #seed are text (see row 54).
+  - `[low]` `[reject]` (blind) carried: spec says items only away from start, but items can land in room 0 — pass 2 row.
+  - `[low]` `[reject]` (blind) spec Code Map line references point at Boxpush lines — planning-time pointers; the fix edits the spec.
+  - `[false]` `[reject]` (blind) spec Spec Change Log is empty although behaviour changed — the log records bad_spec loopbacks only, and none happened; the later changes were code and test patches.
+  - `[low]` `[reject]` (blind) Auto Run counts in passes 1–2 don't match the triage rows — record arithmetic; the fix edits the spec; this pass's counts are in its Auto Run Result, and the earlier summary counts are left as written and noted in residual risks.
+  - `[false]` `[reject]` (blind) follow-up rule flips between passes — pass 2 was a follow-up pass, so the workflow rule applies: true only if a high is patched; pass 2 patched no high, so false was correct.
+  - `[low]` `[reject]` (blind) browser checks are marked Optional though they are the only check for the seed blur, the live log and Space — the fix edits the spec's verification text; the checks stay listed as residual risk.
+  - `[medium]` `[reject]` (blind) carried: the difficulty cliff, now with troll numbers — pass 2 row: every number is in the contract, so a fix edits this build's spec; left to the user.
+  - `[low]` `[reject]` (blind) "two naive bots died at a median of floor 4" cannot be re-run from the repo — the bot scripts were in scratch, not the repo; the fix edits the spec; noted in residual risks.
+  - `[low]` `[reject]` (blind) carried: spec's "line of sight is symmetric enough" has no figure — pass 2 row: monster sight uses the player's FOV by contract; the asymmetry is about 1.3% of pairs.
+  - `[low]` `[reject]` (blind) I/O matrix lacks no-potion and no-scroll rows — the matrix is the contract, so the fix edits it; the behaviour (log, no turn) is in the tests.
+  - `[low]` `[patch]` (blind) `maxlength="24"` silently truncates a longer typed seed, which then builds a different dungeon — fixed: attribute removed; no test expected it.
+  - `[low]` `[patch]` (blind) canvas aria-label reads "lowercase and capital letters monsters" and omits the item glyphs — fixed: "are" added and `! potion, ? scroll, / sword, [ armor` listed.
+  - `[low]` `[reject]` (blind) monsters can step onto the stairs and hide the `>` — the contract's monster step excludes only walls, monsters and the player, so stairs are a free neighbour; changing it edits the contract.
+  - `[low]` `[reject]` (blind) wait keys repeat while held, unlike Q and F — a held wait is like a held arrow walking; only item keys spend resources, and Q and F are guarded (pass 2); see row 24.
+  - `[low]` `[defer]` (blind) carried: map header says 58 tracked files and last mapped 2026-12-03 — map drift in an agent-context doc.
+  - `[low]` `[defer]` (blind) carried: map tree says the spec is in-progress with no review pass — map drift.
+  - `[low]` `[defer]` (blind) the map's Accessibility row states that hits, pickups and damage are announced — not checked with a screen reader; new deferred item.
+  - `[low]` `[defer]` (blind) carried: map setText() convention sentence omits Deepdelve's DOM writes — map drift.
+  - `[low]` `[defer]` (blind) carried: map gotcha omits the test-read names manhattan and monstersTurn — map drift.
+  - `[low]` `[reject]` (blind) carried: map gotcha should note devicePixelRatio blur on HiDPI — pass 2 row: the fixed 960x480 backing store is part of the layout row, judged not a defect.
+  - `[low]` `[patch]` (blind) test comment "troll listed first" is wrong — setup lists the orc first; fixed: comment says the orc is listed first; assertion unchanged.
+  - `[low]` `[patch]` (blind) test comment "floor 3 is the same whatever happened on floors 1-2" overstates — the test enters floor 3 on a fresh game; fixed: comment says what is checked; assertion unchanged.
+  - `[low]` `[patch]` (blind) the "damage is at least 1" block expects hp 13 only because hp 14 carries over from the attack block — fixed: `hero.hp = 14` set in that block.
+  - `[low]` `[patch]` (edge) NumLock-off numpad arrows (code Numpad8, key ArrowUp) do nothing and aren't prevented, because onKey looks up DIRS by e.code only — fixed: `DIRS[e.code] || DIRS[e.key]`, with a test that the numpad arrow moves the hero and is prevented. Boxpush has the same gap; it is outside this story.
+  - `[low]` `[reject]` (edge) held Space or Period spend a monster turn on each repeat — same claim as row 24; design.
+  - `[maybe-false]` `[defer]` (edge) carried: Space on a focused button may both wait and activate the button — pass 1 row; needs a browser check.
+  - `[maybe-false]` `[defer]` (edge) carried: rewriting #log's whole text in a live region may re-announce older lines — pass 2 row; needs a screen reader check.
+  - `[false]` `[reject]` (edge) carried: the Approach says every action gives monsters a turn, but wall bumps, full-HP potions, empty Q/F and stairs take none — the I/O matrix states those exceptions and governs; pass 2 row.
+  - `[medium]` `[patch]` (verification-gap) arrows Up, Down and Left never moved the hero onto open floor in the tests, so a flipped ArrowDown vector passed — fixed: one open-floor step per arrow from a 3x3 room's centre, asserting -W, +W, -1 and +1. Pre-verified by the layer.
+  - `[low]` `[patch]` (verification-gap) TYPES stats are not pinned, so a rat, orc or troll stat change passed — fixed: literal table assertion.
+  - `[low]` `[patch]` (verification-gap) a monster left at exactly 0 hp is untested — fixed: a rat (4 hp) killed by 4 damage leaves no monsters; the log line is asserted.
+  - `[low]` `[reject]` (verification-gap) the setText write-on-change guard is untested — the guard is in place and correct; a write counter in the stub is more than a direct correction; the claim rests only on a map sentence.
+  - `[medium]` `[patch]` (verification-gap) cells first revealed during a walk are never checked as remembered — fixed: a cell first seen mid-walk is in seen, out of view and drawn dim; a remembered wall is drawn dim.
+  - `[medium]` `[patch]` (verification-gap) a pickup step gets no monster turn in the tests — fixed: stepping onto a sword with a goblin three tiles along the row moves the goblin one tile closer.
+  - `[low]` `[patch]` (verification-gap) the F key's e.key fallback is untested — fixed: KeyA with key `f` reads a scroll, mirroring the Q test.
+  - `[medium]` `[patch]` (verification-gap) rendered walls are never asserted — fixed: a lit wall is drawn as `#` in COL['#']; a remembered wall is drawn in COL.dim.
+  - `[low]` `[reject]` (verification-gap) item and tier rates are pinned only by the golden seed — a rate check needs a counting loop with tolerance, and the drift is balance-only; the golden pin already catches draw-order changes.
+  - `[low]` `[reject]` (verification-gap) held Space and Period repeat turns — same claim as row 24; design.
+  - `[low]` `[patch]` (verification-gap) the floor-3 comment overstates what the test checks — fixed: same as row 32.
+  - `[low]` `[patch]` (verification-gap) the hp 13 expectation depends on the attack block's state — fixed: same as row 33.
+  - `[low]` `[reject]` (verification-gap) carried: the replay test never reaches combat, pickup or stairs — pass 2 row: a pathing bot is more than a direct correction; combat determinism rests on the Math.random count and the pure arithmetic.
+  - `[low]` `[reject]` (intent) carried: the replay row's 400 keys never reach combat — same as row 51.
+  - `[low]` `[reject]` (intent) carried: items may land in room 0 — pass 2 row; the contract's "away from start" rule is met by the start cell rule and the sweep.
+  - `[low]` `[reject]` (intent) R typed in the Seed field does nothing; the other reading would restart the run mid-typing, so a seed containing r could not be typed — the contract's "keys typed into #seed don't move the player" and the need to type seeds select the text reading; not an intent gap.
+  - `[low]` `[reject]` (intent) held Space and Period repeat — same claim as row 24; design.
+  - `[low]` `[patch]` (intent) the scroll-tie test's comment names the troll first — same defect as row 31; the orc is listed first.
+  - `[low]` `[reject]` (intent) item chances are not asserted directly — same claim as row 47.
+  - `[medium]` `[reject]` (intent) carried: balance — no play test and numbers are fixed; pass 2 row.
+  - `[false]` `[reject]` (intent) focus stays in #seed after Enter, so game keys stay swallowed — blur() removes focus from the field in every browser, and the next keydown targets the page; the test checks the call, and the DOM behaviour is standard.
+  - `[maybe-false]` `[defer]` (intent) carried: Space on a focused button — pass 1 row.
+  - `[low]` `[reject]` (intent) carried: disabled buttons are clicked through the stub — pass 2 row; the handler's dead() guard is what is tested.
+  - `[low]` `[reject]` (intent) carried: the death banner and dimming are checked as recorded canvas calls, not pixels — pass 1 row; the repo has no browser tests.
+  - `[maybe-false]` `[defer]` (intent) carried: #log live-region re-reads — same as row 37.
+
 ## Design Notes
 
 Seeding per floor (not one stream for the whole run) keeps floor 3 identical no matter how many turns floors 1–2 took; deterministic damage means the seed plus the key sequence fully replays a run, and tests need no RNG stubs. Monster vision reuses the player's FOV (line of sight is symmetric enough on this grid), so no per-monster ray casting.
@@ -239,3 +315,23 @@ function hash(s) { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.co
 - **Follow-up review recommended:** false. This pass patched no high, so the work has converged.
 - **Verification:** `for f in tests/test-*.mjs; do node "$f" || exit 1; done` -- all 17 suites pass after the patches (run by me).
 - **Residual risks:** the seed-field blur, the live `#log` region and Space on a focused button have never been run in a real browser or with a screen reader; balance has not been tested by play.
+
+### Follow-up pass 3 (2026-12-04)
+
+- **Summary:** Pass 3 fixed one real defect (NumLock-off numpad arrows did nothing), stopped `#seed` from silently truncating long seeds, fixed the canvas label's grammar and item glyphs, and closed the test gaps the reviewers found by mutation: each arrow on open floor, the stat table, a kill at exactly 0 hp, cells first revealed during a walk, a pickup's monster turn, the F key on other layouts, and walls in the render. Two test comments were wrong or overstated; they now say what the tests check.
+- **Files changed (whole change since baseline):**
+  - `deepdelve.html` -- numpad arrow fallback in `onKey`; `maxlength` removed from `#seed`; canvas `aria-label` corrected.
+  - `tests/test-deepdelve.mjs` -- the new checks above; two comments corrected; one hp setup made explicit.
+  - `README.md` -- the FOV sentence now names a radius-8 circle with a clear line of sight.
+  - `_bmad-output/implementation-artifacts/spec-deepdelve-roguelike.md` -- this spec.
+- **Review findings, pass 3:** 63 rows: 0 high, 6 medium, 47 low, 6 false, 4 maybe-false.
+  - Patched: 17 rows in 14 fixes (three pairs of duplicate findings share a fix).
+  - Deferred: 9 rows, one new (the map's Accessibility row) and eight carried from earlier passes; no carried item was re-deferred.
+  - Rejected: 37 rows, with reasons in the triage log. Two calls are mine and easy to reverse: held wait keys repeat, as held arrows do (rows 24, 35, 48, 55); and R typed into the Seed field is text, not a restart (row 54).
+- **Follow-up review recommended:** false. On a follow-up pass the workflow recommends another review only when a high is patched, and this pass patched none.
+- **Verification:** `for f in tests/test-*.mjs; do node "$f" || exit 1; done` -- all 17 suites pass after the patches (run by me). No browser or screen-reader check was run.
+- **Residual risks:**
+  - Still unverified in a real browser or with a screen reader: focus after Enter in the Seed field, Space on a focused button, live-log announcements, and the numpad fallback on real hardware.
+  - Balance has not been tested by play. The difficulty cliff is the contract's own numbers.
+  - Record slips left as written, because a spec edit is not a patch here: deferred item 1 says Enter may double-act, but only Space does (row 9); the bot figures can't be re-run from the repo (row 18); the pass 1 summary counts don't match its triage rows (row 14).
+  - Boxpush has the same numpad-arrow gap. It is a separate game and was not changed.

@@ -49,11 +49,11 @@
         <h1>Deepdelve</h1>
         <div class="bar">
             <label for="seed">Seed</label>
-            <input id="seed" maxlength="24" autocomplete="off" spellcheck="false">
+            <input id="seed" autocomplete="off" spellcheck="false">
             <button id="newrun">New run</button>
         </div>
         <div id="hud"></div>
-        <canvas id="board" width="960" height="480" role="img" aria-label="Dungeon map seen from above, drawn in letters: @ is you, # walls, > stairs down, lowercase and capital letters monsters. The log below says what happens each turn"></canvas>
+        <canvas id="board" width="960" height="480" role="img" aria-label="Dungeon map seen from above, drawn in letters: @ is you, # walls, > stairs down, ! potion, ? scroll, / sword, [ armor; lowercase and capital letters are monsters. The log below says what happens each turn"></canvas>
         <div class="bar" style="margin: 8px 0 0">
             <button id="potion">Potion (0)</button>
             <button id="scroll">Scroll (0)</button>
@@ -264,7 +264,7 @@ function onKey(e) {
     reset();
     return render();
   }
-  const dir = DIRS[e.code];
+  const dir = DIRS[e.code] || DIRS[e.key]; // e.key too: with NumLock off the numpad sends Numpad8 etc. with arrow keys
   if (dir || e.code === 'Space') e.preventDefault();
   if (isKey(e, 'R')) { if (e.repeat) return; reset(); } // e.key too, so the labelled key works on other layouts
   else if (dead()) return;
