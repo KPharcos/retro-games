@@ -12,7 +12,8 @@ assert.match(html, /<script>\n/);
 for (const banned of ['requestAnimationFrame', 'setTimeout', 'setInterval', '<audio', 'Audio(', 'AudioContext', 'src=', 'href=', '@import', 'url(', 'pointerdown', 'touchstart', 'localStorage', 'function step']) assert.ok(!html.includes(banned), banned);
 assert.ok(!/\p{Extended_Pictographic}/u.test(html), 'emoji in page');
 assert.ok(!/rogue|nethack|angband|moria/i.test(html), 'existing game name in page');
-assert.equal(html.match(/Math\.random/g).length, 1, 'Math.random only for a blank seed');
+assert.equal(html.match(/Math\.random/g).length, 1, 'Math.random only in roll()');
+assert.match(html, /const roll = \(\) => String\(100000 \+ Math\.floor\(Math\.random\(\) \* 900000\)\);/);
 assert.match(html, /<title>Deepdelve<\/title>/);
 assert.match(html, /<h1>Deepdelve<\/h1>/);
 assert.match(html, /<canvas id="board" width="960" height="480" role="img" aria-label="[^"]+"><\/canvas>/);
@@ -117,7 +118,7 @@ assert.notDeepEqual(g.json('gen("abc", 1)').map, g.json('gen("abc", 2)').map);
 
 // ---- Sweep: 200 seeds x floors 1-8 ----
 const TYPES = g.json('TYPES');
-assert.deepEqual(g.json('TYPES.map(t => [t.ch, t.hp, t.atk, t.def])'), [['r', 4, 2, 0], ['g', 8, 4, 1], ['o', 14, 6, 2], ['T', 24, 8, 3]]);
+assert.deepEqual(g.json('TYPES.map(t => [t.ch, t.hp, t.atk, t.def])'), [['r', 4, 2, 0], ['g', 8, 3, 1], ['o', 14, 5, 2], ['T', 24, 7, 3]]);
 const tier = { r: 0, g: 1, o: 2, T: 3 };
 const xy = (c) => [c % W, Math.floor(c / W)];
 for (let s = 0; s < 200; s++) {
@@ -188,10 +189,10 @@ for (const s of ['a', 'b', 'c', 'd']) {
   assert.equal(st.seed, '550000');
   assert.equal(gb.els.seed.value, '550000');
   assert.match(gb.els.hud.textContent, /Seed 550000$/);
-  assert.equal(gb.els.hud.textContent, 'Floor 1 · HP 20/20 · Atk 4 · Def 1 · Seed 550000');
+  assert.equal(gb.els.hud.textContent, 'Floor 1 · HP 25/25 · Atk 5 · Def 1 · Seed 550000');
   assert.deepEqual(st.lvl, gb.json('gen("550000", 1)'));
   assert.equal(st.hero.at, st.lvl.start);
-  assert.deepEqual({ ...st.hero, at: 0 }, { hp: 20, max: 20, atk: 4, def: 1, potions: 0, scrolls: 0, at: 0 });
+  assert.deepEqual({ ...st.hero, at: 0 }, { hp: 25, max: 25, atk: 5, def: 1, potions: 0, scrolls: 0, at: 0 });
   const vis = gb.json('[...vis]'), cellOf = ([, , x, y]) => Math.floor(y / 16) * W + Math.floor(x / 16);
   const [hx, hy] = xy(st.hero.at);
   assert.ok(gb.texts.some(t => t[0] === '@' && t[1] === COL['@'] && t[2] === hx * 16 + 8 && t[3] === hy * 16 + 8), '@ at room 0 centre');
@@ -273,11 +274,11 @@ g.key('Space');
 assert.deepEqual(g.json('lvl.monsters.map(m => m.at)'), [1 * W + 3, 3 * W + 6]);
 g.key('Period');
 assert.deepEqual(g.json('lvl.monsters.map(m => m.at)'), [1 * W + 2, 3 * W + 6]);
-// now adjacent: it attacks instead of moving
+// now adjacent: it attacks instead of moving, for max(1, 3 - 1) = 2
 g.key('Space');
-assert.equal(g.json('hero.hp'), 17);
+assert.equal(g.json('hero.hp'), 23);
 assert.deepEqual(g.json('lvl.monsters.map(m => m.at)'), [1 * W + 2, 3 * W + 6]);
-assert.equal(g.json('messages.at(-1)'), 'The goblin hits you for 3.');
+assert.equal(g.json('messages.at(-1)'), 'The goblin hits you for 2.');
 // a monster doesn't step onto another monster, and doesn't step if no move lowers the distance
 g.setup([
   '#######',
@@ -308,21 +309,21 @@ g.setup([
   '#@g.#',
   '#####',
 ]);
-g.key('ArrowRight');
-assert.equal(g.json('lvl.monsters[0].hp'), 5);
+g.key('ArrowRight'); // the hero hits for max(1, 5 - 1) = 4: 8 - 4 = 4 left; the goblin replies max(1, 3 - 1) = 2
+assert.equal(g.json('lvl.monsters[0].hp'), 4);
 assert.equal(g.json('hero.at'), W + 1, 'attacking does not move');
-assert.deepEqual(g.json('messages'), ['You hit the goblin for 3.', 'The goblin hits you for 3.']);
-g.key('ArrowRight');
-g.key('ArrowRight');
+assert.deepEqual(g.json('messages'), ['You hit the goblin for 4.', 'The goblin hits you for 2.']);
+g.key('ArrowRight'); // 4 - 4 = 0: dead, so no reply
 assert.equal(g.json('lvl.monsters.length'), 0);
-assert.equal(g.json('messages.at(-1)'), 'You hit the goblin for 3, killing it.');
-assert.equal(g.json('hero.hp'), 14);
-// a monster left on exactly 0 hp dies
+assert.equal(g.json('messages.at(-1)'), 'You hit the goblin for 4, killing it.');
+assert.equal(g.json('hero.hp'), 23);
+// a monster left on exactly 0 hp dies: a 5-hp rat takes max(1, 5 - 0) = 5
 g.setup(['#####', '#@r.#', '#####']);
+g.run('lvl.monsters[0].hp = 5');
 g.key('ArrowRight');
 assert.equal(g.json('lvl.monsters.length'), 0);
-assert.equal(g.json('messages.at(-1)'), 'You hit the rat for 4, killing it.');
-// damage is at least 1
+assert.equal(g.json('messages.at(-1)'), 'You hit the rat for 5, killing it.');
+// damage is at least 1: the hero deals max(1, 1 - 2) = 1 to the orc, the orc max(1, 5 - 10) = 1 back
 g.run('hero.def = 10; hero.atk = 1; hero.hp = 14');
 g.setup(['#####', '#@o.#', '#####']);
 g.key('ArrowRight');
@@ -333,7 +334,7 @@ g = game();
 // ---- Items ----
 g.setup(['########', '#@/[!?.#', '########']);
 for (let i = 0; i < 4; i++) g.key('ArrowRight');
-assert.deepEqual(g.json('[hero.atk, hero.def, hero.potions, hero.scrolls, lvl.items.length]'), [6, 2, 1, 1, 0]);
+assert.deepEqual(g.json('[hero.atk, hero.def, hero.potions, hero.scrolls, lvl.items.length]'), [7, 2, 1, 1, 0]);
 assert.deepEqual(g.json('messages'), ['You pick up a sword (+2 attack).', 'You pick up armor (+1 defense).', 'You pick up a potion.', 'You pick up a scroll.']);
 assert.equal(g.els.potion.textContent, 'Potion (1)');
 assert.equal(g.els.scroll.textContent, 'Scroll (1)');
@@ -355,12 +356,12 @@ g.key('KeyQ'); // full hp: count kept, no turn
 assert.equal(g.json('hero.potions'), 2);
 assert.equal(goblinAt(), W + 6);
 assert.equal(g.json('messages.at(-1)'), 'You are already at full health.');
-g.run('hero.hp = 5');
-g.key('KeyQ');
-assert.deepEqual(g.json('[hero.hp, hero.potions]'), [15, 1]);
+g.run('hero.hp = 10');
+g.key('KeyQ'); // 10 + min(10, 25 - 10) = 20
+assert.deepEqual(g.json('[hero.hp, hero.potions]'), [20, 1]);
 assert.equal(goblinAt(), W + 5, 'drinking takes a turn');
-g.click('potion'); // capped at max
-assert.deepEqual(g.json('[hero.hp, hero.potions]'), [20, 0]);
+g.click('potion'); // capped at max: 20 + min(10, 25 - 20) = 25
+assert.deepEqual(g.json('[hero.hp, hero.potions]'), [25, 0]);
 assert.equal(g.json('messages.at(-1)'), 'You drink a potion and heal 5.');
 assert.ok(g.els.potion.disabled);
 // AZERTY: the key labelled Q sends KeyA with key q
@@ -460,7 +461,7 @@ g.key('ArrowRight');
   assert.deepEqual([st.hero.hp, st.hero.atk, st.hero.potions], [7, 9, 2]);
   assert.equal(st.messages.at(-1), 'You descend to floor 2.');
   assert.deepEqual(st.seen, g.json('[...fov(lvl.map, hero.at)]').sort((a, b) => a - b), 'seen starts fresh');
-  assert.match(g.els.hud.textContent, /^Floor 2 · HP 7\/20 · Atk 9/);
+  assert.match(g.els.hud.textContent, /^Floor 2 · HP 7\/25 · Atk 9/);
 }
 // seed s11's floor 2 start sees a monster more than one step away: a monster turn on arrival would move it
 g = game('s11');
@@ -470,7 +471,7 @@ g.key('ArrowRight');
   const fresh = g.json('gen("s11", 2)');
   assert.ok(g.json('lvl.monsters.some(m => vis.has(m.at) && manhattan(m.at, hero.at) > 1)'), 'a monster in view');
   assert.deepEqual(g.json('lvl.monsters'), fresh.monsters, 'no monster turn on the way down');
-  assert.equal(g.json('hero.hp'), 20);
+  assert.equal(g.json('hero.hp'), 25);
   g.run('monstersTurn()'); // the same check would catch a turn
   assert.notDeepEqual(g.json('lvl.monsters'), fresh.monsters);
 }
@@ -527,18 +528,19 @@ for (let i = 0; i < 20; i++) g.key('ArrowRight');
 }
 
 // ---- Death ----
-g = game();
+const deathRoll = { v: 0.25 };
+g = game('abc', { Math: Object.assign(Object.create(Math), { random: () => deathRoll.v }) });
 g.setup(['######', '#@g..#', '######']);
-g.run('hero.hp = 1; hero.potions = 1; hero.scrolls = 1; depth = 4'); // overkill: hp goes to -2
+g.run('hero.hp = 1; hero.potions = 1; hero.scrolls = 1; depth = 4'); // overkill: 1 - max(1, 3 - 1) = -1
 g.texts.length = 0;
 g.key('Space');
 {
   const st = g.state();
-  assert.equal(st.hero.hp, -2);
+  assert.equal(st.hero.hp, -1);
   assert.equal(st.messages.at(-1), 'You die on floor 4.');
   assert.ok(g.texts.some(t => t[0] === 'You died'), 'death banner');
   assert.equal(g.els.status.textContent, 'You died on floor 4. Press R or New run to start again.');
-  assert.match(g.els.hud.textContent, /HP 0\/20/);
+  assert.match(g.els.hud.textContent, /HP 0\/25/);
   assert.ok(g.els.potion.disabled && g.els.scroll.disabled, 'buttons off when dead');
   for (const k of ['ArrowRight', 'ArrowDown', 'Space', 'Period', 'KeyQ', 'KeyF']) g.key(k);
   g.click('potion');
@@ -546,40 +548,45 @@ g.key('Space');
   assert.deepEqual(g.state(), st, 'game keys ignored when dead');
   g.key('KeyR', { repeat: true });
   assert.deepEqual(g.state(), st, 'held R ignored');
-  g.key('KeyR');
-  assert.deepEqual(g.json('[depth, hero.hp, hero.potions]'), [1, 20, 0]);
+  g.key('KeyR'); // a fresh seed, not 'abc' again
+  assert.deepEqual(g.json('[seed, depth, hero.hp, hero.potions]'), ['325000', 1, 25, 0]);
+  assert.equal(g.els.seed.value, '325000');
+  assert.deepEqual(g.json('lvl'), g.json('gen("325000", 1)'));
   assert.equal(g.els.status.textContent, 'Floor 1. Find the > stairs to go deeper.');
   // the New run button while dead
   g.run('hero.hp = -1; depth = 3; render()');
+  deathRoll.v = 0.5;
   g.click('newrun');
-  assert.deepEqual(g.json('[depth, hero.hp]'), [1, 20]);
+  assert.deepEqual(g.json('[seed, depth, hero.hp]'), ['550000', 1, 25]);
+  assert.equal(g.els.seed.value, '550000');
   // Enter in the Seed field while dead
   g.run('hero.hp = -1; depth = 3; render()');
   g.els.seed.value = 'fresh';
   g.key('Enter', { target: g.els.seed });
-  assert.deepEqual(g.json('[seed, depth, hero.hp]'), ['fresh', 1, 20]);
+  assert.deepEqual(g.json('[seed, depth, hero.hp]'), ['fresh', 1, 25]);
 }
 // two adjacent monsters: the first kills, the second doesn't hit a dead hero
 g = game();
 g.setup(['#####', '#g@g#', '#####']);
-g.run('hero.hp = 3');
+g.run('hero.hp = 2'); // the first hit, max(1, 3 - 1) = 2, leaves exactly 0
 g.key('Space');
-assert.deepEqual(g.json('messages'), ['The goblin hits you for 3.', 'You die on floor 1.']);
+assert.deepEqual(g.json('messages'), ['The goblin hits you for 2.', 'You die on floor 1.']);
 // Dvorak-style: a key with another code that types r
 g.run('hero.hp = 0; render()');
 g.key('KeyP', { key: 'r' });
-assert.equal(g.json('hero.hp'), 20);
+assert.equal(g.json('hero.hp'), 25);
 // the New run button while alive
 g.run('hero.hp = 3');
 g.click('newrun');
-assert.equal(g.json('hero.hp'), 20);
+assert.equal(g.json('hero.hp'), 25);
 
 // ---- Log: last 5, newest last ----
 g.run('messages = []; for (let i = 1; i <= 7; i++) log("m" + i); render()');
 assert.equal(g.els.log.textContent, 'm3\nm4\nm5\nm6\nm7');
 
 // ---- Seed field ----
-g = game('abc');
+const seedRoll = { v: 0, n: 0 };
+g = game('abc', { Math: Object.assign(Object.create(Math), { random: () => { seedRoll.n++; return seedRoll.v; } }) });
 {
   const seedEl = g.els.seed, before = g.state();
   for (const k of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyQ', 'KeyF', 'KeyR']) g.key(k, { target: seedEl });
@@ -591,16 +598,29 @@ g = game('abc');
   g.key('Enter', { target: seedEl });
   assert.equal(blurs, 1, 'Enter in the seed field hands the keys back');
   assert.equal(g.json('seed'), 'zzz');
+  assert.equal(seedRoll.n, 0, 'a typed seed rolls nothing');
   assert.deepEqual(g.json('lvl'), g.json('gen("zzz", 1)'));
   assert.match(g.els.hud.textContent, /Seed zzz$/);
   // with focus gone, the next arrow comes from the page and moves (room 0's centre has floor on every side, and no monster)
   const at0 = g.json('hero.at');
   g.key('ArrowRight');
   assert.equal(g.json('hero.at'), at0 + 1);
+  // Enter with a blank field rolls a seed
   seedEl.value = '';
+  g.key('Enter', { target: seedEl });
+  assert.deepEqual([g.json('seed'), seedEl.value, seedRoll.n], ['100000', '100000', 1]);
+  // R and New run roll a fresh seed even with one typed in the field, and write it there
+  seedEl.value = 'typed';
+  seedRoll.v = 0.999999;
   g.key('KeyR');
-  assert.match(g.json('seed'), /^\d{6}$/);
-  assert.equal(seedEl.value, g.json('seed'));
+  assert.deepEqual([g.json('seed'), seedEl.value], ['999999', '999999']);
+  assert.deepEqual(g.json('lvl'), g.json('gen("999999", 1)'));
+  assert.match(g.els.hud.textContent, /Seed 999999$/);
+  seedEl.value = 'typed';
+  seedRoll.v = 0.5;
+  g.click('newrun');
+  assert.deepEqual([g.json('seed'), seedEl.value], ['550000', '550000']);
+  assert.equal(seedRoll.n, 3);
 }
 
 // ---- Modifiers ignored; preventDefault only on arrows and Space ----

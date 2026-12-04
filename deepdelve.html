@@ -67,9 +67,9 @@
 const W = 60, H = 30, RADIUS = 8;
 const TYPES = [
   { ch: 'r', name: 'rat', hp: 4, atk: 2, def: 0 },
-  { ch: 'g', name: 'goblin', hp: 8, atk: 4, def: 1 },
-  { ch: 'o', name: 'orc', hp: 14, atk: 6, def: 2 },
-  { ch: 'T', name: 'troll', hp: 24, atk: 8, def: 3 },
+  { ch: 'g', name: 'goblin', hp: 8, atk: 3, def: 1 },
+  { ch: 'o', name: 'orc', hp: 14, atk: 5, def: 2 },
+  { ch: 'T', name: 'troll', hp: 24, atk: 7, def: 3 },
 ];
 const ITEM_NAMES = { '!': 'a potion', '?': 'a scroll', '/': 'a sword (+2 attack)', '[': 'armor (+1 defense)' };
 const DIRS = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
@@ -160,11 +160,14 @@ function log(s) {
   if (messages.length > 5) messages.shift();
 }
 
-function reset() {
+const roll = () => String(100000 + Math.floor(Math.random() * 900000)); // the game's only random draw: a 6-digit seed
+
+// fresh (R, New run): a newly rolled seed; otherwise (load, Enter in #seed) the Seed field's seed, rolled if blank
+function reset(fresh) {
   const input = $('seed');
-  seed = input.value.trim() || String(100000 + Math.floor(Math.random() * 900000));
+  seed = (!fresh && input.value.trim()) || roll();
   input.value = seed;
-  hero = { hp: 20, max: 20, atk: 4, def: 1, potions: 0, scrolls: 0 };
+  hero = { hp: 25, max: 25, atk: 5, def: 1, potions: 0, scrolls: 0 };
   messages = [];
   enter(1);
 }
@@ -266,7 +269,7 @@ function onKey(e) {
   }
   const dir = DIRS[e.code] || DIRS[e.key]; // e.key too: with NumLock off the numpad sends Numpad8 etc. with arrow keys
   if (dir || e.code === 'Space') e.preventDefault();
-  if (isKey(e, 'R')) { if (e.repeat) return; reset(); } // e.key too, so the labelled key works on other layouts
+  if (isKey(e, 'R')) { if (e.repeat) return; reset(true); } // e.key too, so the labelled key works on other layouts
   else if (dead()) return;
   else if (dir) move(...dir);
   else if (e.code === 'Space' || e.code === 'Period' || e.key === '.') monstersTurn();
@@ -329,7 +332,7 @@ function render() {
 document.addEventListener('keydown', onKey);
 document.addEventListener('click', (e) => {
   const id = e.target?.id;
-  if (id === 'newrun') reset();
+  if (id === 'newrun') reset(true);
   else if (dead()) return;
   else if (id === 'potion') quaff();
   else if (id === 'scroll') readScroll();

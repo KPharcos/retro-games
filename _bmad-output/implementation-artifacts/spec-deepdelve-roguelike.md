@@ -61,17 +61,17 @@ deferred:
 **Always:**
 - One self-contained HTML file, vanilla JS, inline CSS, exactly one bare `<script>`; top-level `let` state; `reset()` starts a new run from the seed in `#seed`; `onKey(e)` via `document.addEventListener('keydown', …)`; one document `click` listener for the buttons (ids `newrun`, `potion`, `scroll`); a read-only `render()`.
 - Map `W=60` x `H=30` tiles, cells indexed `y*W+x`, every border cell a wall. Canvas `960x480`, 16 px cells, glyphs drawn with `fillText` in a monospace font: `#` wall, `.` floor, `@` player, `>` stairs, `!` potion, `/` sword, `[` armor, `?` scroll, monsters by letter.
-- RNG: `mulberry32` over a 32-bit FNV-1a hash of a string. Floor `f` of seed `s` is generated only from `rng(hash(s + '#' + f))`, and combat has no randomness, so the same seed plus the same keys always replays the same run. A blank `#seed` gets a random 6-digit seed (the only `Math.random` use), which is written back into `#seed` and shown in `#hud`.
+- RNG: `mulberry32` over a 32-bit FNV-1a hash of a string. Floor `f` of seed `s` is generated only from `rng(hash(s + '#' + f))`, and combat has no randomness, so the same seed plus the same keys always replays the same run. R and `#newrun` roll a fresh random 6-digit seed (the only `Math.random` use) and write it into `#seed` and `#hud`; Enter in `#seed`, and the load, use the seed typed there, or roll one if it is blank.
 - Generation `gen(seed, floor)` (pure; returns `{ map, rooms, start, stairs, monsters, items }`): rooms of width 5–11 and height 4–7 placed at random, rejected if they overlap or touch an existing room (1-tile gap) or the border; up to 10 rooms, at least 60 tries, and it keeps trying until it has 2 rooms. Each room after the first joins the previous room's centre with an L-shaped tunnel, horizontal-first or vertical-first by a coin flip. Player starts at room 0's centre, stairs at the last room's centre.
-- Monsters: `3 + floor` per floor (cap 12), never in room 0, on distinct free floor cells. Types `rat r` (hp 4, atk 2, def 0), `goblin g` (8, 4, 1), `orc o` (14, 6, 2), `troll T` (24, 8, 3). With `top = min(3, floor(floor / 2))`, each monster's type is `top` or `max(0, top - 1)` by coin flip; it gets `+ (floor - 1)` hp and `+ floor((floor - 1) / 3)` atk.
+- Monsters: `3 + floor` per floor (cap 12), never in room 0, on distinct free floor cells. Types `rat r` (hp 4, atk 2, def 0), `goblin g` (8, 3, 1), `orc o` (14, 5, 2), `troll T` (24, 7, 3). With `top = min(3, floor(floor / 2))`, each monster's type is `top` or `max(0, top - 1)` by coin flip; it gets `+ (floor - 1)` hp and `+ floor((floor - 1) / 3)` atk.
 - Items per floor, on distinct free floor cells away from start, stairs and monsters: one potion always, a second potion, a scroll, a sword and an armor each with chance 0.5 / 0.5 / 0.3 / 0.3.
-- Player starts each run at hp 20 / max 20, atk 4, def 1, 0 potions, 0 scrolls, floor 1; stats and inventory carry to the next floor.
+- Player starts each run at hp 25 / max 25, atk 5, def 1, 0 potions, 0 scrolls, floor 1; stats and inventory carry to the next floor.
 - FOV `fov(map, from)`: a cell within Euclidean distance 8 is visible when the straight line (Bresenham) from the player to it crosses no wall before reaching it; walls themselves can be visible. Visible cells are added to the floor's `seen` set. Recomputed after every player move and on each new floor.
 - Turn: arrows move 4-way; moving into a wall does nothing and takes no turn; into a monster attacks it; onto a free cell moves there. Damage is `max(1, atk - def)`. Walking onto an item picks it up: sword `+2 atk`, armor `+1 def` at once; potion and scroll go to the inventory. Walking onto the stairs goes to floor+1 at once (no monster turn). Space or Period waits a turn.
 - Potion (Q or `#potion`): heals 10, capped at max hp, uses a turn; at full hp it does nothing and logs why. Scroll (F or `#scroll`): hits the nearest visible monster (Euclidean, ties by list order) for 10 damage, uses a turn; with no visible monster it is kept and logs why.
 - Monster turn: each live monster on a visible cell (the player sees it, so it sees the player) attacks if orthogonally adjacent, otherwise steps to the free neighbour (not wall, monster or player) that most lowers Manhattan distance, only if it lowers it. Unseen monsters stay put.
 - Log: every hit, kill, pickup, item use, floor change and death adds a line; `#log` shows the last 5, newest last.
-- Death: hp ≤ 0 ends the run; game keys except R do nothing; the canvas shows a death banner and `#status` says `You died on floor N.` plus how to start again. At any time (alive or dead), R, `#newrun`, or Enter in `#seed` start a new run from the `#seed` value.
+- Death: hp ≤ 0 ends the run; game keys except R do nothing; the canvas shows a death banner and `#status` says `You died on floor N.` plus how to start again. At any time (alive or dead), R and `#newrun` start a new run from a freshly rolled seed; Enter in `#seed` starts a new run from the seed typed there (rolled if blank).
 - `#hud` shows floor, hp/max, atk, def and seed; `#potion` / `#scroll` show their counts and are `disabled` when the count is 0 or the player is dead.
 - Keys typed into `#seed` don't move the player. Ctrl/Alt/Meta combos are ignored. `preventDefault` only on arrows and Space. Letter keys also accept `e.key` (`q`, `f`, `r`) like Boxpush.
 - No points score, so no saved best (like Crossline, Minefield).
@@ -124,6 +124,13 @@ deferred:
 - Given the full suite, when `for f in tests/test-*.mjs; do node "$f" || exit 1; done` runs, then all 17 suites pass.
 
 ## Spec Change Log
+
+- User decisions after review pass 3 (not review findings; the contract above was amended to match):
+  - **Fresh dungeon on new run:** R and `#newrun` now roll a new seed. Previously they replayed the seed in the field. Enter in `#seed` still starts from the typed seed.
+  - **Balance, "both, mild":** hero starts at 25 hp (was 20) and 5 atk (was 4); goblin atk 3 (was 4), orc atk 5 (was 6), troll atk 7 (was 8). Hp, defense, per-floor growth, items and generation are unchanged.
+  - **Basis:** a naive bot over 200 seeds (fights blockers, drinks at 40% hp, reads a scroll at 60% hp, walks to items, then to the stairs). Median death floor 4 → 6, p10 4 → 4, p90 6 → 7; died on floor 2 or less 1% → 0%. This is a rough measure, not a playtest.
+  - **Known gap:** a floor-6 troll (29 hp, 8 atk, 3 def) still kills a stock hero (25 hp, 5 atk, 1 def) in about 4 hits, and the hero needs about 15. The bot's median death is on floor 6; which monster ends those runs was not measured.
+
 
 ## Review Triage Log
 
@@ -335,3 +342,12 @@ function hash(s) { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.co
   - Balance has not been tested by play. The difficulty cliff is the contract's own numbers.
   - Record slips left as written, because a spec edit is not a patch here: deferred item 1 says Enter may double-act, but only Space does (row 9); the bot figures can't be re-run from the repo (row 18); the pass 1 summary counts don't match its triage rows (row 14).
   - Boxpush has the same numpad-arrow gap. It is a separate game and was not changed.
+
+### After pass 3: changes on the user's answers (2026-12-04)
+
+- **Not a review pass.** These two changes came from the user's answers to questions after the review finished. They were not run through review, and they are recorded in the Spec Change Log.
+- **Fresh seed on new run:** R and `#newrun` roll a new 6-digit seed and write it into `#seed`. Enter in `#seed` starts from the typed seed, or rolls if blank. Files: `deepdelve.html` (`roll()`, `reset(fresh)`), `tests/test-deepdelve.mjs`, `README.md` (two rows), `docs/CODEBASE_MAP.md` (Deepdelve sections).
+- **Balance, "both, mild":** hero 25 hp / 5 atk / 1 def (was 20 / 4 / 1); goblin atk 3, orc atk 5, troll atk 7 (were 4, 6, 8). Hp, defence, per-floor growth, items and `gen` unchanged. Tests re-derived by hand from these numbers, and the README start line changed to match.
+- **Basis:** a naive bot over 200 seeds, run from a scratch script outside the repo. Median death floor 4 → 6, p10 4 → 4, p90 6 → 7, no early deaths. This is a rough measure, not a playtest.
+- **Verification:** `for f in tests/test-*.mjs; do node "$f" || exit 1; done` -- all 17 suites pass after these changes (run by me).
+- **Still open:** the floor-6 troll remains a hard fight for a stock hero; no one has played the new balance.
