@@ -408,12 +408,13 @@ function tileOf(e) {
 
 document.addEventListener('keydown', onKey);
 document.addEventListener('pointermove', (e) => { hover = e.target === canvas ? tileOf(e) : null; });
-document.addEventListener('pointerdown', (e) => {
-  if (e.target !== canvas || e.button !== 0 || e.isPrimary === false) return; // primary button and first finger; touch and pen report button 0 too
-  hover = tileOf(e);
-  clickTile(hover.c, hover.r);
-});
 document.addEventListener('click', (e) => {
+  if (e.target === canvas) { // a click, not pointerdown: a touch pan or pinch that starts on the board fires no click, so it can't build
+    if (e.button !== 0) return; // primary only (browsers send other buttons as auxclick; this guards synthetic clicks)
+    hover = tileOf(e);
+    clickTile(hover.c, hover.r);
+    return;
+  }
   const id = e.target?.id;
   if (e.detail && e.target?.tagName === 'BUTTON') e.target.blur(); // mouse or touch: Space / Enter go back to the tile cursor; keyboard clicks (detail 0) keep focus
   if (/^t[0-2]$/.test(id)) choose(Number(id[1]));

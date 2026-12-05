@@ -67,7 +67,7 @@ function game() {
   const click = (id) => d.listeners.click({ target: d.document.getElementById(id) });
   // centre of tile (c, r) on the half-size canvas: 20 px per tile, inside the 2 px border
   const at = (c, r) => ({ target: d.els.board, button: 0, clientX: 2 + c * 20 + 10, clientY: 2 + r * 20 + 10 });
-  const tap = (c, r) => d.listeners.pointerdown(at(c, r));
+  const tap = (c, r) => d.listeners.click({ ...at(c, r), detail: 1 }); // a mouse click or touch tap on the board
   const hoverAt = (c, r) => d.listeners.pointermove(at(c, r));
   const status = () => { g.run('render()'); return d.els.status.textContent; };
   return { ...g, ...d, frames, json, key, click, tap, hoverAt, status };
@@ -189,22 +189,23 @@ assert.deepEqual(g.json('{ gold, n: towers.length }'), { gold: 93, n: 1 });
 g.run('pick = 2; sel = towers[0]');
 g.key('Escape');
 assert.deepEqual(g.json('{ pick, sel }'), { pick: null, sel: null });
-// pointerdown: only the primary button on the canvas acts
+// the board builds on a primary click, not on a press: a press alone (the start of a pan or pinch) and a button-2 click do nothing
 g.run('pick = 0');
 const untouched = g.json('{ towers, gold, sel }');
-g.listeners.pointerdown({ target: g.document.getElementById('sell'), button: 0, clientX: 30, clientY: 30 }); // tile (1,1) is free and Bolt affordable
-g.listeners.pointerdown({ target: g.els.board, button: 2, clientX: 30, clientY: 30 });
-g.listeners.pointerdown({ target: g.els.board, button: 0, isPrimary: false, clientX: 30, clientY: 30 }); // a second finger
+g.listeners.pointerdown?.({ target: g.els.board, button: 0, clientX: 30, clientY: 30 }); // tile (1,1) is free and Bolt affordable
+g.listeners.click({ target: g.els.board, button: 2, detail: 1, clientX: 30, clientY: 30 });
+g.listeners.click({ target: g.document.getElementById('sell'), button: 0, detail: 1, clientX: 30, clientY: 30 }); // over a button: no build
 assert.deepEqual(g.json('{ towers, gold, sel }'), untouched);
-g.listeners.pointerdown({ target: g.els.board, button: 0, isPrimary: true, clientX: 30, clientY: 30 });
+g.listeners.click({ target: g.els.board, button: 0, detail: 1, clientX: 30, clientY: 30 });
 assert.deepEqual(g.json('{ last: towers.at(-1), gold }'), { last: { c: 1, r: 1, t: 0, lvl: 0, cd: 0, spent: 50 }, gold: untouched.gold - 50 });
 g.run('pick = null');
 // the pointer maps from the content box, inside the 2 px border: 22.5 is just inside tile 1, 21.5 still tile 0
 g = game();
-g.listeners.pointerdown({ target: g.els.board, button: 0, clientX: 22.5, clientY: 22.5 });
-assert.deepEqual(g.json('hover'), { c: 1, r: 1 });
-g.listeners.pointerdown({ target: g.els.board, button: 0, clientX: 21.5, clientY: 21.5 });
-assert.deepEqual(g.json('hover'), { c: 0, r: 0 });
+g.run('pick = 0');
+g.listeners.click({ target: g.els.board, button: 0, detail: 1, clientX: 22.5, clientY: 22.5 });
+assert.deepEqual(g.json('{ hover, last: towers.at(-1) }'), { hover: { c: 1, r: 1 }, last: { c: 1, r: 1, t: 0, lvl: 0, cd: 0, spent: 50 } });
+g.listeners.click({ target: g.els.board, button: 0, detail: 1, clientX: 21.5, clientY: 21.5 });
+assert.deepEqual(g.json('{ hover, last: towers.at(-1) }'), { hover: { c: 0, r: 0 }, last: { c: 0, r: 0, t: 0, lvl: 0, cd: 0, spent: 50 } });
 
 // ---- Wave start: build, wave 2, N → wave 3, 10 enemies 45 ticks apart, indices 2/5/8 fly ----
 g = game();

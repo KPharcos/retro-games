@@ -17,7 +17,7 @@ deferred: []
 
 **Problem:** The collection has no tower defense game. The user asked for a small one: one HTML file, canvas 20x12 tile grid, fixed left-to-right waypoint path, three tower types (fast/weak, slow/strong splash, slow-down) bought with gold and upgradable once, 10 growing waves with a boss on wave 10, kill gold, 20 lives, furthest-along targeting, a start-wave button, a 2x speed toggle and range on hover; stretch: sell for 70% and flying enemies that ignore the path.
 
-**Approach:** Add `pathguard.html` in the shared shape (top-level `let` state, `reset()`, `step(dt)` with a fixed 60 Hz `tick()`, read-only `render()`, `onKey` on `e.code`, rAF `frame`, 100 ms dt cap) with DOM buttons wired like Dropfour (one document `click` listener by `e.target.id`, canvas `pointerdown`), plus `tests/test-pathguard.mjs`. Build both stretch items.
+**Approach:** Add `pathguard.html` in the shared shape (top-level `let` state, `reset()`, `step(dt)` with a fixed 60 Hz `tick()`, read-only `render()`, `onKey` on `e.code`, rAF `frame`, 100 ms dt cap) with DOM buttons wired like Dropfour (one document `click` listener that routes buttons by `e.target.id` and canvas taps by tile, so a pan or pinch that starts on the board never builds), plus `tests/test-pathguard.mjs`. Build both stretch items.
 
 ## Boundaries & Constraints
 
@@ -269,7 +269,7 @@ Status: done
 
 **Review findings:** 38 findings. Patched: 19 rows in 17 entries (medium 2 entries, low 15 entries; the focus-trap entry covers 3 rows). Listed: focus trap (3 rows), tile border, pinch doc, dead colour, upgraded label, render doc, ghost after game over, tree note, Cannon note, and the 7 test-gap groups plus the `fx` expiry. Deferred: none. Rejected: 19 rows — 2 medium (both the touch pan/pinch build, a contract decision, see below), 7 false, 10 low, each with its reason in the triage log above.
 
-**User decision needed (not applied):** a press that starts a touch pan or pinch on the board builds a tower on `pointerdown`. The intent's Approach names canvas `pointerdown`, so the build stays as written. If you want tap-to-build instead, change the Approach to `click` and rerun. The trade-off is that a pan or pinch can no longer build, and a tap builds on lift.
+**User decision (applied after the review):** the user chose tap to build. Canvas building moved from `pointerdown` to a `click` on the canvas, primary button only, so a touch pan or pinch that starts on the board fires no click and cannot build. The Approach line in the intent contract was amended to match (the user authorised that edit). This change came after the four review layers ran; it is covered by the test changes and the suite below, not by a fresh review. The shared-shape rule in `CLAUDE.md` still names `pointerdown`; Pathguard is now an exception to it, which the user has not yet decided on.
 
 **Follow-up review recommended:** false — this pass patched high 0 (medium 2 entries, which do not trigger a further pass on their own).
 
@@ -279,7 +279,7 @@ Status: done
 - Not run this pass: a headless browser after these patches; Firefox and Safari.
 
 **Residual risks:**
-- Touch: a press or pinch that starts on the board builds on press (see the decision above).
+- Touch: tap-to-build now; the change is not re-reviewed and was not run on a touch device.
 - Phone tile mapping now uses the content box, but a fractional CSS width can still put an edge up to about half a pixel off (recorded in the map).
 - Screen-reader players get no announcement when the keyboard cursor moves, and a build announces gold, not the tile.
 - No pause: the game keeps running when the window loses focus.
