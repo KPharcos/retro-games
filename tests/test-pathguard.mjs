@@ -178,7 +178,10 @@ g.run('pick = 0');
 const untouched = g.json('{ towers, gold, sel }');
 g.listeners.pointerdown({ target: g.document.getElementById('sell'), button: 0, clientX: 30, clientY: 30 }); // tile (1,1) is free and Bolt affordable
 g.listeners.pointerdown({ target: g.els.board, button: 2, clientX: 30, clientY: 30 });
+g.listeners.pointerdown({ target: g.els.board, button: 0, isPrimary: false, clientX: 30, clientY: 30 }); // a second finger
 assert.deepEqual(g.json('{ towers, gold, sel }'), untouched);
+g.listeners.pointerdown({ target: g.els.board, button: 0, isPrimary: true, clientX: 30, clientY: 30 });
+assert.deepEqual(g.json('{ last: towers.at(-1), gold }'), { last: { c: 1, r: 1, t: 0, lvl: 0, cd: 0, spent: 50 }, gold: untouched.gold - 50 });
 g.run('pick = null');
 
 // ---- Wave start: build, wave 2, N → wave 3, 10 enemies 45 ticks apart, indices 2/5/8 fly ----
@@ -275,6 +278,11 @@ for (const first of [0, 1]) {
   g.run('tick()');
   assert.deepEqual(g.json('{ gold, n: enemies.length }'), { gold: 7, n: 0 }, `kill pays once, type ${first}`);
 }
+// Bolt (2,4) kills A (the furthest along), then Cannon (3,4) targets B with A, now dead, 20 px away inside its splash
+g.run('gold = 0; towers = [{ c: 2, r: 4, t: 0, lvl: 0, cd: 0, spent: 50 }, { c: 3, r: 4, t: 1, lvl: 0, cd: 0, spent: 80 }]');
+g.run('enemies = [Object.assign(foe(5, 1.2, 3 + wave, false), { dist: 140 }), Object.assign(foe(100, 1.2, 3 + wave, false), { dist: 120 })]');
+g.run('tick()');
+assert.deepEqual(g.json('{ gold, hp: enemies.map(e => e.hp) }'), { gold: g.run('3 + wave'), hp: [75] }, 'splash skips the dead');
 g.run('towers = []; enemies = [Object.assign(foe(5, 1.2, 7, false), { dist: 1519 })]');
 g.run('tick()');
 assert.deepEqual(g.json('{ lives, n: enemies.length, state }'), { lives: 19, n: 0, state: 'wave' });
@@ -288,6 +296,14 @@ assert.match(g.status(), /broke.*R for a new game/);
 const frozen = g.json('enemies');
 g.run('step(1000)');
 assert.deepEqual(g.json('enemies'), frozen, 'lost stops at once');
+// the last life lost on the wave's last enemy: lost, not build (wave 4) or won (wave 10)
+for (const w of [4, 10]) {
+  const l = game();
+  l.run(`wave = ${w}; state = "wave"; queue = []; lives = 1; enemies = [Object.assign(foe(5, 1.2, 7, false), { dist: 1519.5 })]`);
+  l.run('tick()');
+  assert.equal(l.run('state'), 'lost', `wave ${w}`);
+  assert.match(l.status(), /broke/);
+}
 // no build, upgrade or sell once lost
 g.run('gold = 999; pick = 0; towers = [{ c: 0, r: 0, t: 0, lvl: 0, cd: 0, spent: 50 }]');
 g.tap(1, 0);
@@ -361,7 +377,9 @@ g.hoverAt(0, 2); // path tile
 g.arcs.length = 0;
 g.run('render()');
 assert.ok(!g.arcs.some(a => a[2] >= 90), 'no ghost on the path');
-g.listeners.pointermove({ target: g.els.new, clientX: 0, clientY: 0 });
+g.hoverAt(3, 3);
+assert.deepEqual(g.json('hover'), { c: 3, r: 3 });
+g.listeners.pointermove({ target: g.document.getElementById('new'), clientX: 0, clientY: 0 });
 assert.equal(g.run('hover'), null);
 // arrows move the cursor (clamped); Enter / Space act on it like a click; a focused button keeps Enter / Space
 g.key('ArrowRight');
@@ -383,6 +401,77 @@ g.key('Space');
 assert.equal(g.run('sel === towers[0]'), true);
 g.key('KeyU', { ctrlKey: true });
 assert.equal(g.run('towers[0].lvl'), 0, 'chords ignored');
+
+// selected tower's range; shot lines and rings hidden once over
+g = game();
+g.run('towers = [{ c: 10, r: 7, t: 1, lvl: 1, cd: 0, spent: 140 }]; sel = towers[0]');
+g.arcs.length = 0;
+g.run('render()');
+assert.ok(ringAt(420, 300, 120), 'selected range');
+g.run('sel = null; state = "wave"; fx = [{ x1: 420, y1: 300, x2: 300, y2: 300, r: 45, k: 1, t: 6 }]');
+g.arcs.length = 0;
+g.run('render()');
+assert.ok(ringAt(300, 300, 45), 'splash ring in play');
+g.run('state = "lost"');
+g.arcs.length = 0;
+g.run('render()');
+assert.ok(!g.arcs.some(a => a[2] === 45), 'no splash ring once over');
+
+// ---- Wiring: the buttons, keys and numpad; build, upgrade and sell mid-wave; clamps ----
+g = game();
+g.run('towers = [{ c: 0, r: 0, t: 0, lvl: 0, cd: 0, spent: 50 }]; sel = towers[0]; gold = 100');
+g.click('up');
+assert.deepEqual(g.json('{ gold, lvl: towers[0].lvl }'), { gold: 60, lvl: 1 });
+g.click('sell');
+assert.deepEqual(g.json('{ gold, n: towers.length }'), { gold: 123, n: 0 });
+g.click('t2');
+assert.equal(g.run('pick'), 2);
+g.tap(0, 0);
+assert.deepEqual(g.json('towers.at(-1)'), { c: 0, r: 0, t: 2, lvl: 0, cd: 0, spent: 60 });
+g.key('Escape');
+g.key('Digit3');
+assert.equal(g.run('pick'), 2);
+g.tap(1, 0);
+assert.deepEqual(g.json('{ last: towers.at(-1), gold }'), { last: { c: 1, r: 0, t: 2, lvl: 0, cd: 0, spent: 60 }, gold: 3 });
+g = game();
+g.key('Numpad1');
+assert.equal(g.run('pick'), 0);
+g.key('ArrowDown'); g.key('ArrowRight'); // cursor appears at 0,0, then 1,0
+g.key('NumpadEnter');
+assert.deepEqual(g.json('towers'), [{ c: 1, r: 0, t: 0, lvl: 0, cd: 0, spent: 50 }]);
+g.key('KeyN');
+assert.equal(g.run('state'), 'wave');
+g.run('gold = 500');
+g.tap(2, 0);
+assert.equal(g.run('towers.length'), 2, 'build mid-wave');
+g.tap(1, 0);
+g.key('KeyU');
+assert.deepEqual(g.json('{ lvl: towers[0].lvl, gold }'), { lvl: 1, gold: 410 });
+g.key('KeyS');
+assert.deepEqual(g.json('{ n: towers.length, gold }'), { n: 1, gold: 473 });
+g.run('hover = { c: 18, r: 10 }');
+for (let i = 0; i < 2; i++) { g.key('ArrowRight'); g.key('ArrowDown'); }
+assert.deepEqual(g.json('hover'), { c: 19, r: 11 });
+g.listeners.pointermove({ target: g.els.board, clientX: 450, clientY: 100 });
+assert.equal(g.json('hover').c, 19);
+g.listeners.pointermove({ target: g.els.board, clientX: -5, clientY: 100 });
+assert.equal(g.json('hover').c, 0);
+
+// ---- Held keys: repeats of F, 1, R, N, Enter and Space do nothing; the first press works ----
+g = game();
+g.run('pick = 1; hover = { c: 5, r: 5 }; gold = 500');
+const held = 'JSON.stringify({ fast, pick, gold, wave, state, towers })';
+const quiet = g.run(held);
+for (const code of ['KeyF', 'Digit1', 'KeyR', 'KeyN', 'Enter', 'Space']) g.key(code, { repeat: true });
+assert.equal(g.run(held), quiet);
+g.key('Enter');
+assert.deepEqual(g.json('{ n: towers.length, gold }'), { n: 1, gold: 420 });
+g.key('KeyF');
+g.key('Digit1');
+g.key('KeyN');
+assert.deepEqual(g.json('{ fast, pick, state }'), { fast: true, pick: 0, state: 'wave' });
+g.key('KeyR');
+assert.deepEqual(g.json('{ gold, state, n: towers.length }'), { gold: 120, state: 'build', n: 0 });
 
 // ---- Buttons: disabling the focused one blurs it, so Space / Enter go to the tile cursor ----
 g = game();

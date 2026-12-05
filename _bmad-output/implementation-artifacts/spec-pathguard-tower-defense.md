@@ -125,6 +125,45 @@ Enemy `{dist, len, fly, hp, max, speed, slowT, slowF, gold}`; position comes fro
   - `[low]` `[reject]` Blind: `tileOf` includes the 2 px border — up to 2 px of a 40 px tile at its edge; same pattern as Dropfour; the fix changes the shared tap stub.
   - `[low]` `[patch]` Blind: dead `foe(...) &&` in the test `pos()` helper — removed.
 
+### 2026-12-05 — Review pass (follow-up)
+- verdicts: 35 findings — high 0, medium 0, low 30, false 5, maybe-false 0
+- findings:
+  - `[low]` `[reject]` Blind: `tileOf` includes the canvas border, so edge taps can land 2 px off — carried: up to 2 px of a 40 px tile at its edge; same pattern as Dropfour; the fix changes the shared tap stub.
+  - `[low]` `[patch]` Blind: the canvas `aria-label` says the status line names each event, but kills and leaks never write it — label now ends "names each wave and each action".
+  - `[low]` `[patch]` Blind: the "pointer over a button clears hover" test passes `target: undefined` (`#new` never created) — test now uses a real `#new` element and checks hover was set first.
+  - `[low]` `[patch]` Blind: gaps in tests for documented input (cursor clamp right/bottom, Numpad keys, building mid-wave) — tests added (grouped with the Verification gap wiring row).
+  - `[low]` `[patch]` Blind: README never says building, upgrading and selling also work during a wave — one sentence added.
+  - `[low]` `[reject]` Blind: balance unverified, no test guards it — carried: the intent sets no balance; a retune changes the pinned contract; the map and README already say it is not playtested.
+  - `[false]` `[reject]` Blind: the boss is recognised by `max === BOSS_HP` — carried: normal hp tops out at 149 and flyers are lower, so nothing else can reach 2000.
+  - `[low]` `[reject]` Blind: the game does not show flyers coming or tower numbers — the intent asks for neither; the README and hint cover the controls; the fix adds UI.
+  - `[false]` `[reject]` Blind: ranking by route fraction is inconsistent across enemy types — carried: the contract pins the highest progress fraction; one rule for ground and flyers.
+  - `[low]` `[reject]` Blind: R and New game wipe a run with no confirm — the contract says `#new` / `R` restart at any time; a confirm changes it.
+  - `[low]` `[reject]` Blind: after a mouse click on a button, Enter/Space press that button — carried: needs mouse and keyboard mixed; standard button behaviour; the fix adds a branch.
+  - `[low]` `[reject]` Blind: touch tiles are about 17 px on a phone, builds fire on `pointerdown`, hover lingers after a touch — the intent asks for click-to-build; a lingering ring after a tap shows the tower just placed; a second-finger build is patched separately (Edge row 2).
+  - `[low]` `[reject]` Blind: map header totals are stale, and the tree says the spec is done while the spec reads in-review — carried: the header describes the scanner snapshot at `last_mapped`; the in-review status is this pass's transient state.
+  - `[low]` `[patch]` Blind: the map's list of names the tests read is incomplete — list completed from the test file (grouped with Edge rows 6).
+  - `[low]` `[reject]` Blind: small smells and silent no-ops (unreachable `wave >= WAVES` guard, side effect in the cooldown condition, no status on a key that does nothing) — no bad outcome named; fixes add branches.
+  - `[low]` `[reject]` Blind: keys are `e.code` only, so letter keys are physical on Dvorak — repo convention (Driftrock, Bricklash, Rallyline do the same); the digits and arrows work on any layout.
+  - `[low]` `[reject]` Edge: after a mouse click on a button, arrows then Enter/Space activate that button (New game wipes the run) — carried (same claim as the Blind row above).
+  - `[low]` `[patch]` Edge: a second finger or pen contact on the canvas builds or selects on a tile the player did not mean (pinch) — `pointerdown` now ignores `isPrimary === false`; tests for both cases.
+  - `[low]` `[reject]` Edge: the range ring and cursor stay drawn after the pointer leaves the window — cosmetic; clears on the next move; the fix adds a listener.
+  - `[low]` `[patch]` Edge: `pointermove` test target is undefined — same root cause as the Blind row 3 (grouped).
+  - `[low]` `[patch]` Edge (claim): the map says a pointer off the canvas clears hover, but the test passed no target — same root cause (grouped); now tests a real element.
+  - `[low]` `[patch]` Edge (claim): the map's by-name list omits names the test reads — same root cause as the Blind map row (grouped).
+  - `[low]` `[reject]` Edge (claim): the map's file total says 61, the repo now has 64 — carried (header is the scanner snapshot).
+  - `[low]` `[patch]` Verification gap: the splash `e.hp > 0` guard unpinned (the kill-pays-once test always fires the Cannon first) — Bolt-first, Cannon-second case added; gold rises once; mutant fails.
+  - `[low]` `[patch]` Verification gap: the `return` after `lost` unpinned (last enemy takes the last life reads won or build) — wave 4 and wave 10 cases added; mutant fails.
+  - `[low]` `[patch]` Verification gap: `#up`, `#sell`, `#t2` clicks, Digit3, NumpadEnter and Numpad1 never exercised — tests added with gold and tower checks.
+  - `[low]` `[patch]` Verification gap: key-repeat guards unpinned except for the arrows — repeat no-op tests for F, 1, R, N, Enter and Space.
+  - `[low]` `[patch]` Verification gap: render of the selected tower's range ring and the hidden shot lines after game over unchecked (filed as defer; routed patch because each is a two-line test) — tests added.
+  - `[low]` `[patch]` Verification gap: `tileOf` clamp untested — filed as defer; routed patch: pointermove past both edges asserted.
+  - `[low]` `[reject]` Intent: tests act on stubbed state, not a real browser or a full ten-wave game — carried: the project's test surface; the implementer ran headless Chrome with a scripted full run.
+  - `[low]` `[reject]` Intent: Enter/Space yield to a focused button while the contract says they act on the cursor tile — carried: a focused button must keep its own Enter/Space; same as the Blind focus row.
+  - `[false]` `[reject]` Intent: `CLAUDE.md` gained a convention sentence the intent did not ask for — the sentence records the Dropfour wiring (verified) and the shared-shape rule asks game listings and conventions to stay current.
+  - `[false]` `[reject]` Intent: the tests cite a spec that is not in the diff — carried: by workflow design the spec goes only to the edge-case layer.
+  - `[low]` `[reject]` Intent: simple greedy build bots win all ten waves with about 440-460 gold unspent — carried: the intent sets no balance; a retune changes the pinned numbers; listed as a residual risk.
+  - `[false]` `[reject]` Intent: unspecified choices (tick order, cooldown reset per wave, flyer hp rounding, ghost ring at level 0, HUD wave counts waves started) — each matches the contract or the intent is silent; no bad outcome.
+
 ## Auto Run Result
 
 Status: done
@@ -147,3 +186,30 @@ Status: done
 - Patched code (blur on disable, end-status guard, cooldown reset) not re-run in a browser.
 - Mixed mouse + keyboard: a mouse move off the canvas drops the keyboard cursor, and a mouse-clicked button keeps Enter/Space.
 - Taps within 2 px of a tile edge can land on the neighbour (canvas border).
+
+### Follow-up review pass — 2026-12-05
+
+Status: done
+
+**Summary:** Fresh four-layer review of Pathguard on the committed game. No high or medium finding. The one behaviour fix: a second finger (a pinch) on the canvas no longer builds or selects, because `pointerdown` now ignores non-primary pointers. The canvas label no longer says the status line names every event. The rest closes test and doc gaps: Bolt-first splash, the `return` after a loss on a wave's last enemy, Upgrade / Sell / Frost clicks, Numpad keys, key repeats, building mid-wave, both clamps and two render checks.
+
+**Files changed in this pass:**
+- `pathguard.html` — `isPrimary` guard on `pointerdown`; `aria-label` wording.
+- `tests/test-pathguard.mjs` — second-finger, splash order, last-life loss, wiring, Numpad, repeat, mid-wave, clamp and render tests; hover-clear test uses a real element.
+- `README.md` — building, upgrading and selling also work during a wave.
+- `docs/CODEBASE_MAP.md` — names the tests read, the `isPrimary` guard, the new tests.
+
+**Review findings:** 35 findings. Patched: 10 entries (all low): second finger, aria-label, hover-test target, test gaps for input and clamps, README line, map list, splash order, loss `return`, key repeats, render checks. Deferred: none. Rejected: 14 low and 5 false rows (several carried from the first pass), each with its reason above.
+
+**Follow-up review recommended:** false — this pass patched high 0, medium 0, low 10.
+
+**Verification:**
+- `for f in tests/test-*.mjs; do node "$f" || exit 1; done` — all 18 suites pass after the patches.
+- The implementer removed, one at a time, the `isPrimary` guard, the splash `e.hp > 0` check, the `return` after `lost`, the `!over()` on the shot lines and `!e.repeat` on Enter/Space; the suite failed each time and passed after restoring.
+- The verification-gap reviewer ran its own mutants on a scratch copy; the survivors it reported now have tests.
+
+**Residual risks:**
+- Balance not playtested by a human; simple build strategies in a reviewer's simulation won all ten waves with about 440 gold unspent, so it is likely easy.
+- Mixed mouse and keyboard: after a mouse click on a button, Enter/Space press that button; a mouse move off the canvas drops the keyboard cursor.
+- Taps within 2 px of a tile edge can land on the neighbour (canvas border); phone tiles are about 17 px.
+- No browser run after either review's patches; Firefox and Safari not run.
