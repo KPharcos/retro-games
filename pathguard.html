@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pathguard</title>
+    <style>
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            background-color: #10161a;
+            color: #e4ecea;
+            font-family: Arial, sans-serif;
+            user-select: none;
+        }
+        #game-container { width: min(804px, 96vw); padding: 12px 0; }
+        h1 { margin: 0 0 10px; font-size: 28px; letter-spacing: 2px; color: #7fd8a8; }
+        .buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
+        button { font: inherit; cursor: pointer; }
+        .buttons button {
+            font-size: 14px; color: #10161a; background: #dfe8e4;
+            border: 0; border-radius: 6px; padding: 6px 14px;
+        }
+        .buttons button[aria-pressed="true"] { background: #7fd8a8; box-shadow: inset 0 0 0 2px #10161a; }
+        .buttons button:disabled { opacity: 0.45; cursor: default; }
+        button:focus-visible { outline: 3px solid #7fd8a8; outline-offset: 2px; }
+        @media (forced-colors: active) {
+            .buttons button { border: 1px solid ButtonText; }
+            .buttons button[aria-pressed="true"] { border: 3px solid Highlight; }
+            button:focus-visible { outline-color: CanvasText; }
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: auto;
+            box-sizing: border-box;
+            border: 2px solid #34483f;
+            background-color: #1d2b25;
+            touch-action: manipulation;
+            cursor: pointer;
+        }
+        #hud { margin-bottom: 8px; font-size: 16px; }
+        #status { min-height: 40px; line-height: 20px; margin-top: 8px; font-size: 16px; } /* two lines kept, so a wrap doesn't re-centre the page */
+        #hint { margin-top: 8px; font-size: 14px; color: #a3b2ad; }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <h1>Pathguard</h1>
+        <div class="buttons">
+            <button id="t0" aria-pressed="false">Bolt 50</button>
+            <button id="t1" aria-pressed="false">Cannon 80</button>
+            <button id="t2" aria-pressed="false">Frost 60</button>
+            <button id="up" disabled>Upgrade</button>
+            <button id="sell" disabled>Sell</button>
+        </div>
+        <div class="buttons">
+            <button id="wave">Start wave</button>
+            <button id="speed" aria-pressed="false">2x speed</button>
+            <button id="new">New game</button>
+        </div>
+        <div id="hud"></div>
+        <canvas id="board" width="800" height="480" role="img" aria-label="Map, 20 by 12 tiles. Enemies walk a winding path from the left edge to the right edge, flyers cross straight over it; towers on the tiles beside the path shoot them. The status line names each wave and each action"></canvas>
+        <div id="status" aria-live="polite"></div>
+        <div id="hint">1-3: pick Bolt / Cannon / Frost · click or Enter / Space on a tile: build or select · arrows: move the tile cursor · U: upgrade · S: sell (70%) · Esc: clear · N: start wave · F: 2x speed · R: new game</div>
+    </div>
+
+<script>
+const TILE = 40, COLS = 20, ROWS = 12, W = 800, H = 480, TICK = 1000 / 60;
+const WAYPOINTS = [[-1, 2], [4, 2], [4, 8], [9, 8], [9, 3], [14, 3], [14, 9], [20, 9]];
+const PTS = WAYPOINTS.map(([c, r]) => [(c + 0.5) * TILE, (r + 0.5) * TILE]);
+const FLY = [-20, 100, 820, 380]; // flyers: straight from (x0, y0) to (x1, y1), over the path
+const FLY_LEN = Math.hypot(FLY[2] - FLY[0], FLY[3] - FLY[1]);
+const PATH_LEN = PTS.slice(1).reduce((s, [x, y], i) => s + Math.hypot(x - PTS[i][0], y - PTS[i][1]), 0);
+const PATH = Array(COLS * ROWS).fill(false); // every in-grid tile on a segment
+for (let i = 1; i < WAYPOINTS.length; i++) {
+  let [c, r] = WAYPOINTS[i - 1];
+  const [c1, r1] = WAYPOINTS[i];
+  for (;;) {
+    if (c >= 0 && c < COLS && r >= 0 && r < ROWS) PATH[r * COLS + c] = true;
+    if (c === c1 && r === r1) break;
+    c += Math.sign(c1 - c); r += Math.sign(r1 - r);
+  }
+}
+// per-type stats; [base, upgraded] pairs are indexed by the tower's lvl
+const TYPES = [
+  { name: 'Bolt', cost: 50, up: 40, range: [100, 110], dmg: [6, 11], cd: 15 },
+  { name: 'Cannon', cost: 80, up: 60, range: [110, 120], dmg: [25, 45], cd: 60, splash: [45, 55] },
+  { name: 'Frost', cost: 60, up: 40, range: [90, 110], dmg: [2, 2], cd: 30, slow: [0.5, 0.35] },
+];
+const WAVES = 10, SPAWN_GAP = 45, BOSS_GAP = 90, BOSS_HP = 2000, SLOW_T = 90, FX_T = 6;
+const START_GOLD = 120, START_LIVES = 20;
+const refund = (t) => Math.floor(t.spent * 7 / 10); // 70%; integer maths, since 0.7 * 90 is 62.99...
+const START = 'Pick a tower (1-3), build beside the path, then start the wave (N).';
+
+let gold, lives, wave, state, fast, towers, enemies, queue, fx, pick, sel, acc, waveT, note;
+let hover = null; // { c, r }: the pointer's tile or the keyboard cursor; reset() leaves it
+
+const over = () => state === 'won' || state === 'lost';
+const centre = (t) => ({ x: (t.c + 0.5) * TILE, y: (t.r + 0.5) * TILE });
+const towerAt = (c, r) => towers.find(t => t.c === c && t.r === r) || null;
+const buildable = (c, r) => c >= 0 && c < COLS && r >= 0 && r < ROWS && !PATH[r * COLS + c] && !towerAt(c, r);
+const foe = (hp, speed, gold, fly) => ({ dist: 0, len: fly ? FLY_LEN : PATH_LEN, fly, hp, max: hp, speed, slowT: 0, slowF: 1, gold });
+
+function posOf(e) {
+  const k = Math.min(e.dist / e.len, 1);
+  if (e.fly) return { x: FLY[0] + (FLY[2] - FLY[0]) * k, y: FLY[1] + (FLY[3] - FLY[1]) * k };
+  let d = Math.min(e.dist, PATH_LEN);
+  for (let i = 1; i < PTS.length; i++) {
+    const [ax, ay] = PTS[i - 1], [bx, by] = PTS[i], s = Math.hypot(bx - ax, by - ay);
+    if (d <= s || i === PTS.length - 1) return { x: ax + (bx - ax) * d / s, y: ay + (by - ay) * d / s };
+    d -= s;
+  }
+}
+
+function reset() {
+  gold = START_GOLD; lives = START_LIVES; wave = 0; state = 'build'; fast = false;
+  towers = []; enemies = []; queue = []; fx = [];
+  pick = null; sel = null; acc = 0; waveT = 0;
+  note = START;
+}
+
+function startWave() {
+  if (state !== 'build' || wave >= WAVES) return;
+  const n = ++wave, hp = Math.round(20 * 1.25 ** (n - 1)), count = 4 + 2 * n;
+  queue = [];
+  for (let i = 0; i < count; i++) {
+    const fly = n >= 3 && i % 3 === 2;
+    queue.push({ at: i * SPAWN_GAP, e: fly ? foe(Math.round(hp * 0.6), 1.5, 3 + n, true) : foe(hp, 1.2, 3 + n, false) });
+  }
+  if (n === WAVES) queue.push({ at: (count - 1) * SPAWN_GAP + BOSS_GAP, e: foe(BOSS_HP, 0.6, 100, false) });
+  towers.forEach(t => { t.cd = 0; }); // cooldowns only count during waves
+  waveT = 0;
+  state = 'wave';
+  note = `Wave ${n} of ${WAVES}: ${count} enemies${n === WAVES ? ' and a boss' : ''}.`;
+}
+
+function hit(e, dmg) {
+  e.hp -= dmg;
+  if (e.hp <= 0) gold += e.gold; // callers only hit living enemies, so a kill pays once
+}
+
+function fire(t) {
+  if (t.cd > 0 && --t.cd > 0) return;
+  const T = TYPES[t.t], L = t.lvl, o = centre(t);
+  let target = null, best = -1;
+  for (const e of enemies) {
+    if (e.hp <= 0) continue;
+    const p = posOf(e);
+    if (Math.hypot(p.x - o.x, p.y - o.y) <= T.range[L] && e.dist / e.len > best) { best = e.dist / e.len; target = e; }
+  }
+  if (!target) return;
+  t.cd = T.cd;
+  const p = posOf(target);
+  fx.push({ x1: o.x, y1: o.y, x2: p.x, y2: p.y, r: T.splash ? T.splash[L] : 0, k: t.t, t: FX_T });
+  if (T.splash) {
+    for (const e of enemies) {
+      const q = posOf(e);
+      if (e.hp > 0 && Math.hypot(q.x - p.x, q.y - p.y) <= T.splash[L]) hit(e, T.dmg[L]);
+    }
+  } else hit(target, T.dmg[L]);
+  if (T.slow) {
+    target.slowF = target.slowT > 0 ? Math.min(target.slowF, T.slow[L]) : T.slow[L];
+    target.slowT = SLOW_T;
+  }
+}
+
+function tick() {
+  fx = fx.filter(f => --f.t > 0);
+  if (state !== 'wave') return;
+  while (queue.length && queue[0].at <= waveT) enemies.push(queue.shift().e);
+  waveT++;
+  for (const e of enemies) {
+    e.dist += e.speed * (e.slowT > 0 ? e.slowF : 1);
+    if (e.slowT > 0) e.slowT--;
+  }
+  const kept = enemies.filter(e => e.dist < e.len);
+  lives = Math.max(0, lives - (enemies.length - kept.length));
+  enemies = kept;
+  if (lives === 0) { state = 'lost'; note = `The line broke on wave ${wave}. Press R for a new game.`; return; }
+  for (const t of towers) fire(t);
+  enemies = enemies.filter(e => e.hp > 0);
+  if (queue.length || enemies.length) return;
+  if (wave === WAVES) { state = 'won'; note = `You held all ${WAVES} waves with ${lives} lives left! Press R for a new game.`; }
+  else { state = 'build'; note = `Wave ${wave} cleared. Build, then start wave ${wave + 1}.`; }
+}
+
+function step(dt) {
+  if (over()) return;
+  acc += dt;
+  while (!over() && acc >= TICK) {
+    acc -= TICK;
+    tick();
+    if (fast && !over()) tick();
+  }
+}
+
+// ---- player actions ----
+function choose(i) {
+  pick = pick === i ? null : i;
+  if (!over()) note = pick === null ? 'No tower picked.' : `${TYPES[i].name} picked: click a free tile to build (${TYPES[i].cost} gold).`;
+}
+
+function clickTile(c, r) {
+  const t = towerAt(c, r);
+  if (t) { sel = t; if (!over()) note = `${TYPES[t.t].name}${t.lvl ? ' (upgraded)' : ''} selected.`; return; }
+  sel = null;
+  if (over()) return; // keep the end message
+  if (pick === null) { note = 'Pick a tower first (1-3), or click a tower to select it.'; return; }
+  const T = TYPES[pick];
+  if (PATH[r * COLS + c]) note = "Can't build on the path.";
+  else if (gold < T.cost) note = `Not enough gold: ${T.name} costs ${T.cost}, you have ${gold}.`;
+  else {
+    towers.push({ c, r, t: pick, lvl: 0, cd: 0, spent: T.cost });
+    gold -= T.cost;
+    note = `${T.name} built. Gold ${gold}.`;
+  }
+}
+
+function upgrade() {
+  if (!sel || over()) return;
+  const T = TYPES[sel.t];
+  if (sel.lvl) { note = `This ${T.name} is already upgraded.`; return; }
+  if (gold < T.up) { note = `Not enough gold: the upgrade costs ${T.up}, you have ${gold}.`; return; }
+  gold -= T.up; sel.spent += T.up; sel.lvl = 1;
+  note = `${T.name} upgraded. Gold ${gold}.`;
+}
+
+function sell() {
+  if (!sel || over()) return;
+  const back = refund(sel);
+  gold += back;
+  towers = towers.filter(t => t !== sel);
+  note = `${TYPES[sel.t].name} sold for ${back}. Gold ${gold}.`;
+  sel = null;
+}
+
+function toggleSpeed() {
+  fast = !fast;
+  if (!over()) note = `Speed ${fast ? 2 : 1}x.`;
+}
+
+const MOVES = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+
+function onKey(e) {
+  const code = String(e.code); // String(): synthetic events may lack code
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const onButton = e.target?.tagName === 'BUTTON';
+  if (MOVES[code]) {
+    e.preventDefault();
+    const [dc, dr] = MOVES[code];
+    hover = hover ? { c: Math.min(COLS - 1, Math.max(0, hover.c + dc)), r: Math.min(ROWS - 1, Math.max(0, hover.r + dr)) } : { c: 0, r: 0 };
+    return;
+  }
+  if (code === 'Space' || code === 'Enter' || code === 'NumpadEnter') {
+    if (onButton) return; // the focused button clicks itself
+    e.preventDefault();
+    if (!e.repeat && hover) clickTile(hover.c, hover.r);
+    return;
+  }
+  if (e.repeat) return;
+  const digit = /^(?:Digit|Numpad)([1-3])$/.exec(code);
+  if (digit) choose(digit[1] - 1);
+  else if (code === 'KeyU') upgrade();
+  else if (code === 'KeyS') sell();
+  else if (code === 'Escape') { pick = null; sel = null; if (!over()) note = 'Selection cleared.'; }
+  else if (code === 'KeyN') startWave();
+  else if (code === 'KeyF') toggleSpeed();
+  else if (code === 'KeyR') reset();
+}
+
+// ---- rendering (reads game state; writes only the canvas and the DOM) ----
+const COL = {
+  grass: '#1d2b25', grass2: '#21302a', path: '#6e5d43', text: '#e4ecea', cursor: '#ffffff',
+  foe: '#c18cf2', flyer: '#f4f0e6', boss: '#ff5c8a', hp: '#7fd8a8', hpLost: '#4a1f2a', shade: 'rgba(10, 14, 16, 0.75)',
+};
+const TOWER_COL = ['#ffcc4d', '#ef6b4f', '#66c8f2']; // Bolt, Cannon, Frost
+
+const $ = (id) => document.getElementById(id);
+const canvas = $('board'), ctx = canvas.getContext('2d');
+
+function setText(id, v) { const el = $(id); if (el.textContent !== v) el.textContent = v; }
+function setPressed(id, on) { const el = $(id), v = String(on); if (el.getAttribute('aria-pressed') !== v) el.setAttribute('aria-pressed', v); }
+function setDisabled(id, off) {
+  const el = $(id);
+  if (el.disabled === off) return;
+  if (off && document.activeElement === el) el.blur(); // focus to <body>, so Space / Enter go to the tile cursor, not New game
+  el.disabled = off;
+}
+
+function circle(x, y, r) { ctx.beginPath(); ctx.arc(x, y, r, 0, 2 * Math.PI); }
+
+function poly(x, y, pts) {
+  ctx.beginPath();
+  pts.forEach(([dx, dy], i) => (i ? ctx.lineTo(x + dx, y + dy) : ctx.moveTo(x + dx, y + dy)));
+  ctx.closePath();
+  ctx.fill();
+}
+
+function ring(x, y, r, color, ghost) {
+  ctx.globalAlpha = ghost ? 0.12 : 0.18;
+  ctx.fillStyle = color;
+  circle(x, y, r);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.setLineDash(ghost ? [6, 6] : []);
+  circle(x, y, r);
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+function drawTower(t) {
+  const { x, y } = centre(t);
+  ctx.fillStyle = '#2c3a35';
+  ctx.fillRect(x - 17, y - 17, 34, 34);
+  ctx.fillStyle = TOWER_COL[t.t];
+  if (t.t === 0) poly(x, y, [[0, -13], [12, 11], [-12, 11]]);           // Bolt: triangle
+  else if (t.t === 1) { circle(x, y, 13); ctx.fill(); }                  // Cannon: disc
+  else poly(x, y, [[0, -14], [14, 0], [0, 14], [-14, 0]]);              // Frost: diamond
+  if (t.lvl) { ctx.fillStyle = COL.text; ctx.fillRect(x - 12, y + 13, 24, 3); } // upgrade bar
+  if (t === sel) { ctx.strokeStyle = COL.cursor; ctx.lineWidth = 2; ctx.strokeRect(x - 18, y - 18, 36, 36); }
+}
+
+function drawFoe(e) {
+  const { x, y } = posOf(e), boss = e.max === BOSS_HP, s = boss ? 14 : 8;
+  ctx.fillStyle = boss ? COL.boss : e.fly ? COL.flyer : COL.foe;
+  if (e.fly) poly(x, y, [[-s, -s], [s, 0], [-s, s], [-s / 2, 0]]);      // flyer: arrowhead
+  else if (boss) ctx.fillRect(x - s, y - s, 2 * s, 2 * s);
+  else { circle(x, y, s); ctx.fill(); }
+  if (e.slowT > 0) { ctx.strokeStyle = TOWER_COL[2]; ctx.lineWidth = 2; circle(x, y, s + 3); ctx.stroke(); }
+  if (e.hp < e.max) {
+    ctx.fillStyle = COL.hpLost;
+    ctx.fillRect(x - s, y - s - 6, 2 * s, 3);
+    ctx.fillStyle = COL.hp;
+    ctx.fillRect(x - s, y - s - 6, 2 * s * Math.max(0, e.hp) / e.max, 3);
+  }
+}
+
+function render() {
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+    ctx.fillStyle = PATH[r * COLS + c] ? COL.path : (r + c) % 2 ? COL.grass2 : COL.grass;
+    ctx.fillRect(c * TILE, r * TILE, TILE, TILE);
+  }
+  towers.forEach(drawTower);
+  enemies.forEach(drawFoe);
+  if (!over()) for (const f of fx) {
+    ctx.strokeStyle = TOWER_COL[f.k];
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(f.x1, f.y1); ctx.lineTo(f.x2, f.y2); ctx.stroke();
+    if (f.r) { circle(f.x2, f.y2, f.r); ctx.stroke(); }
+  }
+
+  if (sel) { const o = centre(sel); ring(o.x, o.y, TYPES[sel.t].range[sel.lvl], TOWER_COL[sel.t], false); }
+  if (hover) {
+    const t = towerAt(hover.c, hover.r), o = centre(hover);
+    if (t && t !== sel) ring(o.x, o.y, TYPES[t.t].range[t.lvl], TOWER_COL[t.t], false);
+    else if (!t && pick !== null && !over() && buildable(hover.c, hover.r)) ring(o.x, o.y, TYPES[pick].range[0], TOWER_COL[pick], true);
+    ctx.strokeStyle = COL.cursor;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(hover.c * TILE + 1, hover.r * TILE + 1, TILE - 2, TILE - 2);
+  }
+
+  if (over()) {
+    ctx.fillStyle = COL.shade;
+    ctx.fillRect(0, H / 2 - 50, W, 100);
+    ctx.fillStyle = COL.text;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = 'bold 32px Arial';
+    ctx.fillText(state === 'won' ? 'The path held!' : 'The line broke', W / 2, H / 2 - 12);
+    ctx.font = '16px Arial';
+    ctx.fillText('Press R for a new game', W / 2, H / 2 + 22);
+  }
+
+  setText('hud', `Gold ${gold} · Lives ${lives} · Wave ${wave}/${WAVES}`);
+  setText('status', note);
+  TYPES.forEach((_, i) => setPressed('t' + i, pick === i));
+  setPressed('speed', fast);
+  const T = sel && TYPES[sel.t];
+  setText('up', !sel ? 'Upgrade' : sel.lvl ? 'Upgraded' : `Upgrade ${T.up}`);
+  setText('sell', sel ? `Sell +${refund(sel)}` : 'Sell');
+  setDisabled('up', !sel || sel.lvl === 1 || gold < T.up || over());
+  setDisabled('sell', !sel || over());
+  setDisabled('wave', state !== 'build');
+}
+
+let last = null;
+function frame(t) {
+  if (last !== null) step(Math.min(t - last, 100)); // cap: a backgrounded tab resumes with at most 100 ms of play
+  last = t;
+  render();
+  requestAnimationFrame(frame);
+}
+
+function tileOf(e) {
+  const b = canvas.getBoundingClientRect(); // canvas may be shrunk by CSS; map from the content box, inside the 2 px border
+  const x = (e.clientX - b.left - canvas.clientLeft) / canvas.clientWidth, y = (e.clientY - b.top - canvas.clientTop) / canvas.clientHeight;
+  return {
+    c: Math.min(COLS - 1, Math.max(0, Math.floor(x * COLS))),
+    r: Math.min(ROWS - 1, Math.max(0, Math.floor(y * ROWS))),
+  };
+}
+
+document.addEventListener('keydown', onKey);
+document.addEventListener('pointermove', (e) => { hover = e.target === canvas ? tileOf(e) : null; });
+document.addEventListener('click', (e) => {
+  if (e.target === canvas) { // a click, not pointerdown: a touch pan or pinch that starts on the board fires no click, so it can't build
+    if (e.button !== 0) return; // primary only (browsers send other buttons as auxclick; this guards synthetic clicks)
+    hover = tileOf(e);
+    clickTile(hover.c, hover.r);
+    return;
+  }
+  const id = e.target?.id;
+  if (e.detail && e.target?.tagName === 'BUTTON') e.target.blur(); // mouse or touch: Space / Enter go back to the tile cursor; keyboard clicks (detail 0) keep focus
+  if (/^t[0-2]$/.test(id)) choose(Number(id[1]));
+  else if (id === 'up') upgrade();
+  else if (id === 'sell') sell();
+  else if (id === 'wave') startWave();
+  else if (id === 'speed') toggleSpeed();
+  else if (id === 'new') reset();
+});
+reset();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
