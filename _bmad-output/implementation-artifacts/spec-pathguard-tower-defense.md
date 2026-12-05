@@ -1,0 +1,149 @@
+---
+title: 'Pathguard: original tower defense on a 20x12 grid'
+type: 'feature'
+created: '2026-12-05'
+status: 'done'
+baseline_revision: '4b03366c3523014673072694d2fd0f200baaa463'
+review_loop_iteration: 0
+followup_review_recommended: false
+context: ['{project-root}/CLAUDE.md']
+warnings: ['oversized']
+deferred: []
+---
+
+<intent-contract>
+
+## Intent
+
+**Problem:** The collection has no tower defense game. The user asked for a small one: one HTML file, canvas 20x12 tile grid, fixed left-to-right waypoint path, three tower types (fast/weak, slow/strong splash, slow-down) bought with gold and upgradable once, 10 growing waves with a boss on wave 10, kill gold, 20 lives, furthest-along targeting, a start-wave button, a 2x speed toggle and range on hover; stretch: sell for 70% and flying enemies that ignore the path.
+
+**Approach:** Add `pathguard.html` in the shared shape (top-level `let` state, `reset()`, `step(dt)` with a fixed 60 Hz `tick()`, read-only `render()`, `onKey` on `e.code`, rAF `frame`, 100 ms dt cap) with DOM buttons wired like Dropfour (one document `click` listener by `e.target.id`, canvas `pointerdown`), plus `tests/test-pathguard.mjs`. Build both stretch items.
+
+## Boundaries & Constraints
+
+**Always:**
+- Name Pathguard everywhere; own palette and shapes. Canvas `id="board" width="800" height="480"` (`TILE = 40`, `COLS = 20`, `ROWS = 12`), `role="img"` with `aria-label`; `#hud` (Gold / Lives / Wave N/10, not live) and `#status` `aria-live="polite"`, both written only on change; `#hint` lists the keys.
+- Path waypoints in tile coords `[-1,2] → [4,2] → [4,8] → [9,8] → [9,3] → [14,3] → [14,9] → [20,9]`; ground enemies walk tile centres between them (length 38 tiles = 1520 px). Path tiles = every in-grid tile on a segment (37 tiles). Towers only on non-path, empty tiles.
+- Towers (`range` px, `dmg`, `cd` ticks; upgraded values after `/`), one upgrade each:
+  - Bolt (fast/weak): cost 50, upgrade 40; range 100/110, dmg 6/11, cd 15.
+  - Cannon (slow/strong splash): cost 80, upgrade 60; range 110/120, dmg 25/45, cd 60, splash radius 45/55 around the target, hitting every enemy within it.
+  - Frost (slow-down): cost 60, upgrade 40; range 90/110, dmg 2, cd 30, slows its target to ×0.5/×0.35 speed for 90 ticks (a new hit refreshes the timer and keeps the stronger factor while it lasts).
+  - Hits are instant (no projectiles); a short line or ring is drawn for 6 ticks.
+- Targeting: each tower whose cooldown is 0 fires at the in-range enemy (centre distance ≤ range) with the highest progress fraction (distance travelled / its route length); no target → no shot, cooldown stays 0.
+- Waves `n = 1..10`, started only from the build state by `#wave` button or `N`: `4 + 2n` enemies, one every 45 ticks; hp `round(20 × 1.25^(n−1))`; ground speed 1.2 px/tick; kill gold `3 + n`. From wave 3 every third enemy (index % 3 === 2) is a flyer: hp × 0.6 (rounded), speed 1.5, flies straight from (−20, 100) to (820, 380), ignoring the path. Wave 10 adds a boss 90 ticks after the last enemy: hp 2000, speed 0.6, gold 100, ground.
+- An enemy reaching its route end is removed and costs 1 of 20 lives (boss too). Lives 0 → `lost` (stops at once). The wave ends when all are spawned and none are alive → `won` after wave 10, else back to `build`.
+- Start gold 120. Build/upgrade/sell work in `build` and `wave`, never in `won`/`lost`. Sell refunds `floor(0.7 × spent)` (cost plus upgrade if bought).
+- Selection: `#t0`–`#t2` (or `1`–`3`) pick a tower type (again: unpick); clicking a tower selects it (shows range, enables `#up`/`#sell`); clicking an empty buildable tile with a type picked builds there if gold allows (type stays picked); otherwise status says why. `U` / `S` act on the selected tower, `Escape` clears pick and selection.
+- Hover (pointer over canvas, or the keyboard cursor moved by arrows): over a tower its range circle; over a buildable tile with a type picked, a ghost range circle. `Enter`/`Space` act on the cursor tile like a click.
+- `#speed` (or `F`) toggles 1x/2x: 2x runs two ticks per `TICK`. `#new` (or `R`) restarts at any time; `reset()` gives gold 120, lives 20, wave 0, state `build`, 1x, no towers/enemies.
+- `aria-pressed` on the picked type button and on `#speed`; `#up`, `#sell` and `#wave` disabled when unusable; buttons show their costs.
+
+**Never:** no recreation of a specific existing game's name, map, art or sounds; no saved best (no points score; outcome is won/lost, like Rallyline); no audio, images, `setInterval`/`setTimeout`, external resources; no projectiles, tower rotation, wave-clear bonus or extra tower types.
+
+## I/O & Edge-Case Matrix
+
+| Scenario | Input / State | Expected Output / Behavior | Error Handling |
+|----------|--------------|---------------------------|----------------|
+| Load | page opens | build state, gold 120, lives 20, wave 0, no enemies move | — |
+| Build | Bolt picked, click tile (0,0) | tower there, gold 70 | path tile / occupied tile / gold < cost: nothing built, status explains |
+| Upgrade | select Bolt, `U`, gold ≥ 40 | level 1, gold −40, range 110 | second `U` or gold short: nothing |
+| Sell | upgraded Bolt (spent 90) | removed, gold +63 | nothing selected: ignored |
+| Wave start | build, wave 2, `N` | wave 3, 10 enemies spawn 45 ticks apart, indices 2/5/8 fly | during a wave: ignored |
+| Targeting | two enemies in range, progress 0.4 and 0.6 | shot hits the 0.6 one | out of range: no shot |
+| Splash | Cannon hits target with another enemy 40 px away | both take 25 | enemy 50 px away: untouched (lvl 0) |
+| Slow | Frost hits an enemy | speed ×0.5 for 90 ticks, then normal | — |
+| Kill / leak | enemy hp ≤ 0 / reaches end | gold +(3 + n) / lives −1 | lives 0 → lost, status says so |
+| Boss | wave 10 | 24 enemies then boss (hp 2000); clearing all → won | — |
+| Speed | 2x on, one `TICK` of dt | two ticks run | — |
+
+</intent-contract>
+
+## Code Map
+
+- `dropfour.html:1-66` -- page skeleton with a `.buttons` row, focus-visible outline, forced-colors rule, canvas CSS, `#status`, `#hint`; copy and recolour.
+- `dropfour.html:283-305` -- `frame` with the 100 ms cap, `pointerdown` on the canvas with `getBoundingClientRect` scaling, document `click` by `e.target?.id`: same wiring here plus a `pointermove` hover (target not canvas → hover cleared).
+- `bricklash.html:185-189` -- fixed-step `step(dt)` accumulator to copy (stop when `won`/`lost`).
+- `tests/test-dropfour.mjs:1-120` -- page markup asserts and the `makeDoc()` stub (persistent elements per id, canvas call log); reuse that shape through `load()`'s `globals`.
+- `tests/harness.mjs` -- `load(file, globals)` returning `run`, `key`, `listeners`.
+- `CLAUDE.md`, `README.md`, `docs/CODEBASE_MAP.md` -- add Pathguard between Pairflip and Rallyline everywhere games are listed (count seventeen → eighteen, test command, controls section, map sections).
+- `.github/workflows/test.yml` -- runs every `tests/test-*.mjs`; no change.
+
+## Tasks & Acceptance
+
+**Execution:**
+- `pathguard.html` -- the game per Boundaries and matrix.
+- `tests/test-pathguard.mjs` -- one test per matrix row, plus markup (one bare script, canvas size/role, aria-live status, no banned APIs), path tile count, hover range draw, button disabled/pressed states, `render()` read-only, the dt cap.
+- `CLAUDE.md`, `README.md`, `docs/CODEBASE_MAP.md` -- list Pathguard in alphabetical order.
+
+**Acceptance Criteria:**
+- Given the full test command from `CLAUDE.md` (with the new suite), when it runs, then all eighteen suites pass.
+- Given `pathguard.html` in a browser, when towers are built and waves played, then no console error appears and range circles show on hover.
+
+## Design Notes
+
+Enemy `{dist, len, fly, hp, max, speed, slowT, slowF, gold}`; position comes from `dist` along the path polyline (ground) or the straight line (flyer); progress = `dist / len`. Tower `{c, r, t, lvl, cd, spent}`. Store per-type stats as `[base, upgraded]` pairs so `lvl` indexes them.
+
+## Verification
+
+**Commands:**
+- `for f in tests/test-*.mjs; do node "$f" || exit 1; done` -- expected: every suite passes, including `tests/test-pathguard.mjs`.
+
+## Spec Change Log
+
+## Review Triage Log
+
+### 2026-12-05 — Review pass
+- verdicts: 29 findings — high 0, medium 1, low 23, false 5, maybe-false 0
+- findings:
+  - `[false]` `[reject]` Intent: targeting uses route fraction, not raw distance — flyers are off the path, so "furthest along the path" needs a shared measure; the contract pins `dist / len`; no bad outcome.
+  - `[false]` `[reject]` Intent: a leaked boss costs 1 life and the game is still won — the intent says an enemy reaching the end costs 1 of 20 lives, with no boss exception.
+  - `[low]` `[reject]` Intent: tests exercise state in `node:vm`, not a browser; tap mapping up to 2 px off — the project's test surface; the implementer ran headless Chrome with clicks, hover and a full ten-wave run.
+  - `[low]` `[patch]` Intent: winnability and difficulty untested — the implementer's scripted run won all ten waves; map gotcha now says no human playtest and balance may be easy (grouped with Blind row 12).
+  - `[false]` `[reject]` Intent: a wave-3 flyer has less hp than a wave-2 ground enemy — each kind's hp still grows every wave; the intent asks for growth per wave, which holds.
+  - `[low]` `[patch]` Edge: F / `#speed` after game over overwrites the end status — `toggleSpeed()` leaves `note` when `over()`; `endKept()` test.
+  - `[low]` `[patch]` Edge: 1-3, tower buttons, Escape after game over overwrite the end status — same guard in `choose()` and Escape; same test.
+  - `[low]` `[patch]` Edge: empty tile click after game over says "Pick a tower first" — `clickTile` checks `over()` first; same test.
+  - `[low]` `[patch]` Edge: tower cooldowns freeze between waves, a Cannon can idle 60 ticks at wave start — `startWave()` zeroes every `cd`; test added.
+  - `[low]` `[reject]` Edge: pointer moving off the canvas erases the keyboard cursor — needs mouse and keyboard mixed; keeping hover off-canvas would leave a stale range ring for mouse users, so the fix needs a source flag.
+  - `[low]` `[patch]` Verification gap: kill-pays-once unpinned — two-Bolt and Cannon+Bolt same-tick kill tests added.
+  - `[low]` `[patch]` Verification gap: pointerdown target/button guard untested — `#sell`-target and button-2 tests added.
+  - `[low]` `[patch]` Verification gap: lost-state U/S test never reached the `over()` guard — `sel` now set after the tap.
+  - `[low]` `[patch]` Verification gap: game-over canvas overlay unchecked — stub records `fillText`; won/lost overlay asserts.
+  - `[medium]` `[patch]` Blind: a disabled focused button handed focus to `#new`, so Space/Enter for the tile cursor could restart the run — `setDisabled` now blurs; focus test updated.
+  - `[low]` `[reject]` Blind: after a mouse click on a button, Enter/Space press that button instead of acting on the cursor — needs mouse and keyboard mixed; standard button behaviour; fix adds a branch.
+  - `[low]` `[reject]` Blind: any mouse move drops the keyboard cursor — same as Edge row 5.
+  - `[low]` `[patch]` Blind: README "clearing it wins" implies the boss must die — reworded: a leaked boss costs one life; finishing wave 10 with lives left wins.
+  - `[false]` `[reject]` Blind: a weak Frost keeps an upgraded slow alive — the contract states it (refresh keeps the stronger factor); only helps the player; no bad outcome.
+  - `[false]` `[reject]` Blind: boss identified by `max === BOSS_HP` — normal hp tops out at 149 and flyers lower, so no other enemy can reach 2000.
+  - `[low]` `[patch]` Blind: README lacks the browser-support line — added.
+  - `[low]` `[reject]` Blind: map header totals stale — they describe the scanner snapshot at `last_mapped`, as earlier specs logged.
+  - `[low]` `[patch]` Blind: map tree note says in-progress — now "status: done, one review pass".
+  - `[low]` `[patch]` Blind: kill-pays-once untested — same as Verification gap row 1 (grouped).
+  - `[low]` `[patch]` Blind: other input paths untested — pointerdown part grouped with Verification gap row 2; Numpad, repeat Enter, Enter without cursor, won-state refusals and `#up`/`#sell` focus are rejected: single-line branches beside tested ones.
+  - `[low]` `[patch]` Blind: difficulty unverified and undocumented — grouped with Intent row 4.
+  - `[low]` `[patch]` Blind: end-state empty click message — grouped with Edge row 3.
+  - `[low]` `[reject]` Blind: `tileOf` includes the 2 px border — up to 2 px of a 40 px tile at its edge; same pattern as Dropfour; the fix changes the shared tap stub.
+  - `[low]` `[patch]` Blind: dead `foe(...) &&` in the test `pos()` helper — removed.
+
+## Auto Run Result
+
+Status: done
+
+**Summary:** New game `pathguard.html`: an original tower defense on an 800x480 canvas (20x12 tiles of 40 px). Enemies walk a fixed waypoint path left to right; towers go only on free non-path tiles. Bolt (fast/weak), Cannon (slow, splash) and Frost (slows) cost gold and upgrade once. Ten waves of `4 + 2n` enemies with hp `20 × 1.25^(n−1)`, flyers on a straight line from wave 3, a 2000 hp boss at the end of wave 10. Kills pay `3 + n` gold, a leak costs 1 of 20 lives. Towers hit the in-range enemy furthest along its route. Start wave, 2x speed and New game buttons (plus keys), range on hover and a ghost range when placing, keyboard tile cursor. Stretch built: sell for 70% of what was spent, flyers that ignore the path. No saved best (no points score).
+
+**Files changed:**
+- `pathguard.html` — the game.
+- `tests/test-pathguard.mjs` — matrix rows, markup, path, hover, buttons, focus, end screen, read-only render, dt cap.
+- `CLAUDE.md`, `README.md`, `docs/CODEBASE_MAP.md` — Pathguard listed between Pairflip and Rallyline; controls section; map module section, tests, gotcha.
+
+**Review findings:** 29 findings. Patched: 1 medium (focus hand-off to New game) and 9 low entries (end status kept after game over, cooldown reset per wave, four test gaps, README boss wording and browser line, map status note and difficulty gotcha, test helper). Deferred: none. Rejected: 9 low (state-level tests, mixed mouse/keyboard cursor and button focus, border offset, map header totals, minor untested key paths) and 5 false, each with its reason above.
+
+**Follow-up review recommended:** false — patched high 0, medium 1, low 9.
+
+**Verification:** `for f in tests/test-*.mjs; do node "$f" || exit 1; done` — all 18 suites pass after the patches. Implementer: headless Chrome run before the review (clicks, hover rings, 2x pacing, scripted ten-wave win, no console errors); the review's verification-gap layer ran 17 mutants, and its four surviving gaps now have tests.
+
+**Residual risks:**
+- Balance not playtested by a human; a scripted run with upgraded towers won with no lives lost, so it may be easy.
+- Patched code (blur on disable, end-status guard, cooldown reset) not re-run in a browser.
+- Mixed mouse + keyboard: a mouse move off the canvas drops the keyboard cursor, and a mouse-clicked button keeps Enter/Space.
+- Taps within 2 px of a tile edge can land on the neighbour (canvas border).

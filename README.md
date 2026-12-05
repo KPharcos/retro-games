@@ -16,6 +16,7 @@ Small retro browser games. Each game is one self-contained HTML file with no bui
 | Minefield | `minefield.html` | A mine-sweeping puzzle in three sizes, with a safe first click, flags and question marks, chording and a timer (mouse, touch or keyboard) |
 | Molebop | `molebop.html` | An original 30-second whack-the-mole game on a 3x3 field, with golden moles, bombs and a saved best score (mouse, touch or keyboard) |
 | Pairflip | `pairflip.html` | An original memory game: find the matching letter pairs on a 4x4 or 6x6 board, with a moves counter and a timer (mouse, touch or keyboard) |
+| Pathguard | `pathguard.html` | An original tower defense on a 20x12 grid: build and upgrade three kinds of tower beside a winding path to stop ten growing waves, with flyers from wave 3 and a boss on wave 10 (mouse, touch or keyboard) |
 | Rallyline | `rallyline.html` | An original paddle-and-ball duel on an 800x500 court: first to 7, against a beatable AI with a speed slider or a second player (keyboard only) |
 | Snake | `snake.html` | Classic grid snake on a 20x20 board, with a saved high score, optional wrap-around walls (T) and pause (keyboard only) |
 | Stackfall | `stackfall.html` | An original falling-blocks puzzle on a 10x20 board, with a 7-bag, next preview, hold, ghost and a saved best score (keyboard only) |
@@ -24,9 +25,9 @@ Small retro browser games. Each game is one self-contained HTML file with no bui
 
 ## Play
 
-Play online: [Boxpush](https://kpharcos.github.io/retro-games/boxpush.html) · [Bricklash](https://kpharcos.github.io/retro-games/bricklash.html) · [Crossline](https://kpharcos.github.io/retro-games/crossline.html) · [Deepdelve](https://kpharcos.github.io/retro-games/deepdelve.html) · [Driftrock](https://kpharcos.github.io/retro-games/driftrock.html) · [Dropfour](https://kpharcos.github.io/retro-games/dropfour.html) · [Echopad](https://kpharcos.github.io/retro-games/echopad.html) · [Gapwing](https://kpharcos.github.io/retro-games/gapwing.html) · [Lanehop](https://kpharcos.github.io/retro-games/lanehop.html) · [Minefield](https://kpharcos.github.io/retro-games/minefield.html) · [Molebop](https://kpharcos.github.io/retro-games/molebop.html) · [Pairflip](https://kpharcos.github.io/retro-games/pairflip.html) · [Rallyline](https://kpharcos.github.io/retro-games/rallyline.html) · [Snake](https://kpharcos.github.io/retro-games/snake.html) · [Stackfall](https://kpharcos.github.io/retro-games/stackfall.html) · [Twofold](https://kpharcos.github.io/retro-games/twofold.html) · [Wordfall](https://kpharcos.github.io/retro-games/wordfall.html)
+Play online: [Boxpush](https://kpharcos.github.io/retro-games/boxpush.html) · [Bricklash](https://kpharcos.github.io/retro-games/bricklash.html) · [Crossline](https://kpharcos.github.io/retro-games/crossline.html) · [Deepdelve](https://kpharcos.github.io/retro-games/deepdelve.html) · [Driftrock](https://kpharcos.github.io/retro-games/driftrock.html) · [Dropfour](https://kpharcos.github.io/retro-games/dropfour.html) · [Echopad](https://kpharcos.github.io/retro-games/echopad.html) · [Gapwing](https://kpharcos.github.io/retro-games/gapwing.html) · [Lanehop](https://kpharcos.github.io/retro-games/lanehop.html) · [Minefield](https://kpharcos.github.io/retro-games/minefield.html) · [Molebop](https://kpharcos.github.io/retro-games/molebop.html) · [Pairflip](https://kpharcos.github.io/retro-games/pairflip.html) · [Pathguard](https://kpharcos.github.io/retro-games/pathguard.html) · [Rallyline](https://kpharcos.github.io/retro-games/rallyline.html) · [Snake](https://kpharcos.github.io/retro-games/snake.html) · [Stackfall](https://kpharcos.github.io/retro-games/stackfall.html) · [Twofold](https://kpharcos.github.io/retro-games/twofold.html) · [Wordfall](https://kpharcos.github.io/retro-games/wordfall.html)
 
-You can also clone the repo and open `boxpush.html`, `bricklash.html`, `crossline.html`, `deepdelve.html`, `driftrock.html`, `dropfour.html`, `echopad.html`, `gapwing.html`, `lanehop.html`, `minefield.html`, `molebop.html`, `pairflip.html`, `rallyline.html`, `snake.html`, `stackfall.html`, `twofold.html` or `wordfall.html` in a browser.
+You can also clone the repo and open `boxpush.html`, `bricklash.html`, `crossline.html`, `deepdelve.html`, `driftrock.html`, `dropfour.html`, `echopad.html`, `gapwing.html`, `lanehop.html`, `minefield.html`, `molebop.html`, `pairflip.html`, `pathguard.html`, `rallyline.html`, `snake.html`, `stackfall.html`, `twofold.html` or `wordfall.html` in a browser.
 
 ### Boxpush controls
 
@@ -192,6 +193,24 @@ Pairflip is DOM-based: each card is a `<button>` that turns over with a CSS 3D t
 
 Pairflip needs a browser from about 2021 or later (it uses `?.`, `min()` and `inset`). It also uses `inert` (about 2023) to lock the board under the win panel; an older browser without `inert` still plays the same, Tab just also walks the covered cards. `:focus-visible` (available in all current browsers since March 2022) draws the keyboard focus ring; an older browser still plays the same but shows no ring on a focused card.
 
+### Pathguard controls
+
+| Input | Action |
+|---|---|
+| 1 / 2 / 3, or the Bolt / Cannon / Frost buttons | Pick a tower type (again: unpick) |
+| Click / tap a tile, or Enter / Space on the tile cursor | Build the picked type on a free tile, or select the tower there |
+| Arrow keys | Move the tile cursor |
+| U / Upgrade button | Upgrade the selected tower (once) |
+| S / Sell button | Sell the selected tower for 70% of what it cost |
+| Esc | Clear the pick and the selection |
+| N / Start wave button | Start the next wave (between waves only) |
+| F / 2x speed button | Toggle double speed |
+| R / New game button | Start a new game |
+
+Enemies walk a fixed path from the left edge to the right edge; from wave 3 every third one is a flyer that crosses the map in a straight line, ignoring the path. You start with 120 gold and 20 lives. Bolt (50 gold, upgrade 40) fires fast and weak, Cannon (80, upgrade 60) slow and strong with splash damage, Frost (60, upgrade 40) slows what it hits. Towers can't stand on the path. Each tower shoots the enemy in its range that is furthest along its route; hits are instant. Each kill pays 3 + the wave number in gold, the boss 100. An enemy that gets through costs a life, and at 0 lives the game is lost. Wave n has 4 + 2n enemies, tougher each wave; wave 10 ends with a boss, which also costs one life if it gets through. Finishing wave 10 with lives left wins. Pointing at a tower (or moving the cursor onto it) shows its range; with a type picked, a free tile shows the range the new tower would have. The game runs on a fixed step of 1/60 s (two steps per 1/60 s at 2x speed). There is no pause, sound or saved score.
+
+Pathguard needs a browser from about 2021 or later (it uses `?.` and `min()`). `:focus-visible` (available in all current browsers since March 2022) draws the keyboard focus ring; an older browser still plays the same but shows no ring on a focused button.
+
 ### Rallyline controls
 
 | Input | Action |
@@ -265,7 +284,7 @@ Wordfall needs a browser from about 2020 or later (it uses `??` and Unicode prop
 The tests need Node 18+ and nothing else:
 
 ```sh
-node tests/test-boxpush.mjs && node tests/test-bricklash.mjs && node tests/test-crossline.mjs && node tests/test-deepdelve.mjs && node tests/test-driftrock.mjs && node tests/test-dropfour.mjs && node tests/test-echopad.mjs && node tests/test-gapwing.mjs && node tests/test-lanehop.mjs && node tests/test-minefield.mjs && node tests/test-molebop.mjs && node tests/test-pairflip.mjs && node tests/test-rallyline.mjs && node tests/test-snake.mjs && node tests/test-stackfall.mjs && node tests/test-twofold.mjs && node tests/test-wordfall.mjs
+node tests/test-boxpush.mjs && node tests/test-bricklash.mjs && node tests/test-crossline.mjs && node tests/test-deepdelve.mjs && node tests/test-driftrock.mjs && node tests/test-dropfour.mjs && node tests/test-echopad.mjs && node tests/test-gapwing.mjs && node tests/test-lanehop.mjs && node tests/test-minefield.mjs && node tests/test-molebop.mjs && node tests/test-pairflip.mjs && node tests/test-pathguard.mjs && node tests/test-rallyline.mjs && node tests/test-snake.mjs && node tests/test-stackfall.mjs && node tests/test-twofold.mjs && node tests/test-wordfall.mjs
 ```
 
 `tests/harness.mjs` loads a game's inline `<script>` into `node:vm` with a stub DOM, so the tests can drive game state and key presses directly. GitHub Actions (`.github/workflows/test.yml`) runs every `tests/test-*.mjs` on pushes to `main` and on pull requests.
