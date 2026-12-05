@@ -44,7 +44,8 @@ function makeDoc() {
       focus() { focused.el = this; },
       blur() { if (focused.el === this) focused.el = null; },
       getContext: () => ctx,
-      getBoundingClientRect: () => ({ left: 0, top: 0, width: 400, height: 240 }), // CSS-shrunk to half size
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 404, height: 244 }), // CSS-shrunk to half size, plus a 2 px border
+      clientLeft: 2, clientTop: 2, clientWidth: 400, clientHeight: 240,
     };
   };
   const document = {
@@ -64,8 +65,8 @@ function game() {
   const json = (expr) => JSON.parse(g.run(`JSON.stringify(${expr})`));
   const key = (code, o = {}) => d.listeners.keydown({ code, repeat: false, preventDefault() {}, ...o });
   const click = (id) => d.listeners.click({ target: d.document.getElementById(id) });
-  // tile (c, r) on the half-size canvas: 20 px per tile
-  const at = (c, r) => ({ target: d.els.board, button: 0, clientX: c * 20 + 10, clientY: r * 20 + 10 });
+  // centre of tile (c, r) on the half-size canvas: 20 px per tile, inside the 2 px border
+  const at = (c, r) => ({ target: d.els.board, button: 0, clientX: 2 + c * 20 + 10, clientY: 2 + r * 20 + 10 });
   const tap = (c, r) => d.listeners.pointerdown(at(c, r));
   const hoverAt = (c, r) => d.listeners.pointermove(at(c, r));
   const status = () => { g.run('render()'); return d.els.status.textContent; };
@@ -110,6 +111,7 @@ g.run('render()');
 assert.equal(g.els.hud.textContent, 'Gold 120 · Lives 20 · Wave 0/10');
 assert.match(g.els.status.textContent, /Pick a tower/);
 assert.equal(g.els.up.disabled, true);
+assert.equal(g.els.up.textContent, 'Upgrade');
 assert.equal(g.els.sell.disabled, true);
 assert.equal(g.els.wave.disabled, false);
 
@@ -152,16 +154,30 @@ assert.equal(g.els.sell.disabled, false);
 assert.equal(g.els.sell.textContent, 'Sell +35');
 g.key('KeyU');
 assert.deepEqual(g.json('{ gold, lvl: towers[0].lvl, spent: towers[0].spent, range: TYPES[0].range[towers[0].lvl] }'), { gold: 30, lvl: 1, spent: 90, range: 110 });
+g.run('gold = 100');
 g.key('KeyU');
-assert.deepEqual(g.json('{ gold, lvl: towers[0].lvl }'), { gold: 30, lvl: 1 });
+g.click('up');
+assert.deepEqual(g.json('{ gold, lvl: towers[0].lvl, spent: towers[0].spent }'), { gold: 100, lvl: 1, spent: 90 }, 'second upgrade: nothing');
 g.run('render()');
 assert.equal(g.els.up.disabled, true);
-assert.equal(g.els.up.textContent, 'Upgrade');
+assert.equal(g.els.up.textContent, 'Upgraded');
 g.run('towers.push({ c: 1, r: 0, t: 0, lvl: 0, cd: 0, spent: 50 }); sel = towers[1]; gold = 39');
 g.key('KeyU');
 assert.deepEqual(g.json('{ gold, lvl: towers[1].lvl }'), { gold: 39, lvl: 0 });
 g.run('render()');
 assert.equal(g.els.up.disabled, true, 'gold short: Upgrade disabled');
+
+// Cannon upgrade costs 60, Frost 40: the label shows it before the press
+let u = game();
+u.run('gold = 200; towers = [{ c: 0, r: 0, t: 1, lvl: 0, cd: 0, spent: 80 }, { c: 1, r: 0, t: 2, lvl: 0, cd: 0, spent: 60 }]; sel = towers[0]');
+u.run('render()');
+assert.equal(u.els.up.textContent, 'Upgrade 60');
+u.key('KeyU');
+assert.deepEqual(u.json('{ gold, spent: towers[0].spent, lvl: towers[0].lvl }'), { gold: 140, spent: 140, lvl: 1 });
+u.run('sel = towers[1]; render()');
+assert.equal(u.els.up.textContent, 'Upgrade 40');
+u.key('KeyU');
+assert.deepEqual(u.json('{ gold, spent: towers[1].spent, lvl: towers[1].lvl }'), { gold: 100, spent: 100, lvl: 1 });
 
 // ---- Sell: upgraded Bolt (spent 90) → removed, gold +63; nothing selected: ignored ----
 g.run('sel = towers[0]; gold = 30');
@@ -183,6 +199,12 @@ assert.deepEqual(g.json('{ towers, gold, sel }'), untouched);
 g.listeners.pointerdown({ target: g.els.board, button: 0, isPrimary: true, clientX: 30, clientY: 30 });
 assert.deepEqual(g.json('{ last: towers.at(-1), gold }'), { last: { c: 1, r: 1, t: 0, lvl: 0, cd: 0, spent: 50 }, gold: untouched.gold - 50 });
 g.run('pick = null');
+// the pointer maps from the content box, inside the 2 px border: 22.5 is just inside tile 1, 21.5 still tile 0
+g = game();
+g.listeners.pointerdown({ target: g.els.board, button: 0, clientX: 22.5, clientY: 22.5 });
+assert.deepEqual(g.json('hover'), { c: 1, r: 1 });
+g.listeners.pointerdown({ target: g.els.board, button: 0, clientX: 21.5, clientY: 21.5 });
+assert.deepEqual(g.json('hover'), { c: 0, r: 0 });
 
 // ---- Wave start: build, wave 2, N → wave 3, 10 enemies 45 ticks apart, indices 2/5/8 fly ----
 g = game();
@@ -237,6 +259,11 @@ g.run('towers[0].cd = 0; enemies = [Object.assign(foe(50, 1.2, 5, false), { dist
 g.run('fire(towers[0])');
 assert.deepEqual(g.json('{ hp: enemies[0].hp, cd: towers[0].cd }'), { hp: 50, cd: 0 });
 
+// upgraded Bolt hits for 11
+g.run('towers = [{ c: 10, r: 7, t: 0, lvl: 1, cd: 0, spent: 90 }]; enemies = [Object.assign(foe(50, 1.2, 5, false), { dist: 608 })]');
+g.run('fire(towers[0])');
+assert.equal(g.run('enemies[0].hp'), 39);
+
 // ---- Splash: Cannon at (2,4) centre (100,180); target (100,100), one 40 px away, one 50 px away ----
 g.run('towers = [{ c: 2, r: 4, t: 1, lvl: 0, cd: 0, spent: 80 }]');
 g.run('enemies = [120, 80, 70].map(d => Object.assign(foe(100, 1.2, 5, false), { dist: d }))');
@@ -263,6 +290,36 @@ g.run('fire(towers[0]); fire(towers[1])'); // (3,4) centre (140,180) is 89.4 px 
 assert.deepEqual(g.json('[enemies[0].slowT, enemies[0].slowF]'), [90, 0.35]);
 g.run('enemies[0].slowT = 0; towers[1].cd = 0; fire(towers[1])'); // expired: the weaker factor applies
 assert.deepEqual(g.json('[enemies[0].slowT, enemies[0].slowF]'), [90, 0.5]);
+// upgraded Frost at (16,3), centre (660,140): range 110 reaches (555,140) at 105 px, not (545,140) at 115 px
+for (const [dist, slowT] of [[1015, 90], [1005, 0]]) {
+  g.run(`towers = [{ c: 16, r: 3, t: 2, lvl: 1, cd: 0, spent: 100 }]; enemies = [Object.assign(foe(100, 1.2, 5, false), { dist: ${dist} })]`);
+  g.run('fire(towers[0])');
+  assert.equal(g.run('enemies[0].slowT'), slowT, `dist ${dist}`);
+}
+
+// ---- Cadence: with a target kept in range (speed 0), Cannon fires every 60 ticks, Frost every 30 ----
+for (const [t, every, dmg] of [[1, 60, 25], [2, 30, 2]]) {
+  const f = game();
+  f.run(`state = "wave"; queue = [{ at: 1e9, e: foe(1, 1, 1, false) }]; towers = [{ c: 2, r: 4, t: ${t}, lvl: 0, cd: 0, spent: 80 }]`);
+  f.run('enemies = [Object.assign(foe(1000, 0, 5, false), { dist: 120 })]');
+  f.run('tick()');
+  assert.equal(f.run('enemies[0].hp'), 1000 - dmg, `type ${t}: tick 1`);
+  for (let i = 1; i < every; i++) f.run('tick()');
+  assert.equal(f.run('enemies[0].hp'), 1000 - dmg, `type ${t}: no shot through tick ${every}`);
+  f.run('tick()');
+  assert.equal(f.run('enemies[0].hp'), 1000 - 2 * dmg, `type ${t}: tick ${every + 1}`);
+}
+
+// ---- Shot effect: drawn from its tick, gone after the 6th tick after it ----
+g = game();
+g.run('state = "wave"; queue = [{ at: 1e9, e: foe(1, 1, 1, false) }]; towers = [{ c: 10, r: 7, t: 0, lvl: 0, cd: 0, spent: 50 }]');
+g.run('enemies = [Object.assign(foe(500, 0, 5, false), { dist: 608 })]');
+g.run('tick()');
+assert.equal(g.run('fx.length'), 1);
+for (let i = 0; i < 5; i++) g.run('tick()');
+assert.equal(g.run('fx.length'), 1, 'still there after 5 ticks');
+g.run('tick()');
+assert.equal(g.run('fx.length'), 0, 'gone after the 6th');
 
 // ---- Kill / leak: gold +(3 + n) / lives −1; lives 0 → lost ----
 g = game();
@@ -296,6 +353,14 @@ assert.match(g.status(), /broke.*R for a new game/);
 const frozen = g.json('enemies');
 g.run('step(1000)');
 assert.deepEqual(g.json('enemies'), frozen, 'lost stops at once');
+// two leaks in one tick cost two lives; a tower in range of the route end doesn't shoot an enemy leaking this tick
+let k = game();
+k.run('state = "wave"; queue = [{ at: 1e9, e: foe(1, 1, 1, false) }]; enemies = [1519.5, 1519.5].map(d => Object.assign(foe(5, 1.2, 7, false), { dist: d }))');
+k.run('tick()');
+assert.equal(k.run('lives'), 18);
+k.run('towers = [{ c: 19, r: 10, t: 0, lvl: 0, cd: 0, spent: 50 }]; enemies = [Object.assign(foe(5, 1.2, 7, false), { dist: 1519.5 })]'); // (780,420) is 56 px from (819.5,380)
+k.run('tick()');
+assert.deepEqual(k.json('{ gold, lives, fx: fx.length }'), { gold: 120, lives: 17, fx: 0 });
 // the last life lost on the wave's last enemy: lost, not build (wave 4) or won (wave 10)
 for (const w of [4, 10]) {
   const l = game();
@@ -416,6 +481,15 @@ g.run('state = "lost"');
 g.arcs.length = 0;
 g.run('render()');
 assert.ok(!g.arcs.some(a => a[2] === 45), 'no splash ring once over');
+g.run('state = "wave"; fx = []; pick = 1; hover = { c: 5, r: 0 }');
+g.arcs.length = 0;
+g.run('render()');
+assert.ok(ringAt(220, 20, 110), 'ghost in play');
+g.run('state = "lost"; sel = towers[0]');
+g.arcs.length = 0;
+g.run('render()');
+assert.ok(!ringAt(220, 20, 110), 'no ghost once over');
+assert.ok(ringAt(420, 300, 120), 'selected range kept once over');
 
 // ---- Wiring: the buttons, keys and numpad; build, upgrade and sell mid-wave; clamps ----
 g = game();
@@ -471,7 +545,7 @@ g.key('Digit1');
 g.key('KeyN');
 assert.deepEqual(g.json('{ fast, pick, state }'), { fast: true, pick: 0, state: 'wave' });
 g.key('KeyR');
-assert.deepEqual(g.json('{ gold, state, n: towers.length }'), { gold: 120, state: 'build', n: 0 });
+assert.deepEqual(g.json('{ gold, state, n: towers.length, hover }'), { gold: 120, state: 'build', n: 0, hover: { c: 5, r: 5 } });
 
 // ---- Buttons: disabling the focused one blurs it, so Space / Enter go to the tile cursor ----
 g = game();
@@ -480,6 +554,21 @@ g.click('wave');
 g.run('render()');
 assert.equal(g.els.wave.disabled, true);
 assert.equal(g.focused.el, null);
+
+// a mouse or touch click (detail 1) blurs the button, so Enter goes to the tile cursor; a keyboard click (detail 0) keeps focus
+g = game();
+const t0 = g.document.getElementById('t0');
+g.focused.el = t0; // browsers focus a button on mousedown
+g.listeners.click({ target: t0, detail: 1 });
+assert.equal(g.run('pick'), 0);
+assert.equal(g.focused.el, null);
+g.run('hover = { c: 0, r: 0 }');
+g.key('Enter', { target: { tagName: 'BODY' } });
+assert.deepEqual(g.json('towers'), [{ c: 0, r: 0, t: 0, lvl: 0, cd: 0, spent: 50 }]);
+g.focused.el = t0;
+g.listeners.click({ target: t0, detail: 0 });
+assert.equal(g.run('pick'), null);
+assert.equal(g.focused.el, t0);
 
 // ---- render() is read-only and writes the DOM only on change ----
 g = game();

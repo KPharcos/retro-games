@@ -274,7 +274,7 @@ function onKey(e) {
 
 // ---- rendering (reads game state; writes only the canvas and the DOM) ----
 const COL = {
-  grass: '#1d2b25', grass2: '#21302a', path: '#6e5d43', edge: '#8a7656', text: '#e4ecea', cursor: '#ffffff',
+  grass: '#1d2b25', grass2: '#21302a', path: '#6e5d43', text: '#e4ecea', cursor: '#ffffff',
   foe: '#c18cf2', flyer: '#f4f0e6', boss: '#ff5c8a', hp: '#7fd8a8', hpLost: '#4a1f2a', shade: 'rgba(10, 14, 16, 0.75)',
 };
 const TOWER_COL = ['#ffcc4d', '#ef6b4f', '#66c8f2']; // Bolt, Cannon, Frost
@@ -359,7 +359,7 @@ function render() {
   if (hover) {
     const t = towerAt(hover.c, hover.r), o = centre(hover);
     if (t && t !== sel) ring(o.x, o.y, TYPES[t.t].range[t.lvl], TOWER_COL[t.t], false);
-    else if (!t && pick !== null && buildable(hover.c, hover.r)) ring(o.x, o.y, TYPES[pick].range[0], TOWER_COL[pick], true);
+    else if (!t && pick !== null && !over() && buildable(hover.c, hover.r)) ring(o.x, o.y, TYPES[pick].range[0], TOWER_COL[pick], true);
     ctx.strokeStyle = COL.cursor;
     ctx.lineWidth = 1;
     ctx.strokeRect(hover.c * TILE + 1, hover.r * TILE + 1, TILE - 2, TILE - 2);
@@ -382,7 +382,7 @@ function render() {
   TYPES.forEach((_, i) => setPressed('t' + i, pick === i));
   setPressed('speed', fast);
   const T = sel && TYPES[sel.t];
-  setText('up', sel && !sel.lvl ? `Upgrade ${T.up}` : 'Upgrade');
+  setText('up', !sel ? 'Upgrade' : sel.lvl ? 'Upgraded' : `Upgrade ${T.up}`);
   setText('sell', sel ? `Sell +${refund(sel)}` : 'Sell');
   setDisabled('up', !sel || sel.lvl === 1 || gold < T.up || over());
   setDisabled('sell', !sel || over());
@@ -398,10 +398,11 @@ function frame(t) {
 }
 
 function tileOf(e) {
-  const r = canvas.getBoundingClientRect(); // canvas may be shrunk by CSS; border included, so up to 2 px off
+  const b = canvas.getBoundingClientRect(); // canvas may be shrunk by CSS; map from the content box, inside the 2 px border
+  const x = (e.clientX - b.left - canvas.clientLeft) / canvas.clientWidth, y = (e.clientY - b.top - canvas.clientTop) / canvas.clientHeight;
   return {
-    c: Math.min(COLS - 1, Math.max(0, Math.floor((e.clientX - r.left) / r.width * COLS))),
-    r: Math.min(ROWS - 1, Math.max(0, Math.floor((e.clientY - r.top) / r.height * ROWS))),
+    c: Math.min(COLS - 1, Math.max(0, Math.floor(x * COLS))),
+    r: Math.min(ROWS - 1, Math.max(0, Math.floor(y * ROWS))),
   };
 }
 
@@ -414,6 +415,7 @@ document.addEventListener('pointerdown', (e) => {
 });
 document.addEventListener('click', (e) => {
   const id = e.target?.id;
+  if (e.detail && e.target?.tagName === 'BUTTON') e.target.blur(); // mouse or touch: Space / Enter go back to the tile cursor; keyboard clicks (detail 0) keep focus
   if (/^t[0-2]$/.test(id)) choose(Number(id[1]));
   else if (id === 'up') upgrade();
   else if (id === 'sell') sell();

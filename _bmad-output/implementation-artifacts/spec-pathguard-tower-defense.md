@@ -164,6 +164,48 @@ Enemy `{dist, len, fly, hp, max, speed, slowT, slowF, gold}`; position comes fro
   - `[low]` `[reject]` Intent: simple greedy build bots win all ten waves with about 440-460 gold unspent — carried: the intent sets no balance; a retune changes the pinned numbers; listed as a residual risk.
   - `[false]` `[reject]` Intent: unspecified choices (tick order, cooldown reset per wave, flyer hp rounding, ghost ring at level 0, HUD wave counts waves started) — each matches the contract or the intent is silent; no bad outcome.
 
+### 2026-12-05 — Review pass (follow-up 2)
+- verdicts: 38 findings — high 0, medium 6, low 25, false 7, maybe-false 0
+- findings:
+  - `[low]` `[patch]` Blind: the docs say a pinch doesn't build, but `isPrimary === false` drops only the second finger; the first finger's press builds — Input row reworded to say a pinch or pan that starts on the board can build.
+  - `[medium]` `[reject]` Blind (grouped with Edge: touch pan builds): a press that starts a touch pan or pinch on the board builds on `pointerdown`. The fix (build on `click`) contradicts the intent's Approach, which names canvas `pointerdown`; build-auto may not edit the contract, so the trade-off goes to the user as a decision (press-to-build or tap-to-build). Edge's guard (ignore all touch) would disable touch building, so it is refused.
+  - `[medium]` `[patch]` Blind (grouped with Edge and Intent: focus trap): a mouse-clicked button keeps focus, so the next Enter/Space presses it, not the tile cursor. Fix: `click` listener blurs a BUTTON target when `e.detail` is non-zero; keyboard clicks (detail 0) keep focus, so keyboard operation of buttons still works. Test: detail-1 click on `#t0` then Enter builds; detail-0 click keeps focus. Reverses the earlier rejection: three layers now agree and the fix is one guarded line.
+  - `[medium]` `[patch]` Blind: `tileOf` maps against the border box, so tiles near the left and top edges are misread by up to 2 px (about 11% of a 17.8 px phone tile). The earlier reject assessed desktop scale only. Fix: map from the content box (`clientLeft`/`clientTop`, `clientWidth`/`clientHeight`), clamps kept; test stub gets a 2 px border and edge taps are asserted.
+  - `[low]` `[patch]` Blind: `COL.edge` is never read. Deleted.
+  - `[false]` `[reject]` Blind: `drawFoe` tests `e.max === BOSS_HP`. Refuted at current constants: wave-10 ground hp is 149 and flyers are lower, so no normal enemy can show as the boss; the flag would only matter after a future constant change.
+  - `[false]` `[reject]` Blind: `hit()` relies on callers skipping dead enemies. Refuted: both `fire()` loops skip dead enemies before calling `hit()` (target `hp <= 0` continue, splash `hp > 0`), and the kill-once tests pin it.
+  - `[low]` `[patch]` Blind: `#up` reads plain "Upgrade" on an upgraded selected tower. Now "Upgraded" for lvl 1; nothing selected keeps "Upgrade"; test updated.
+  - `[low]` `[patch]` Blind: the map says `render()` only reads state, but it writes the DOM on change and can blur a disabled button. Render row reworded. Code unchanged: Dropfour's render does the same change-only focus hand-off.
+  - `[low]` `[reject]` Blind: the cursor is invisible to screen readers. The contract names no announcement for the keyboard cursor; the fix adds a new status line on every arrow press, a behaviour choice for the user. Residual risk: builds announce gold, not the tile.
+  - `[low]` `[reject]` Blind: no pause, and `#new` / `R` wipe a run at once. The contract says restart at any time and specifies no pause; Bricklash, Gapwing and Rallyline share the blur behaviour; a pause or confirm adds a state.
+  - `[low]` `[reject]` Blind: the totals line says 61 files, git says 64. Header is the scanner snapshot; carried from earlier passes.
+  - `[low]` `[patch]` Blind: tree note said "one review pass". Reworded to "review passes logged in the spec" (no count, so it won't go stale).
+  - `[low]` `[patch]` Blind: the map said Cannon splash at 40 and 50 px for both levels; the code radius is 45 at level 0 and 55 at level 1. Test paragraph clause rewritten to match.
+  - `[low]` `[reject]` Blind: first arrow press places the cursor and Numpad keys are undocumented. The map Input row documents the 0,0 start; Numpad aliases are extras; keyboard users press arrows first; no bad outcome in play.
+  - `[low]` `[reject]` Blind: type buttons show cost only, not range or damage. New UI; the contract requires cost on the buttons, which it has.
+  - `[low]` `[reject]` Blind: balance is unverified and nothing guards it. The contract sets no balance target; a pinned target is a new decision; carried.
+  - `[low]` `[reject]` Blind: the test note in the map is too long and will drift. Style only, no defect; the wrong figure it carried was fixed under the Cannon row.
+  - `[false]` `[reject]` Blind: the review diff lacks the spec. By design: the spec goes only to the edge-case layer. Refuted as a defect.
+  - `[false]` `[reject]` Blind: committed spec says done, working tree says in-review. This pass's transient status; finalize sets done.
+  - `[low]` `[patch]` Edge (same root as the Blind focus-trap row): Enter/Space after a mouse click. Covered by the focus-trap patch above.
+  - `[low]` `[reject]` Edge: held Enter on a keyboard-focused button repeats its click. Native button behaviour; keyboard-focused buttons must keep Enter for keyboard use. The suggested guard only stops repeats; the first press has the same effect.
+  - `[low]` `[patch]` Edge: after game over, the build ghost ring is still drawn, though clicks cannot build. Fix: `!over()` on the ghost branch only (tower and selection rings stay). Test: no ghost arc after a loss with a type picked and the cursor on a free tile.
+  - `[medium]` `[reject]` Edge (same root as the Blind touch-pan row): a touch pan starting on the board can build. Same decision as above for the user. Edge's guard would disable touch building entirely, so it is refused.
+  - `[low]` `[patch]` Verification gap: a second upgrade on a lvl-1 tower with gold to spare is never asserted. Test added: gold, spent and lvl unchanged by `U` and `#up`.
+  - `[low]` `[patch]` Verification gap: two leaks in one tick are never checked as two lives. Test added: 20 lives → 18.
+  - `[low]` `[patch]` Verification gap: a tower in range of the route end can't be shown to skip an enemy that leaks on that tick. Test added: gold unchanged and lives −1 (pins the documented removal-before-fire order).
+  - `[low]` `[patch]` Verification gap: upgraded Bolt damage (11) and upgraded Frost range (110) never exercised. Tests added: hp 50 → 39; slows at 105 px, not at 115 px.
+  - `[low]` `[patch]` Verification gap: Cannon (60) and Frost (30) cooldowns never asserted. Tests added with a speed-0 target kept in range.
+  - `[low]` `[patch]` Verification gap: Cannon and Frost upgrade costs (60 and 40) never asserted. Tests added: gold charged and `Upgrade 60` / `Upgrade 40` labels.
+  - `[low]` `[patch]` Verification gap: `reset()` keeping `hover` is documented but untested. Test added: hover still set after `R`.
+  - `[low]` `[patch]` Intent (b): the 6-tick shot line and ring have no expiry test. Test added: `fx` present after the shot, gone after the sixth tick.
+  - `[medium]` `[patch]` Intent (a) (same root as the Blind focus-trap row): the contract says Enter/Space act on the cursor tile, but a focused button takes them. Fix as above: only mouse-clicked buttons lose focus; keyboard-focused buttons keep Enter/Space, which keyboard use requires.
+  - `[low]` `[reject]` Intent (c): rule rows are tested through `fire()` and `tick()` rather than a full play. The tick-order half is covered by the leak-tick patch; ties are not in the contract.
+  - `[low]` `[reject]` Intent (d): "status explains" on a clicked occupied tile says "Bolt selected." The contract's selection bullet governs clicking a tower, and the status names what happened.
+  - `[false]` `[reject]` Intent (e): the literal "canvas pointerdown" is wired as a document listener filtered by target. Same wiring Dropfour uses, and the contract names Dropfour as the model; behaviour is equivalent.
+  - `[false]` `[reject]` Intent (f): Upgrade and Sell costs show only with a tower selected. Costs are shown wherever they have a meaning; the contract's cost display is met.
+  - `[false]` `[reject]` Intent (g): focus, aria-live, CSS, pixels and real rAF are not covered by node tests. By design: the project's test surface; the headless Chrome run is recorded in the map, not in the suite.
+
 ## Auto Run Result
 
 Status: done
@@ -213,3 +255,32 @@ Status: done
 - Mixed mouse and keyboard: after a mouse click on a button, Enter/Space press that button; a mouse move off the canvas drops the keyboard cursor.
 - Taps within 2 px of a tile edge can land on the neighbour (canvas border); phone tiles are about 17 px.
 - No browser run after either review's patches; Firefox and Safari not run.
+
+### Follow-up review pass 2 — 2026-12-05
+
+Status: done
+
+**Summary:** Third review of Pathguard (second follow-up). No high finding. Medium: a mouse-clicked button kept focus and took the next Enter/Space (fixed: mouse clicks blur the button, keyboard clicks keep focus), and the tile mapping was off by up to 2 px at the left and top edges of the board, which matters on phones (fixed: map from the content box). The touch pan/pinch build is a contract decision, not patched: the intent's Approach names canvas `pointerdown`, and changing that needs a contract edit. The rest closes test gaps (upgrade rules, leaks, cooldowns, upgraded stats, `fx` expiry, hover across reset) and fixes three doc errors (pinch, Cannon splash radius, render).
+
+**Files changed in this pass:**
+- `pathguard.html` — mouse-click blur on buttons; content-box `tileOf`; `#up` label "Upgraded"; no build ghost after game over; unused `COL.edge` removed.
+- `tests/test-pathguard.mjs` — stub gets a 2 px canvas border; tests for each patched row and the new edge-tap and click-focus cases.
+- `docs/CODEBASE_MAP.md` — Input row (pinch/pan can build), Render row, tree note, Cannon splash clause, a gotcha on integer client sizes.
+
+**Review findings:** 38 findings. Patched: 19 rows in 17 entries (medium 2 entries, low 15 entries; the focus-trap entry covers 3 rows). Listed: focus trap (3 rows), tile border, pinch doc, dead colour, upgraded label, render doc, ghost after game over, tree note, Cannon note, and the 7 test-gap groups plus the `fx` expiry. Deferred: none. Rejected: 19 rows — 2 medium (both the touch pan/pinch build, a contract decision, see below), 7 false, 10 low, each with its reason in the triage log above.
+
+**User decision needed (not applied):** a press that starts a touch pan or pinch on the board builds a tower on `pointerdown`. The intent's Approach names canvas `pointerdown`, so the build stays as written. If you want tap-to-build instead, change the Approach to `click` and rerun. The trade-off is that a pan or pinch can no longer build, and a tap builds on lift.
+
+**Follow-up review recommended:** false — this pass patched high 0 (medium 2 entries, which do not trigger a further pass on their own).
+
+**Verification:**
+- `for f in tests/test-*.mjs; do node "$f" || exit 1; done` — all 18 suites pass after the patches.
+- The implementer ran 15 mutants, one per patched change (blur on/off, border-box mapping, ghost guard, label, leak-before-fire order, cooldown off by one, `FX_T`, Frost range, Bolt damage, both upgrade costs, reset clearing hover, second upgrade allowed, one life per tick); the suite failed each one and passed on the restored game file.
+- Not run this pass: a headless browser after these patches; Firefox and Safari.
+
+**Residual risks:**
+- Touch: a press or pinch that starts on the board builds on press (see the decision above).
+- Phone tile mapping now uses the content box, but a fractional CSS width can still put an edge up to about half a pixel off (recorded in the map).
+- Screen-reader players get no announcement when the keyboard cursor moves, and a build announces gold, not the tile.
+- No pause: the game keeps running when the window loses focus.
+- Balance not playtested by a human; a scripted run won all ten waves with upgraded towers and no lives lost.
