@@ -58,9 +58,9 @@ deferred:
 | Win | last missing letter guessed | `You win!`, word, streak+1 saved; letters all disabled | — |
 | Lose | 6th wrong letter | full figure; `Out of guesses`; word revealed with missing letters marked; streak 0 saved | — |
 | After end | any letter key/click | ignored | — |
-| Next word | button, or Enter when the target isn't a button, after the end | new word, category shown, wrong 0, all letters enabled | Enter mid-round: no effect |
+| Next word | button, or Enter when the target isn't a button, after the end | new word, category shown, wrong 0, all letters enabled | Enter or Space on the focused button mid-round: no effect |
 | Skip | Next word / toggle mid-round, ≥1 guess | streak 0 saved, new word | 0 guesses: streak kept |
-| Keys | `e.key` letter in current alphabet, any case | guessed | Ctrl/Meta/Alt, `e.repeat`, non-letters, `á` in EN mode ignored |
+| Keys | `e.key` letter in current alphabet, any case | guessed | Ctrl or Meta without Alt, `e.repeat`, non-letters, `á` in EN mode ignored; Alt and Ctrl+Alt letters (Option, AltGr) type |
 | Hungarian | toggle on | 35 letters visible, HU word, HU category | `ő`/`Ő` key guesses Ő |
 | Storage | getItem throws / `'junk'` / setItem throws | streak 0 at load; play continues | caught |
 
@@ -271,3 +271,13 @@ Status: done
 **Follow-up review recommended:** false — no high patched on this pass (patched counts: low 5).
 
 **Residual risks:** AltGr and Option typing unverified on real Hungarian layouts (deferred). The matrix row "Enter mid-round: no effect" conflicts with focus sitting on the Next word button, so a stray Enter or Space mid-round can reset the streak; carried reject, flagged for a decision. Not played by hand in a real browser.
+
+### User decisions after follow-up pass 2 (2026-12-06)
+
+**Decisions (user answers):** (1) Enter and Space on the focused Next word or Hungarian button do nothing mid-round. (2) Ctrl+Alt (AltGr) and Alt (Option) letters type; plain Ctrl and Meta stay ignored. Both are implemented. The matrix rows above, the README controls and the map's input row were updated to match. The deferred AltGr/Option entry is kept (the list is append-only); decision (2) resolves it, though no layout was checked. The triage rows that said "flagged to the user" for the Enter trap are now resolved by decision (1).
+
+**Verification:** `for t in tests/test-*.mjs; do node "$t"; done` — all 20 pass. Headless Chrome with real key events: Enter and Space on a focused `#next` or `#lang` mid-round leave word, streak and language unchanged; after a win, Enter on `#lang` still switches language and Space on `#again` still starts a new word.
+
+**Consequences:** keyboard users can no longer skip or switch language mid-round; a click or tap still does. Alt+letter now reaches the page and can guess a letter, and it may block a browser menu shortcut such as Alt+F.
+
+**Residual risks:** Firefox and Safari not checked; real AltGr and Option keys not tested on a physical keyboard.

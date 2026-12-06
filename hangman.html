@@ -229,8 +229,10 @@ function nextWord() {
 
 function onKey(e) {
   const key = e.key ?? '';
-  if (e.repeat && (e.code === 'Space' || e.code === 'Enter' || e.code === 'NumpadEnter')) e.preventDefault(); // a held key must not click a focused button again and again
-  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return; // leave Ctrl+R to the browser
+  const keyed = e.code === 'Space' || e.code === 'Enter' || e.code === 'NumpadEnter';
+  const toggle = e.target?.id === 'next' || e.target?.id === 'lang';
+  if (keyed && (e.repeat || (toggle && !over()))) e.preventDefault(); // a held key must not click a focused button again and again; mid-round Enter or Space on Next word or the language button would skip or flip the language
+  if (e.repeat || (e.ctrlKey && !e.altKey) || e.metaKey) return; // leave Ctrl+R and Cmd+R to the browser; Ctrl+Alt (AltGr) and Alt (Option) letters still type
   if (e.code === 'Enter' || e.code === 'NumpadEnter') {
     if (over() && e.target?.tagName !== 'BUTTON') nextWord(); // a focused button already clicks on Enter
     return;

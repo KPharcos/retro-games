@@ -180,9 +180,13 @@ assert.equal(g.shown(), '_OO__');
 assert.equal(g.status(), 'Yes, 2 × O.');
 
 // ---- Keys: modifiers, repeat, non-letters, accented in EN mode ignored ----
-for (const ev of [['e', { ctrlKey: true }], ['e', { metaKey: true }], ['e', { altKey: true }], ['e', { repeat: true }], ['1'], [' '], ['Enter', { code: 'Enter' }], ['á'], ['ő'], ['ß']]) g.press(...ev);
+for (const ev of [['e', { ctrlKey: true }], ['e', { metaKey: true }], ['e', { repeat: true }], ['1'], [' '], ['Enter', { code: 'Enter' }], ['á'], ['ő'], ['ß']]) g.press(...ev);
 assert.deepEqual(g.json('guessed'), ['O']);
-// preventDefault: only held Space/Enter and guessed letters
+// Alt (Option) and Ctrl+Alt (AltGr) letters type
+g.press('s', { altKey: true });
+g.press('z', { ctrlKey: true, altKey: true });
+assert.deepEqual(g.json('guessed'), ['O', 'S', 'Z']);
+// preventDefault: held Space/Enter and letters only (plus the mid-round toggle keys below)
 const pv = (...ev) => { const b = g.prevented(); g.press(...ev); return g.prevented() - b; };
 assert.equal(pv(' ', { code: 'Space', repeat: true }), 1, 'held Space');
 assert.equal(pv('Enter', { code: 'Enter', repeat: true }), 1, 'held Enter');
@@ -191,6 +195,13 @@ assert.equal(pv('Tab', { code: 'Tab' }), 0, 'Tab');
 assert.equal(pv('1', { code: 'Digit1' }), 0, 'digit');
 assert.equal(pv('Enter', { code: 'Enter' }), 0, 'Enter mid-round');
 assert.equal(pv('e', { ctrlKey: true }), 0, 'Ctrl+e');
+// mid-round Enter / Space on a focused Next word or language button must not click it (no skip, no flip)
+const was = [g.run('word'), g.run('streak')];
+assert.equal(pv('Enter', { code: 'Enter', target: g.els.next }), 1, 'Enter on #next mid-round');
+assert.equal(pv(' ', { code: 'Space', target: g.els.next }), 1, 'Space on #next mid-round');
+assert.deepEqual([g.run('word'), g.run('streak')], was);
+assert.equal(pv('Enter', { code: 'Enter', target: g.els.lang }), 1, 'Enter on #lang mid-round');
+assert.equal(g.run('lang'), 'en');
 
 // ---- Win: streak +1 saved, all disabled, result panel, Enter for next ----
 let store = { 'hangman-streak': '2' };
@@ -218,6 +229,7 @@ assert.equal(g.touches.sets, before);
 // Enter on a focused button is the button's own click, not ours
 g.press('Enter', { code: 'Enter', target: g.els.again });
 assert.equal(g.run('word'), 'GOOSE');
+assert.equal(pv('Enter', { code: 'Enter', target: g.els.lang }), 0, 'after the end Enter on #lang is its own click');
 g.press('Enter', { code: 'Enter', repeat: true });
 assert.equal(g.run('word'), 'GOOSE', 'held Enter');
 queue = [0];

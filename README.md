@@ -162,9 +162,9 @@ Glowgrid needs a browser from about 2022 or later (it uses `?.`, `aspect-ratio`,
 |---|---|
 | Click / tap a letter, or type it | Guess it |
 | Enter (when the round is over and no button has focus) | A new word |
-| Next word button | A new word (after a guess mid-round, counts as a loss) |
+| Next word button | A new word (after a guess mid-round, counts as a loss). Mid-round it takes a click or tap: Enter and Space do nothing on it |
 | Tab / Shift+Tab | Move focus between letters and buttons |
-| Hungarian button | Switch language; starts a new word at once (after a guess mid-round, counts as a loss) |
+| Hungarian button | Switch language; starts a new word at once (after a guess mid-round, counts as a loss). Mid-round it takes a click or tap: Enter and Space do nothing on it |
 
 Guess the word letter by letter; the header shows its category. A right letter fills every place it appears and turns blue; a wrong one turns orange, is struck through and adds a part to the figure (head, body, arms, legs). Six wrong letters lose the round; the word is then shown with the missing letters marked. `#status` reports each guess (`Yes, 2 × O.`, `No E. 4 wrong guesses left.`) and the result. The win streak is kept in `localStorage` under `hangman-streak`: a win adds 1, a loss sets it to 0, and taking a new word (Next word or the language toggle) mid-round after at least one guess counts as a loss. A new word never repeats the previous one.
 
