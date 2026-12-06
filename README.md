@@ -161,7 +161,8 @@ Glowgrid needs a browser from about 2022 or later (it uses `?.`, `aspect-ratio`,
 | Input | Action |
 |---|---|
 | Click / tap a letter, or type it | Guess it |
-| Enter (when the round is over and no button has focus) / Next word button | A new word (after a guess mid-round, counts as a loss) |
+| Enter (when the round is over and no button has focus) | A new word |
+| Next word button | A new word (after a guess mid-round, counts as a loss) |
 | Tab / Shift+Tab | Move focus between letters and buttons |
 | Hungarian button | Switch language; starts a new word at once (after a guess mid-round, counts as a loss) |
 

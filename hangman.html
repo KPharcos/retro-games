@@ -255,7 +255,7 @@ function setClass(el, v) { if (el.className !== v) el.className = v; }
 
 function render() {
   const wrong = wrongCount(word, guessed), isWon = won(word, guessed), done = over(), lost = done && !isWon;
-  for (const id of ['category', 'word', 'keys']) setAttr($(id), 'lang', lang); // so a screen reader speaks Hungarian words with a Hungarian voice
+  setAttr($('category'), 'lang', lang); // the category is the only text in the word's language; the labels around it are English
   setText($('category'), categoryName());
   setText($('wrong'), `${wrong}/${MAX_WRONG}`);
   setText($('streak'), String(streak));

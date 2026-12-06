@@ -122,6 +122,48 @@ deferred:
   - `[false]` `[reject]` (intent) additions beyond the intent (mid-round Next word, no repeat word, focus, Enter, a11y labels) — each supports a requested feature and is in the spec.
   - `[false]` `[reject]` (intent) docs edited though the intent says single HTML file — the game is one file; repo rules require the listings.
 
+### 2026-12-06 — Review pass (follow-up)
+- verdicts: 38 findings — high 0, medium 0, low 36, false 2, maybe-false 0
+- findings:
+  - `[low]` `[reject]` (intent) carried: tests drive a stub DOM and source-text regexes, not a rendered page — the auditor's own headless Chrome probe found the stubbed behaviours holding (26 and 35 keys, part visibility, `aria-disabled`, `line-through`, an `ő` guess, a 13-letter word on one row); 320px viewport, forced-colors rendering, contrast and screen-reader names were not probed, recorded as residual risk.
+  - `[low]` `[reject]` (intent) carried: CSS expectations (forced-colors, line-through, 13-slot fit) are checked as regexes over the source — the 13-slot claim is now tied to the word data by a max-length assertion (row 18).
+  - `[low]` `[reject]` (intent) the Enter double-fire rule is tested by calling `onKey` with a fake button target, not by a native click — the repo's tests have no browser; the guard is asserted both ways (button target, non-button target).
+  - `[low]` `[reject]` (intent) the doc lists and their alphabetical order are asserted by no test — no test does that for any game; the project keeps the lists by reading.
+  - `[false]` `[reject]` (intent) the small ambiguities (uniform over 149, no re-read on a loss, blocked storage counting in memory) — each reading is inside the contract: "differs from the previous word", "0 on a loss", "blocked, missing or junk storage gives 0" at load.
+  - `[low]` `[patch]` (verification-gap) `HU_NAMES` asserted only for Állatok and Ételek; a missing or misspelled Countries label passed — test now checks `Országok` for a Hungarian Countries word and that the `HU_NAMES` keys equal the `WORDS.hu` keys.
+  - `[low]` `[patch]` (verification-gap) a new word after a loss is untested, so a `!won` skip condition passed — tests take a new word after a loss by `#again` and by `#lang`: no `Skipped` prefix, streak still 0.
+  - `[low]` `[patch]` (verification-gap) the script's `PARTS` order is never read, so a reordered list passed — test asserts `PARTS` equals the expected order and the visible parts equal `PARTS.slice(0, n)` for 1 to 6 wrong letters.
+  - `[low]` `[patch]` (verification-gap) per-key `aria-label` unchecked after a new word, so stale "A, in the word" passed — every visible key's label is asserted equal to its letter after the new word.
+  - `[low]` `[patch]` (verification-gap) `#reveal` after a loss is never asserted — loss block asserts `The word was ZEBRA · Streak 0`.
+  - `[low]` `[reject]` (verification-gap) a new word with the same category and length writes identical `#status` text, so `aria-live` stays silent — only back-to-back rerolls with no guess in between can repeat the text (a finished round always changes it); the fix needs new state, so it is not a direct correction.
+  - `[low]` `[reject]` (blind) after a new word focus sits on `#next`, so a stray Enter or Space mid-round wipes the streak — the skip rule is the contract's, the README states it and the status says "Skipped, streak reset." afterwards; moving focus off the button was the first pass's fix for focus falling to the body.
+  - `[low]` `[reject]` (blind) "Skipped, streak reset." shows even when the streak was already 0 — harmless wording; a fix adds a branch.
+  - `[low]` `[patch]` (blind) `lang="hu"` on `#word` and `#keys` sits over English labels ("Word, 5 letters…", "Á, in the word") — verified in `render()`; `lang` now set on `#category` only, tests and map row follow.
+  - `[low]` `[reject]` (blind) the live region lacks the word pattern, and the focus move to `#again` may cut the announcement — the pattern is new content nobody asked for; the cut-off is speculation; the word row has its own label.
+  - `[low]` `[reject]` (blind) an `ő` or `á` in English mode is ignored without a hint, and `ı` upper-cases to `I` — the contract row says an `á` in English mode is ignored; `toUpperCase()` matching is the contract's.
+  - `[low]` `[reject]` (blind) after a loss with reads working and writes failing, the next win re-reads the old stored streak — rare (quota or private-mode storage); the `shortcut:` comment and the map gotcha already name the limit; the fix needs a failure flag.
+  - `[low]` `[patch]` (blind) the "13 slots fit" CSS comment is not tied to the data — test asserts the longest word in both languages is at most 13 letters.
+  - `[low]` `[patch]` (blind) the junk, `-3` and `null` storage cases assert only the verdict — each now asserts the streak is 1 after the win.
+  - `[low]` `[reject]` (blind) the uniform-draw test checks only the two ends — the middle is the same index expression; a stub run over many draws would test `Math.floor`.
+  - `[low]` `[reject]` (blind) no test clicks a non-key or `null` target — a plain fall-through in a three-branch if/else, as in Crossline.
+  - `[low]` `[reject]` (blind) no test checks the `#lang` label in each state — the label is static ("Hungarian") and `aria-pressed` is asserted.
+  - `[false]` `[reject]` (blind) spec `in-review` against the map's `done` — in-flight workflow state; finalize sets `done`; the spec is kept out of the reviewed diff by design.
+  - `[low]` `[patch]` (blind) map `last_mapped` still the Glowgrid time — set to the current UTC time in both places; `total_tokens` stays carried over, as the map says (rerunning the scanner is a separate job).
+  - `[low]` `[patch]` (blind) `e.key` notes name only Wordfall — map sequence note and the Game shape bullet now name Hangman too; the CLAUDE.md bullet is the carried defer, not added again.
+  - `[low]` `[patch]` (blind) map `setText` conventions bullet has no Hangman entry — added: `#category`, `#wrong`, `#streak`, `#verdict`, `#reveal`, `#status` through `setText(el, v)`, plus `setAttr`, `setHidden`, `setClass`.
+  - `[low]` `[defer]` (blind) carried: CLAUDE.md streak note omits the skip rule — already in the deferred list; fix edits an agent-context file.
+  - `[low]` `[patch]` (blind) README: the Enter row carried the skip note that only the button earns — split into two rows; "150 words" per language and the static Hungarian label wording rejected as not wrong.
+  - `[low]` `[reject]` (blind) two "Next word" buttons should be one — the first pass fixed the duplicate on purpose by hiding `#next`; one button would be a redesign.
+  - `[low]` `[reject]` (blind) words repeat too soon — the contract excludes only the previous word.
+  - `[low]` `[reject]` (edge-case) a repeated category and length writes the same status text — same root as the verification-gap row above.
+  - `[low]` `[reject]` (edge-case) the word in `#reveal` and `#status` carries no `lang` — a mixed-language sentence needs an inline span; the same row's English-label mis-tag is fixed above.
+  - `[low]` `[reject]` (edge-case) Enter with an empty `e.code` and `e.key` `Enter` is ignored — CLAUDE.md keeps control keys on `e.code`.
+  - `[low]` `[reject]` (edge-case) Enter on a focused used key after the round does nothing — making Enter act there would fire `nextWord()` and then the key's own click against the new word, so the fix is not trivial.
+  - `[low]` `[reject]` (edge-case) carried: a stored streak of hundreds of digits loses precision — reachable only by hand-editing storage; a guard adds a branch.
+  - `[low]` `[reject]` (edge-case) free rerolls before the first guess — the contract's Skip row says "0 guesses: streak kept"; the fix would edit the spec.
+  - `[low]` `[patch]` (edge-case) map `setText` bullet lacks Hangman — same root as the blind row above; same fix.
+  - `[low]` `[patch]` (edge-case) map `last_mapped` stale — same root as the blind row above; same fix.
+
 ## Design Notes
 
 Status text after a right guess uses the count of that letter in the word; `×` is a plain character, not an emoji. The skip rule closes the obvious streak exploit (skip any hard word); a page reload mid-round still escapes it, accepted as residual because saving an in-progress round is out of scope.
@@ -153,3 +195,15 @@ Status: done
 **Verification:** `for t in tests/test-*.mjs; do node "$t"; done` -- all 20 pass after the patches. Diff read in full before review; patched lines spot-checked. Implementer took headless Chrome screenshots of a fresh page and a lost Hungarian round before review.
 
 **Residual risks:** not played by hand in a real browser; the narrower word row (min(24px, 5vw)) and a real Hungarian keyboard layout not checked; a page reload mid-round dodges the skip rule; if storage reads work but writes throw, the streak sticks at stored + 1.
+
+### Follow-up pass 1 (2026-12-06)
+
+**Summary:** Follow-up review of the committed Hangman change. The only code change: `lang` is now set on `#category` alone, since the word row and keys carry English labels. The rest is test coverage (Hungarian Countries label, new word after a loss, figure part order, key labels after a new word, loss reveal text, longest word at most 13 letters, streak after a win on junk storage) and doc fixes (map `last_mapped`, the `e.key` and `setText` notes, a README row split).
+
+**Review:** 38 findings — high 0, medium 0, low 36, false 2. Patched 14 rows over 6 root causes, all low. Deferred none new: the CLAUDE.md streak-rule row is carried from the first pass. Rejected 23 with reasons in the triage log, 4 of them carried.
+
+**Verification:** `for t in tests/test-*.mjs; do node "$t"; done` — all 20 pass after the patches. The patch diff was read in full. The implementer mutated four of the new assertions' targets (`!won` skip, `lang` on all three, a misspelled label, swapped legs) and the tests caught each.
+
+**Follow-up review recommended:** false — no high patched on this pass (patched counts: low 14).
+
+**Residual risks:** not played by hand in a real browser; 320px width, forced-colors rendering and screen-reader speech not checked; a page reload mid-round dodges the skip rule; if storage reads work but writes throw, the streak can re-read an old stored value.

@@ -100,9 +100,12 @@ for (const lang of ['en', 'hu']) {
   }
   if (lang === 'hu') for (const l of 'ÁÉÍÓÖŐÚÜŰ') assert.ok(all.some(w => w.includes(l)), `no HU word with ${l}`);
 }
+assert.ok(Math.max(...Object.values(WORDS).flatMap(Object.values).flat().map(w => w.length)) <= 13, 'a word longer than the 13 slots the CSS fits at 320px');
+assert.deepEqual(Object.keys(g.json('HU_NAMES')), Object.keys(WORDS.hu));
 
 // ---- Pure rules ----
 const wrongCount = g.run('wrongCount'), won = g.run('won');
+assert.deepEqual(g.json('PARTS'), PARTS);
 assert.equal(g.run('MAX_WRONG'), 6);
 assert.equal(wrongCount('ZEBRA', ['A', 'Q', 'X']), 2);
 assert.equal(won('GOOSE', ['G', 'O', 'S', 'E']), true);
@@ -223,6 +226,7 @@ assert.equal(g.els.category.textContent, 'Animals');
 assert.equal(g.els.wrong.textContent, '0/6');
 assert.equal(g.els.result.hidden, true);
 assert.ok(g.keys().filter(k => !k.hidden).every(k => k.getAttribute('aria-disabled') === 'false' && k.className === 'key'));
+assert.ok(g.keys().filter(k => !k.hidden).every(k => k.getAttribute('aria-label') === k.textContent), 'stale key labels');
 assert.equal(g.run('streak'), 8, 'next after a win keeps the streak');
 // Enter mid-round: no effect
 g.press('c');
@@ -232,7 +236,7 @@ assert.equal(g.run('word'), 'CAT');
 // ---- Lose: 6th wrong letter, full figure, word revealed with missing letters marked, streak 0 ----
 g.setWord('ZEBRA');
 g.press('a');
-for (const l of 'qwtyu') g.press(l);
+[...'qwtyu'].forEach((l, n) => { g.press(l); assert.deepEqual(g.visible(), PARTS.slice(0, n + 1), l); });
 g.focused.el = null;
 assert.equal(g.status(), 'No U. 1 wrong guess left.');
 assert.equal(g.run('streak'), 8);
@@ -240,6 +244,7 @@ g.press('i');
 assert.deepEqual(g.visible(), PARTS);
 assert.equal(g.els.wrong.textContent, '6/6');
 assert.equal(g.els.verdict.textContent, 'Out of guesses');
+assert.equal(g.els.reveal.textContent, 'The word was ZEBRA · Streak 0');
 assert.equal(g.status(), 'No I. Out of guesses. The word was ZEBRA. Streak 0.');
 assert.equal(g.focused.el, g.els.again, 'focus to Next word on a loss');
 assert.equal(g.els.word.getAttribute('aria-label'), 'Word, 5 letters: Z, E, B, R, A');
@@ -250,6 +255,20 @@ assert.equal(store['hangman-streak'], '0');
 assert.ok(g.keys().every(k => k.getAttribute('aria-disabled') === 'true'));
 g.press('z');
 assert.equal(g.shown(), 'ZEBRA', 'guess after a loss');
+// a new word after a loss is no skip, by #again and by the language toggle
+queue = [0];
+g.button('again');
+assert.equal(g.run('word'), 'CAT');
+assert.doesNotMatch(g.status(), /Skipped/);
+assert.equal(g.run('streak'), 0);
+for (const l of 'bdefgh') g.press(l);
+assert.equal(g.els.verdict.textContent, 'Out of guesses');
+queue = [0];
+g.button('lang');
+assert.equal(g.run('word'), 'KUTYA');
+assert.doesNotMatch(g.status(), /Skipped/);
+assert.equal(g.run('streak'), 0);
+g.button('lang');
 
 // ---- Skip: Next word mid-round with a guess resets the streak; with none it keeps it ----
 store['hangman-streak'] = '3';
@@ -286,8 +305,11 @@ assert.equal(g.focused.el, g.els.lang);
 assert.equal(g.run('word'), 'KUTYA');
 assert.equal(g.els.category.textContent, 'Állatok');
 assert.equal(g.status(), 'Skipped, streak reset. New word: Állatok, 5 letters.');
-for (const id of ['category', 'word', 'keys']) assert.equal(g.els[id].getAttribute('lang'), 'hu', id);
+assert.equal(g.els.category.getAttribute('lang'), 'hu');
+for (const id of ['word', 'keys']) assert.notEqual(g.els[id].getAttribute('lang'), 'hu', `${id} labels are English`);
 assert.equal(g.keys().filter(k => !k.hidden).length, 35);
+g.setWord('KANADA', 'Countries');
+assert.equal(g.els.category.textContent, 'Országok');
 g.setWord('SZŐLŐ', 'Food');
 assert.equal(g.els.category.textContent, 'Ételek');
 g.press('ő');
@@ -308,7 +330,8 @@ assert.equal(g.els.lang.getAttribute('aria-pressed'), 'false');
 assert.equal(g.run('word'), 'CAT');
 assert.equal(g.keys().filter(k => !k.hidden).length, 26);
 assert.equal(g.run('streak'), 1);
-for (const id of ['category', 'word', 'keys']) assert.equal(g.els[id].getAttribute('lang'), 'en', id);
+assert.equal(g.els.category.getAttribute('lang'), 'en');
+for (const id of ['word', 'keys']) assert.notEqual(g.els[id].getAttribute('lang'), 'hu', `${id} labels are English`);
 // HU toggle with no guess keeps the streak
 g.button('lang');
 assert.equal(g.run('streak'), 1);
@@ -321,6 +344,7 @@ for (const storage of [{ getItem: boom, setItem: boom }, { getItem: () => 'junk'
   b.setWord('CAT');
   for (const l of 'cat') b.press(l);
   assert.equal(b.els.verdict.textContent, 'You win!');
+  assert.equal(b.run('streak'), 1);
 }
 // blocked storage: the in-memory streak still counts up
 const blocked = game({ getItem: boom, setItem: boom });
