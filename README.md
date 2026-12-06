@@ -12,6 +12,7 @@ Small retro browser games. Each game is one self-contained HTML file with no bui
 | Dropfour | `dropfour.html` | An original four-in-a-row game on a 7x6 board against a computer that looks ahead with alpha-beta minimax, with three difficulties, a move history and undo (mouse, touch or keyboard) |
 | Echopad | `echopad.html` | An original repeat-the-pattern memory game: watch and hear a growing sequence on four tone pads, then play it back, with a Strict toggle and a saved best round (mouse, touch or keyboard) |
 | Gapwing | `gapwing.html` | An original one-button flyer: flap a bird through gaps between scrolling pillars, with a saved best score (mouse, touch or keyboard) |
+| Glowgrid | `glowgrid.html` | An original lights-toggle puzzle on a 5x5 board: each press flips a light and its four neighbours; turn them all off, with a move counter, a par, Reset to start and a hint from a real solver (mouse, touch or keyboard) |
 | Lanehop | `lanehop.html` | An original lane-crossing game: hop across five road lanes and five river lanes to fill five goal slots, riding logs and diving turtles, with a 60-second timer, faster levels and a saved best score (keyboard only) |
 | Minefield | `minefield.html` | A mine-sweeping puzzle in three sizes, with a safe first click, flags and question marks, chording and a timer (mouse, touch or keyboard) |
 | Molebop | `molebop.html` | An original 30-second whack-the-mole game on a 3x3 field, with golden moles, bombs and a saved best score (mouse, touch or keyboard) |
@@ -25,9 +26,9 @@ Small retro browser games. Each game is one self-contained HTML file with no bui
 
 ## Play
 
-Play online: [Boxpush](https://kpharcos.github.io/retro-games/boxpush.html) · [Bricklash](https://kpharcos.github.io/retro-games/bricklash.html) · [Crossline](https://kpharcos.github.io/retro-games/crossline.html) · [Deepdelve](https://kpharcos.github.io/retro-games/deepdelve.html) · [Driftrock](https://kpharcos.github.io/retro-games/driftrock.html) · [Dropfour](https://kpharcos.github.io/retro-games/dropfour.html) · [Echopad](https://kpharcos.github.io/retro-games/echopad.html) · [Gapwing](https://kpharcos.github.io/retro-games/gapwing.html) · [Lanehop](https://kpharcos.github.io/retro-games/lanehop.html) · [Minefield](https://kpharcos.github.io/retro-games/minefield.html) · [Molebop](https://kpharcos.github.io/retro-games/molebop.html) · [Pairflip](https://kpharcos.github.io/retro-games/pairflip.html) · [Pathguard](https://kpharcos.github.io/retro-games/pathguard.html) · [Rallyline](https://kpharcos.github.io/retro-games/rallyline.html) · [Snake](https://kpharcos.github.io/retro-games/snake.html) · [Stackfall](https://kpharcos.github.io/retro-games/stackfall.html) · [Twofold](https://kpharcos.github.io/retro-games/twofold.html) · [Wordfall](https://kpharcos.github.io/retro-games/wordfall.html)
+Play online: [Boxpush](https://kpharcos.github.io/retro-games/boxpush.html) · [Bricklash](https://kpharcos.github.io/retro-games/bricklash.html) · [Crossline](https://kpharcos.github.io/retro-games/crossline.html) · [Deepdelve](https://kpharcos.github.io/retro-games/deepdelve.html) · [Driftrock](https://kpharcos.github.io/retro-games/driftrock.html) · [Dropfour](https://kpharcos.github.io/retro-games/dropfour.html) · [Echopad](https://kpharcos.github.io/retro-games/echopad.html) · [Gapwing](https://kpharcos.github.io/retro-games/gapwing.html) · [Glowgrid](https://kpharcos.github.io/retro-games/glowgrid.html) · [Lanehop](https://kpharcos.github.io/retro-games/lanehop.html) · [Minefield](https://kpharcos.github.io/retro-games/minefield.html) · [Molebop](https://kpharcos.github.io/retro-games/molebop.html) · [Pairflip](https://kpharcos.github.io/retro-games/pairflip.html) · [Pathguard](https://kpharcos.github.io/retro-games/pathguard.html) · [Rallyline](https://kpharcos.github.io/retro-games/rallyline.html) · [Snake](https://kpharcos.github.io/retro-games/snake.html) · [Stackfall](https://kpharcos.github.io/retro-games/stackfall.html) · [Twofold](https://kpharcos.github.io/retro-games/twofold.html) · [Wordfall](https://kpharcos.github.io/retro-games/wordfall.html)
 
-You can also clone the repo and open `boxpush.html`, `bricklash.html`, `crossline.html`, `deepdelve.html`, `driftrock.html`, `dropfour.html`, `echopad.html`, `gapwing.html`, `lanehop.html`, `minefield.html`, `molebop.html`, `pairflip.html`, `pathguard.html`, `rallyline.html`, `snake.html`, `stackfall.html`, `twofold.html` or `wordfall.html` in a browser.
+You can also clone the repo and open `boxpush.html`, `bricklash.html`, `crossline.html`, `deepdelve.html`, `driftrock.html`, `dropfour.html`, `echopad.html`, `gapwing.html`, `glowgrid.html`, `lanehop.html`, `minefield.html`, `molebop.html`, `pairflip.html`, `pathguard.html`, `rallyline.html`, `snake.html`, `stackfall.html`, `twofold.html` or `wordfall.html` in a browser.
 
 ### Boxpush controls
 
@@ -137,6 +138,22 @@ Echopad needs a browser from about 2021 or later (it uses `??=`, `?.`, `aspect-r
 | Space / click / tap | Flap; starts a run; from 0.5 s after game over, returns to the ready screen |
 
 Each pillar scores 1 point when its right edge passes the bird's centre. The gap starts at 150 px and shrinks by 5 px every 5 points, down to 100 px. There is no ceiling: the bird can fly above the top of the screen, but a pillar still ends the run if the bird is over it. The best score is kept in `localStorage` and shown on the ready and game-over screens.
+
+### Glowgrid controls
+
+| Input | Action |
+|---|---|
+| Click / tap a light, or Enter / Space on the focused light | Press it: it and its up / down / left / right neighbours flip on or off |
+| Tab / Shift+Tab | Move focus between lights and buttons |
+| H / Show hint button | Mark one light to press next |
+| R / Reset to start button | Back to this puzzle's start, moves 0 |
+| N / New puzzle button | A fresh puzzle |
+
+Turn every light off. Each puzzle is made by pressing 10 to 20 different random lights of a dark board, so it can always be solved; Par is how many presses made it, and the fewest presses that solve it are never more than that. The hint solves the current board exactly (Gaussian elimination over GF(2)), takes the fewest-press solution and marks its first light, reading row by row; pressing it leaves a board one press shorter. The mark clears on the next press, Reset to start or New puzzle. After each press `#status` gives the move number and how many lights are still on (`Move 3: 7 lights on.`); when the last one goes out it shows `Solved in N moves (par P).`, and the board and Show hint stop taking presses. There is no undo, score or saved data.
+
+Glowgrid is DOM-based and turn-based like Crossline: each light is a `<button>` labelled with its row, column, on or off and, when marked, `hint`; `#status` names the hinted light and the result.
+
+Glowgrid needs a browser from about 2022 or later (it uses `?.`, `aspect-ratio`, `min()` and `:focus-visible`).
 
 ### Lanehop controls
 
@@ -284,7 +301,7 @@ Wordfall needs a browser from about 2020 or later (it uses `??` and Unicode prop
 The tests need Node 18+ and nothing else:
 
 ```sh
-node tests/test-boxpush.mjs && node tests/test-bricklash.mjs && node tests/test-crossline.mjs && node tests/test-deepdelve.mjs && node tests/test-driftrock.mjs && node tests/test-dropfour.mjs && node tests/test-echopad.mjs && node tests/test-gapwing.mjs && node tests/test-lanehop.mjs && node tests/test-minefield.mjs && node tests/test-molebop.mjs && node tests/test-pairflip.mjs && node tests/test-pathguard.mjs && node tests/test-rallyline.mjs && node tests/test-snake.mjs && node tests/test-stackfall.mjs && node tests/test-twofold.mjs && node tests/test-wordfall.mjs
+node tests/test-boxpush.mjs && node tests/test-bricklash.mjs && node tests/test-crossline.mjs && node tests/test-deepdelve.mjs && node tests/test-driftrock.mjs && node tests/test-dropfour.mjs && node tests/test-echopad.mjs && node tests/test-gapwing.mjs && node tests/test-glowgrid.mjs && node tests/test-lanehop.mjs && node tests/test-minefield.mjs && node tests/test-molebop.mjs && node tests/test-pairflip.mjs && node tests/test-pathguard.mjs && node tests/test-rallyline.mjs && node tests/test-snake.mjs && node tests/test-stackfall.mjs && node tests/test-twofold.mjs && node tests/test-wordfall.mjs
 ```
 
 `tests/harness.mjs` loads a game's inline `<script>` into `node:vm` with a stub DOM, so the tests can drive game state and key presses directly. GitHub Actions (`.github/workflows/test.yml`) runs every `tests/test-*.mjs` on pushes to `main` and on pull requests.

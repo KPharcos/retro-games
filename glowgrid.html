@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Glowgrid</title>
+    <style>
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            background-color: #1b2230;
+            color: #e8edf5;
+            font-family: Arial, sans-serif;
+            user-select: none;
+        }
+        #game-container { width: min(360px, 92vw); padding: 12px 0; }
+        header { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 10px; }
+        h1 { grid-column: 1 / -1; margin: 0; font-size: 28px; letter-spacing: 2px; color: #ffcf5c; }
+        .box { background: #2a3346; border-radius: 6px; padding: 4px 8px; text-align: center; min-width: 48px; }
+        .box small { display: block; font-size: 11px; color: #a9b4c8; text-transform: uppercase; }
+        .box span { font-size: 18px; font-weight: bold; font-family: 'Courier New', monospace; }
+        .buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+        button { font: inherit; cursor: pointer; }
+        .buttons button {
+            font-size: 14px; color: #1b2230; background: #9fd8e8;
+            border: 0; border-radius: 6px; padding: 6px 14px;
+        }
+        #hint { margin-left: auto; }
+        #hint[aria-disabled="true"] { cursor: default; opacity: 0.5; }
+        button:focus-visible { outline: 3px solid #ffcf5c; outline-offset: 2px; }
+        #board {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            grid-template-rows: repeat(5, 1fr);
+            gap: 6px;
+            padding: 8px;
+            aspect-ratio: 1;
+            box-sizing: border-box;
+            background: #2a3346;
+            border-radius: 10px;
+            touch-action: manipulation;
+        }
+        .cell { border: 0; border-radius: 6px; padding: 0; background: #3a4560; }
+        .cell[aria-disabled="true"] { cursor: default; }
+        .cell.on { background: #ffcf5c; box-shadow: 0 0 12px #ffcf5c; }
+        .cell.hint { box-shadow: inset 0 0 0 4px #9fd8e8, inset 0 0 0 7px #1b2230; } /* the dark band keeps the ring visible on a lit cell */
+        @media (forced-colors: active) {
+            .cell, .buttons button { border: 1px solid ButtonText; }
+            .cell.on { forced-color-adjust: none; background: Highlight; box-shadow: none; }
+            .cell.hint { border: 6px double ButtonText; box-shadow: none; }
+            button:focus-visible { outline-color: CanvasText; }
+        }
+        #status { min-height: 40px; line-height: 20px; margin-top: 8px; font-size: 16px; } /* two lines kept, so a wrap doesn't re-centre the page */
+        #keys { margin-top: 8px; font-size: 14px; color: #a9b4c8; }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <header>
+            <h1>Glowgrid</h1>
+            <div class="box"><small>Moves</small><span id="moves">0</span></div>
+            <div class="box"><small>Par</small><span id="par">0</span></div>
+        </header>
+        <div class="buttons">
+            <button id="new">New puzzle</button>
+            <button id="restart">Reset to start</button>
+            <button id="hint">Show hint</button>
+        </div>
+        <div id="board" role="group" aria-label="Board, 5 by 5. Pressing a light toggles it and its four neighbours"></div>
+        <div id="status" aria-live="polite"></div>
+        <div id="keys">Click / tap / Enter / Space: press a light · H: hint · R: reset · N: new puzzle</div>
+    </div>
+
+<script>
+const N = 5, CELLS = N * N;
+const PAR_MIN = 10, PAR_MAX = 20; // random presses that build a puzzle
+const GOAL = 'Turn every light off.';
+
+// ---- pure rules: a board is 25 booleans (true = lit), index r*5+c; nothing here touches state, the DOM or Math.random ----
+// MASKS[i]: bit j set when pressing i toggles cell j (i and its orthogonal neighbours, no wrap)
+const MASKS = Array.from({ length: CELLS }, (_, i) => {
+  const r = Math.floor(i / N), c = i % N;
+  let m = 1 << i;
+  if (r > 0) m |= 1 << (i - N);
+  if (r < N - 1) m |= 1 << (i + N);
+  if (c > 0) m |= 1 << (i - 1);
+  if (c < N - 1) m |= 1 << (i + 1);
+  return m;
+});
+
+const press = (board, i) => board.map((on, j) => ((MASKS[i] >> j) & 1 ? !on : on));
+
+const bitCount = (n) => { let k = 0; for (; n; n &= n - 1) k++; return k; };
+
+// fewest presses (ascending indices) that turn every light off, or null when none do.
+// Gaussian elimination over GF(2): row j says which presses toggle cell j (the matrix is symmetric, so it is MASKS[j]), bit 25 is cell j lit.
+function solve(board) {
+  // shortcut: bitmasks fit up to 30 cells (5x5 uses 26 bits); a bigger board needs BigInt or arrays
+  const RHS = 1 << CELLS;
+  const rows = board.map((on, j) => MASKS[j] | (on ? RHS : 0));
+  const pivots = []; // [column, row index] in RREF
+  let rank = 0;
+  for (let col = 0; col < CELLS; col++) {
+    const p = rows.findIndex((row, k) => k >= rank && (row >> col) & 1);
+    if (p < 0) continue;
+    [rows[rank], rows[p]] = [rows[p], rows[rank]];
+    for (let k = 0; k < CELLS; k++) if (k !== rank && (rows[k] >> col) & 1) rows[k] ^= rows[rank];
+    pivots.push([col, rank++]);
+  }
+  if (rows.slice(rank).some(row => row & RHS)) return null; // a row 0…0|1
+  const pivotCols = new Set(pivots.map(([col]) => col));
+  const free = [...Array(CELLS).keys()].filter(col => !pivotCols.has(col));
+  let best = null;
+  for (let a = 0; a < 1 << free.length; a++) {
+    let x = 0; // bit i set = press i
+    free.forEach((col, b) => { if ((a >> b) & 1) x |= 1 << col; });
+    const freeX = x;
+    for (const [col, k] of pivots) if (((rows[k] & RHS) ? 1 : 0) ^ (bitCount(rows[k] & freeX) & 1)) x |= 1 << col;
+    if (best === null || bitCount(x) < bitCount(best)) best = x;
+  }
+  return [...Array(CELLS).keys()].filter(i => (best >> i) & 1);
+}
+
+// ---- game shell ----
+let start, board, par, moves, hint, note; // hint: hinted cell index, -1 for none
+
+const solved = () => !board.includes(true);
+const cellName = (i) => `row ${Math.floor(i / N) + 1}, column ${i % N + 1}`;
+
+// new puzzle: press par distinct random cells from all-off; a set that cancels to nothing (a quiet pattern) is redrawn
+function reset() {
+  do {
+    par = PAR_MIN + Math.floor(Math.random() * (PAR_MAX - PAR_MIN + 1));
+    const cells = [...Array(CELLS).keys()];
+    start = Array(CELLS).fill(false);
+    for (let k = 0; k < par; k++) { // partial Fisher-Yates: cells[k] is the k-th distinct pick
+      const j = k + Math.floor(Math.random() * (CELLS - k));
+      [cells[k], cells[j]] = [cells[j], cells[k]];
+      start = press(start, cells[k]);
+    }
+  } while (!start.includes(true));
+  board = start.slice();
+  moves = 0;
+  hint = -1;
+  note = GOAL;
+}
+
+function restart() {
+  board = start.slice();
+  moves = 0;
+  hint = -1;
+  note = GOAL;
+  render();
+}
+
+function play(i) {
+  if (solved()) return;
+  board = press(board, i);
+  moves++;
+  hint = -1;
+  const lit = board.filter(Boolean).length;
+  note = lit ? `Move ${moves}: ${lit} light${lit === 1 ? '' : 's'} on.` : `Solved in ${moves} move${moves === 1 ? '' : 's'} (par ${par}).`;
+  render();
+}
+
+function showHint() {
+  if (solved()) return;
+  const s = solve(board);
+  if (!s) return; // generated boards are always solvable
+  hint = s[0];
+  note = `Hint: press ${cellName(hint)}.`;
+  render();
+}
+
+function newPuzzle() { reset(); render(); }
+
+function onKey(e) {
+  if (e.repeat && (e.code === 'Space' || e.code === 'Enter' || e.code === 'NumpadEnter')) e.preventDefault(); // a held key must not press a focused cell again and again
+  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return; // leave Ctrl+R to the browser
+  if (e.code === 'KeyR') restart();
+  else if (e.code === 'KeyN') newPuzzle();
+  else if (e.code === 'KeyH') showHint();
+}
+
+// ---- rendering (reads game state; writes only the DOM) ----
+const $ = (id) => document.getElementById(id);
+const cellEls = Array.from({ length: CELLS }, () => $('board').appendChild(document.createElement('button')));
+
+function setText(el, v) { if (el.textContent !== v) el.textContent = v; }
+function setAttr(el, k, v) { if (el.getAttribute(k) !== v) el.setAttribute(k, v); }
+
+function render() {
+  const done = solved();
+  board.forEach((on, i) => {
+    const el = cellEls[i], h = hint === i;
+    const name = 'cell' + (on ? ' on' : '') + (h ? ' hint' : '');
+    if (el.className !== name) el.className = name;
+    setAttr(el, 'aria-disabled', String(done));
+    setAttr(el, 'aria-label', `Row ${Math.floor(i / N) + 1}, column ${i % N + 1}, ${on ? 'on' : 'off'}${h ? ', hint' : ''}`);
+  });
+  setAttr($('hint'), 'aria-disabled', String(done));
+  setText($('moves'), String(moves));
+  setText($('par'), String(par));
+  setText($('status'), note);
+}
+
+document.addEventListener('keydown', onKey);
+document.addEventListener('click', (e) => {
+  const t = e.target, i = cellEls.indexOf(t);
+  if (i >= 0) play(i);
+  else if (t?.id === 'new') newPuzzle();
+  else if (t?.id === 'restart') restart();
+  else if (t?.id === 'hint') showHint();
+});
+reset();
+render();
+</script>
+</body>
+</html>
