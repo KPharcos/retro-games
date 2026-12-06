@@ -5,6 +5,7 @@ created: '2026-12-06'
 status: 'done'
 baseline_revision: 'dae42ee5aa53eaef3d6c4ca32b068dc251d79d4c'
 review_loop_iteration: 0
+followup_pass: true
 followup_review_recommended: false
 context: ['{project-root}/CLAUDE.md']
 warnings: ['oversized']
@@ -23,6 +24,13 @@ deferred:
     location: >-
       CLAUDE.md shared-shape onKey bullet
     severity: low
+  - summary: >-
+      Ctrl, Alt and Meta letters are dropped before the guess, so a Hungarian accent that needs AltGr or Option on some layout can only be guessed by clicking.
+    evidence: |-
+      hangman.html onKey returns on ctrlKey, metaKey or altKey before the letter branch, and Windows reports AltGr as Ctrl+Alt. Whether any Hungarian layout puts ő or ű on AltGr or Option is not checked. The contract's matrix row "Ctrl/Meta/Alt ignored" excludes these keys, so the intent itself needs a decision. Settle by checking the Hungarian Windows and macOS layouts and the modifier flags Chrome sends for AltGr.
+    location: >-
+      hangman.html onKey, the ctrlKey / metaKey / altKey return
+    severity: medium (unverified)
 ---
 
 <intent-contract>
@@ -164,6 +172,50 @@ deferred:
   - `[low]` `[patch]` (edge-case) map `setText` bullet lacks Hangman — same root as the blind row above; same fix.
   - `[low]` `[patch]` (edge-case) map `last_mapped` stale — same root as the blind row above; same fix.
 
+### 2026-12-06 — Review pass (follow-up 2)
+- verdicts: 40 findings — high 0, medium 0, low 33, false 2, maybe-false 5
+- findings:
+  - `[low]` `[defer]` (blind) carried: the CLAUDE.md streak bullet omits the skip rule and says blocked storage gives 0, but the game keeps the in-memory streak mid-session — same agent-context edit as the deferred CLAUDE.md streak item; not added again.
+  - `[low]` `[reject]` (blind) carried: after a new word focus sits on the Next word button, so a stray Enter or Space mid-round fires its click and resets the streak; `onKey` guards only `over()`, and the test passes a `null` target. Not patched again. Flagged to the user: the matrix row "Enter mid-round: no effect" is not met while focus is on `#next`.
+  - `[low]` `[reject]` (blind) free skips: a skip with no guess keeps the streak by the contract's Skip row ("0 guesses: streak kept"), and a reroll for a short word is the same rule; the reload escape is carried; the map's "(no free skips)" follows "at least one guess" in the same sentence, so it is accurate; "never repeats the previous one" is per page session.
+  - `[low]` `[reject]` (blind) the in-game help omits the streak cost, Space on focused buttons and Hungarian letters — the help line text is pinned by the spec's Tasks and by the test, so the fix edits the spec.
+  - `[low]` `[reject]` (blind) README counts: "150 words" is per language (carried reject); "35 letters" lists the nine accents, so it is not wrong; a streak shared by both languages does not mislead, so no sentence added.
+  - `[low]` `[reject]` (blind) Hungarian digraphs: the contract's Always rule says "digraphs like SZ are just two letters", so szőlő shows five slots by design; the count is characters, as the contract gives.
+  - `[low]` `[reject]` (blind) a skip does not reveal the skipped word: the contract's Skip row says "streak 0 saved, new word" and asks for no reveal, so adding one is new behaviour. The "Skipped, streak reset." prefix on a language toggle after a guess is the contract's toggle-is-a-skip rule.
+  - `[low]` `[patch]` (blind) the shortcut comment on `settle()` had a limit but no upgrade trigger (ponytail form: `shortcut: <limit>, <when to upgrade>`). Patched: the comment now names the trigger; no code change. The stale re-read after a failed write (each win shows 1) is carried (reject).
+  - `[low]` `[patch]` (blind) forced-colors figure rule `#figure line, #figure circle` (specificity 1,0,1) loses to `#figure .gallows` and `#figure .part` (1,1,0), so the author colours stayed in forced colours. Patched: the rule now targets `#figure .gallows, #figure .part`, and the test checks the block for it.
+  - `[low]` `[reject]` (blind) `lang="hu"` only on `#category`: carried (the Hungarian UI stays English). The `notEqual(…'lang', 'hu')` assertions are not vacuous — a mutant setting `hu` on `#word` fails them — so that sub-claim is false.
+  - `[maybe-false]` `[defer]` (blind) AltGr and Option letters are dropped by the Ctrl/Alt/Meta guard (`hangman.html` line 233). Same root as edge E2 and E3, verification V5 and intent R7: one entry. Settle by checking which Hungarian Windows and macOS layouts put ő or ű on AltGr or Option, and the modifier flags Chrome sends for AltGr. Deferred as medium (unverified).
+  - `[low]` `[reject]` (blind) CODEBASE_MAP `total_tokens` carried over and not recomputed: carried (the map says so; rerunning the scanner is a separate job).
+  - `[low]` `[reject]` (blind) the spec is not in the reviewed diff and its working-tree status is in-review: carried (the spec is the claims file by design; status goes to done at finalize).
+  - `[low]` `[reject]` (blind) test gaps: no focus-trap test (carried, stub approach); "render() not asserted read-only" is false for the code — render() reads state and writes only the DOM through setText, setAttr, setHidden and setClass; a uniform-draw check at the two ends only (carried).
+  - `[low]` `[reject]` (edge-case) carried: Enter or Space on a focused Next word or Hungarian button mid-round fires its click and skips — same claim as the blind trap row; not patched again.
+  - `[maybe-false]` `[defer]` (edge-case) the Ctrl/Alt/Meta guard drops AltGr and Option letters — same root as the blind AltGr row; deferred with it as medium (unverified). Whether ő or ű cannot be typed depends on layout facts not checked here.
+  - `[maybe-false]` `[defer]` (edge-case) accents that need AltGr or Option cannot be typed, though clicking works — same root; deferred with the entry above (unverified).
+  - `[low]` `[reject]` (edge-case) the help line says Enter gives the next word when the round is over, and a focused Next word or Hungarian button runs its click mid-round — same trap as the blind row; the help text is spec-pinned.
+  - `[low]` `[patch]` (verification-gap) figure parts not asserted after a new word that follows misses — a mutant drawing parts only when drawn passed. Patched: the new-word helper asserts no part is visible after `#again` and after `#lang`.
+  - `[low]` `[patch]` (verification-gap) word row not asserted after a new word that follows a loss — a stale `Word, … A` label or a `slot missed` class would pass. Patched: the same helper asserts the blank label and class `slot` on every shown slot.
+  - `[low]` `[patch]` (verification-gap) the Hungarian key order is pinned only for the nine accents — a misplaced base letter passed. Patched: the full 35-character order is asserted.
+  - `[low]` `[reject]` (verification-gap) `.slot[hidden]` and the other CSS are checked by source regex only; a mutant forcing `display` passed — carried (stub DOM and source-text CSS checks, recorded in CODEBASE_MAP). A browser harness is more than a direct correction.
+  - `[maybe-false]` `[defer]` (verification-gap) Ctrl, Alt and Meta letters never reach `guess()` — same root as the AltGr entry; deferred with it (unverified).
+  - `[low]` `[reject]` (verification-gap) Enter with a key focused after the round does nothing — carried (round 2 edge row): firing `nextWord()` and then the key's own click against the new word makes the fix non-trivial.
+  - `[low]` `[reject]` (intent) carried: reading divergence R4(a) — Enter on a focused button is left to its native click; same trap as the blind row. The matrix row "Enter mid-round: no effect" conflicts with it; flagged to the user.
+  - `[maybe-false]` `[defer]` (intent) R7: the Ctrl/Alt/Meta guard drops AltGr and Option letters — same root as the AltGr entry. The matrix row "Ctrl/Meta/Alt ignored" literally excludes these keys, so whether AltGr counts is a decision for the user (deferred, unverified).
+  - `[false]` `[reject]` (intent) R8: every letter key gets `preventDefault` before the guess check. Checked: the page has no text input and a letter key has no default action to block; Firefox Quick Find uses `'` and `/`, which the `\p{L}` test does not match.
+  - `[low]` `[reject]` (intent) R10, mixed storage fallback (a read failure keeps the in-memory streak, a write failure re-reads the stored value) — carried (shortcut row).
+  - `[low]` `[reject]` (intent) R11, a reload dodges the skip rule — the contract's Never list forbids a saved in-progress round, so the fix is excluded by the intent; accepted residual, recorded in CODEBASE_MAP.
+  - `[low]` `[reject]` (intent) native click activation is untested (Enter on a focused button, a fake target used instead) — carried (stub DOM approach).
+  - `[low]` `[reject]` (intent) held-key repeat is tested only with synthetic `repeat` flags — carried (stub DOM approach).
+  - `[low]` `[reject]` (intent) paint (struck letters, colours, figure, focus ring, the 320px fit) is checked as source text or stub attributes, not painted — carried (CSS regex and stub DOM rows).
+  - `[low]` `[reject]` (intent) `[hidden]` against author `display` is checked by regex only — carried (same as the CSS row above).
+  - `[low]` `[reject]` (intent) focus is checked as the stub's last `focus()` call, with no focusability rule — carried (stub DOM approach).
+  - `[low]` `[reject]` (intent) physical keyboard is tested with fake `e.key` strings; no layouts, dead keys or IME — carried (real layouts are not runnable in node).
+  - `[low]` `[reject]` (intent) accessibility is checked as attribute values and a markup regex, with no screen reader — carried (stub DOM approach).
+  - `[false]` `[reject]` (intent) storage is tested with plain `Error` throws, not `QuotaExceededError` — checked: the catch takes any error the same way, so the error type changes nothing. Cross-tab and real-reload behaviour is carried (stub approach).
+  - `[low]` `[reject]` (intent) the spec is omitted from the reviewed diff — carried (by design).
+  - `[low]` `[defer]` (intent) the CLAUDE.md `onKey` bullet names only Wordfall as an `e.key` reader — carried; already in the deferred list.
+  - `[low]` `[defer]` (intent) the CLAUDE.md streak bullet omits the skip rule — carried; already in the deferred list.
+
 ## Design Notes
 
 Status text after a right guess uses the count of that letter in the word; `×` is a plain character, not an emoji. The skip rule closes the obvious streak exploit (skip any hard word); a page reload mid-round still escapes it, accepted as residual because saving an in-progress round is out of scope.
@@ -207,3 +259,15 @@ Status: done
 **Follow-up review recommended:** false — no high patched on this pass (patched counts: low 14).
 
 **Residual risks:** not played by hand in a real browser; 320px width, forced-colors rendering and screen-reader speech not checked; a page reload mid-round dodges the skip rule; if storage reads work but writes throw, the streak can re-read an old stored value.
+
+### Follow-up pass 2 (2026-12-06)
+
+**Summary:** Second follow-up review of the committed Hangman change. Five low patches: the forced-colors figure rule now targets `.gallows` and `.part`, so it outranks their own colours; the shortcut comment on `settle()` names its upgrade trigger; and three test asserts (figure parts and word-row state after a new word that follows a loss, and the full Hungarian key order).
+
+**Review:** 40 findings — high 0, medium 0, low 33, false 2, maybe-false 5. Patched 5 entries, all low. Deferred 1 new entry: AltGr and Option letters dropped by the Ctrl/Alt/Meta guard (unverified, medium; five rows share its root). Rejected 27 with reasons in the triage log, 21 of them carried from earlier passes. Carried defers (CLAUDE.md streak and `onKey` bullets) were not added again.
+
+**Verification:** `for t in tests/test-*.mjs; do node "$t"; done` — all 20 pass after the patches. The patch diff was read in full; the implementer reports it broke each new assert on purpose and the test caught each.
+
+**Follow-up review recommended:** false — no high patched on this pass (patched counts: low 5).
+
+**Residual risks:** AltGr and Option typing unverified on real Hungarian layouts (deferred). The matrix row "Enter mid-round: no effect" conflicts with focus sitting on the Next word button, so a stray Enter or Space mid-round can reset the streak; carried reject, flagged for a decision. Not played by hand in a real browser.

@@ -58,7 +58,7 @@
         @media (forced-colors: active) {
             .key, .buttons button, #again { border: 1px solid ButtonText; }
             .key.right, .buttons button[aria-pressed="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; box-shadow: none; }
-            #figure line, #figure circle { stroke: CanvasText; }
+            #figure .gallows, #figure .part { stroke: CanvasText; }
             button:focus-visible { outline-color: CanvasText; }
         }
         #status { min-height: 40px; line-height: 20px; margin-top: 8px; font-size: 16px; } /* two lines kept, so a wrap doesn't re-centre the page */
@@ -185,7 +185,7 @@ streak = storedStreak();
 const over = () => won(word, guessed) || wrongCount(word, guessed) >= MAX_WRONG;
 const categoryName = () => (lang === 'hu' ? HU_NAMES[category] : category);
 
-// shortcut: if reads work but writes fail, the re-read pins the streak at stored + 1; fine for a blocked-quota edge case
+// shortcut: when reads work but writes fail, the re-read pins the streak at stored + 1, so track write failures in settle() once a real quota case is seen
 function settle(win) {
   streak = win ? storedStreak() + 1 : 0; // re-read: another tab may have changed it
   try { localStorage.setItem(STREAK_KEY, String(streak)); } catch {}

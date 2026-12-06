@@ -18,6 +18,8 @@ assert.match(html, /<div id="result" hidden>/);
 assert.match(html, /<svg id="figure" role="img" aria-label="0 of 6 parts drawn"/);
 assert.match(html, /:focus-visible \{ outline/);
 assert.match(html, /@media \(forced-colors: active\) \{[^}]*ButtonText/);
+const forced = html.match(/@media \(forced-colors: active\) \{((?:[^{}]*\{[^{}]*\})*)\s*\}/)[1];
+assert.ok(forced.includes('#figure .gallows, #figure .part { stroke: CanvasText'), 'forced-colors stroke must match the specificity of .gallows / .part');
 assert.match(html, /\.key\.wrong \{[^}]*line-through/);
 assert.match(html, /#word \{[^}]*gap: 4px;[^}]*font: bold min\(24px, 5vw\)/); // 13 slots fit at 320px
 assert.match(html, /\.slot\[hidden\] \{ display: none; \}/); // .slot sets display, which would beat [hidden]
@@ -86,6 +88,7 @@ const WORDS = g.json('WORDS'), ALPHA = g.json('ALPHABETS');
 assert.equal(ALPHA.en.length, 26);
 assert.equal(ALPHA.hu.length, 35);
 assert.deepEqual(ALPHA.hu.filter(l => !ALPHA.en.includes(l)), [...'ÁÉÍÓÖŐÚÜŰ']);
+assert.equal(ALPHA.hu.join(''), 'AÁBCDEÉFGHIÍJKLMNOÓÖŐPQRSTUÚÜŰVWXYZ');
 for (const lang of ['en', 'hu']) {
   assert.deepEqual(Object.keys(WORDS[lang]), ['Animals', 'Food', 'Countries']);
   const all = Object.values(WORDS[lang]).flat().map(w => w.toUpperCase());
@@ -255,10 +258,16 @@ assert.equal(store['hangman-streak'], '0');
 assert.ok(g.keys().every(k => k.getAttribute('aria-disabled') === 'true'));
 g.press('z');
 assert.equal(g.shown(), 'ZEBRA', 'guess after a loss');
-// a new word after a loss is no skip, by #again and by the language toggle
+// a new word after a loss is no skip, by #again and by the language toggle; figure and word row start clean
+const freshWord = (n) => {
+  assert.deepEqual(g.visible(), [], 'figure parts left over');
+  assert.equal(g.els.word.getAttribute('aria-label'), `Word, ${n} letters: ${Array(n).fill('blank').join(', ')}`);
+  assert.ok(g.els.word.children.filter(s => !s.hidden).every(s => s.className === 'slot'), 'stale slot class');
+};
 queue = [0];
 g.button('again');
 assert.equal(g.run('word'), 'CAT');
+freshWord(3);
 assert.doesNotMatch(g.status(), /Skipped/);
 assert.equal(g.run('streak'), 0);
 for (const l of 'bdefgh') g.press(l);
@@ -266,6 +275,7 @@ assert.equal(g.els.verdict.textContent, 'Out of guesses');
 queue = [0];
 g.button('lang');
 assert.equal(g.run('word'), 'KUTYA');
+freshWord(5);
 assert.doesNotMatch(g.status(), /Skipped/);
 assert.equal(g.run('streak'), 0);
 g.button('lang');
