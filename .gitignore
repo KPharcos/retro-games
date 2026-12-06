@@ -5,3 +5,6 @@ _bmad/
 .qwen/
 .opencode/
 .github/agents/
+
+# JetBrains IDE settings
+.idea/
