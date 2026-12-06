@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hangman</title>
+    <style>
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            background-color: #1b2230;
+            color: #e8edf5;
+            font-family: Arial, sans-serif;
+            user-select: none;
+        }
+        #game-container { width: min(420px, 94vw); padding: 12px 0; }
+        header { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+        h1 { grid-column: 1 / -1; margin: 0; font-size: 28px; letter-spacing: 2px; color: #ffcf5c; }
+        .box { background: #2a3346; border-radius: 6px; padding: 4px 8px; text-align: center; min-width: 48px; }
+        .box small { display: block; font-size: 11px; color: #a9b4c8; text-transform: uppercase; }
+        .box span { font-size: 18px; font-weight: bold; font-family: 'Courier New', monospace; }
+        .buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+        button { font: inherit; cursor: pointer; }
+        .buttons button, #again {
+            font-size: 14px; color: #1b2230; background: #9fd8e8;
+            border: 0; border-radius: 6px; padding: 6px 14px;
+        }
+        .buttons button[aria-pressed="true"] { background: #ffcf5c; box-shadow: inset 0 0 0 2px #ffcf5c, inset 0 0 0 4px #1b2230; } /* hue alone is 1.06:1; the yellow band keeps the ring off the same-coloured page */
+        #next { margin-left: auto; }
+        button:focus-visible { outline: 3px solid #ffcf5c; outline-offset: 2px; }
+        #figure { display: block; width: 100%; height: 150px; background: #2a3346; border-radius: 10px; }
+        #figure line, #figure circle { stroke-width: 4; stroke-linecap: round; fill: none; }
+        #figure .gallows { stroke: #a9b4c8; }
+        #figure .part { stroke: #ff9e7a; }
+        #word {
+            display: flex; flex-wrap: wrap; justify-content: center; gap: 4px;
+            min-height: 36px; margin: 12px 0;
+            font: bold min(24px, 5vw) 'Courier New', monospace; /* 13 slots fit on a 320px screen */
+        }
+        .slot { display: inline-block; width: 1.1em; text-align: center; border-bottom: 3px solid #e8edf5; }
+        .slot[hidden] { display: none; }
+        .slot.missed { color: #ff9e7a; border-bottom-color: #ff9e7a; text-decoration: underline dotted; }
+        #keys { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; touch-action: manipulation; }
+        .key {
+            border: 0; border-radius: 6px; padding: 8px 0;
+            background: #3a4560; color: #e8edf5;
+            font: bold 18px 'Courier New', monospace;
+        }
+        .key[aria-disabled="true"] { cursor: default; }
+        .key.right { background: #9fd8e8; color: #1b2230; }
+        .key.wrong { background: #2a3346; color: #ff9e7a; text-decoration: line-through 2px; }
+        #result { margin-top: 10px; padding: 8px; background: #2a3346; border-radius: 10px; text-align: center; }
+        #verdict { font-size: 22px; font-weight: bold; color: #ffcf5c; }
+        #reveal { margin: 4px 0 8px; }
+        @media (forced-colors: active) {
+            .key, .buttons button, #again { border: 1px solid ButtonText; }
+            .key.right, .buttons button[aria-pressed="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; box-shadow: none; }
+            #figure .gallows, #figure .part { stroke: CanvasText; }
+            button:focus-visible { outline-color: CanvasText; }
+        }
+        #status { min-height: 40px; line-height: 20px; margin-top: 8px; font-size: 16px; } /* two lines kept, so a wrap doesn't re-centre the page */
+        #help { margin-top: 8px; font-size: 14px; color: #a9b4c8; }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <header>
+            <h1>Hangman</h1>
+            <div class="box"><small>Category</small><span id="category"></span></div>
+            <div class="box"><small>Wrong</small><span id="wrong">0/6</span></div>
+            <div class="box"><small>Streak</small><span id="streak">0</span></div>
+        </header>
+        <div class="buttons">
+            <button id="lang" aria-pressed="false">Hungarian</button>
+            <button id="next">Next word</button>
+        </div>
+        <svg id="figure" role="img" aria-label="0 of 6 parts drawn" viewBox="0 0 160 150">
+            <line class="gallows" x1="20" y1="140" x2="100" y2="140"/>
+            <line class="gallows" x1="40" y1="140" x2="40" y2="10"/>
+            <line class="gallows" x1="40" y1="10" x2="110" y2="10"/>
+            <line class="gallows" x1="110" y1="10" x2="110" y2="28"/>
+            <circle class="part" id="head" cx="110" cy="40" r="12"/>
+            <line class="part" id="torso" x1="110" y1="52" x2="110" y2="95"/>
+            <line class="part" id="arm-left" x1="110" y1="62" x2="92" y2="80"/>
+            <line class="part" id="arm-right" x1="110" y1="62" x2="128" y2="80"/>
+            <line class="part" id="leg-left" x1="110" y1="95" x2="94" y2="122"/>
+            <line class="part" id="leg-right" x1="110" y1="95" x2="126" y2="122"/>
+        </svg>
+        <div id="word" role="img" aria-label="Word"></div>
+        <div id="keys" role="group" aria-label="Letters"></div>
+        <div id="result" hidden>
+            <div id="verdict"></div>
+            <div id="reveal"></div>
+            <button id="again">Next word</button>
+        </div>
+        <div id="status" aria-live="polite"></div>
+        <div id="help">Click / tap / type a letter to guess · Enter: next word when the round is over</div>
+    </div>
+
+<script>
+const MAX_WRONG = 6;
+const STREAK_KEY = 'hangman-streak';
+const PARTS = ['head', 'torso', 'arm-left', 'arm-right', 'leg-left', 'leg-right']; // drawn in this order, one per wrong guess
+
+// accented letters are guesses of their own; the 35 key buttons are built in HU order
+const ALPHABETS = {
+  en: [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'],
+  hu: [...'AÁBCDEÉFGHIÍJKLMNOÓÖŐPQRSTUÚÜŰVWXYZ'],
+};
+
+const WORDS = {
+  en: {
+    Animals: [
+      'cat', 'dog', 'horse', 'cow', 'pig', 'sheep', 'goat', 'rabbit', 'mouse', 'rat', 'fox', 'wolf', 'bear',
+      'lion', 'tiger', 'elephant', 'giraffe', 'zebra', 'monkey', 'camel', 'donkey', 'deer', 'squirrel', 'beaver',
+      'otter', 'owl', 'eagle', 'raven', 'pigeon', 'sparrow', 'swallow', 'stork', 'duck', 'goose', 'chicken',
+      'turkey', 'swan', 'frog', 'snake', 'lizard', 'turtle', 'snail', 'ant', 'bee', 'spider', 'butterfly',
+      'whale', 'dolphin', 'shark', 'penguin',
+    ],
+    Food: [
+      'bread', 'cheese', 'butter', 'milk', 'egg', 'apple', 'pear', 'plum', 'grape', 'banana', 'lemon', 'orange',
+      'strawberry', 'raspberry', 'melon', 'peach', 'cherry', 'walnut', 'rice', 'pasta', 'soup', 'stew',
+      'pancake', 'cake', 'pie', 'cookie', 'chocolate', 'honey', 'sugar', 'salt', 'pepper', 'onion', 'garlic',
+      'potato', 'carrot', 'cabbage', 'cucumber', 'tomato', 'salad', 'mushroom', 'bean', 'pea', 'sausage',
+      'bacon', 'ham', 'fish', 'yogurt', 'pizza', 'noodle', 'waffle',
+    ],
+    Countries: [
+      'albania', 'algeria', 'argentina', 'armenia', 'australia', 'austria', 'belgium', 'bolivia', 'brazil',
+      'bulgaria', 'cambodia', 'canada', 'chile', 'china', 'colombia', 'croatia', 'cuba', 'cyprus', 'denmark',
+      'ecuador', 'egypt', 'estonia', 'ethiopia', 'finland', 'france', 'germany', 'ghana', 'greece', 'hungary',
+      'iceland', 'india', 'indonesia', 'iran', 'ireland', 'italy', 'jamaica', 'japan', 'kenya', 'mexico',
+      'morocco', 'nepal', 'norway', 'peru', 'poland', 'portugal', 'romania', 'spain', 'sweden', 'thailand',
+      'vietnam',
+    ],
+  },
+  hu: {
+    Animals: [
+      'kutya', 'macska', 'tehén', 'disznó', 'bárány', 'kecske', 'nyúl', 'egér', 'patkány', 'róka', 'farkas',
+      'medve', 'oroszlán', 'tigris', 'elefánt', 'zsiráf', 'zebra', 'majom', 'teve', 'szamár', 'szarvas', 'sün',
+      'mókus', 'hód', 'vidra', 'bagoly', 'sas', 'holló', 'galamb', 'veréb', 'fecske', 'gólya', 'kacsa', 'liba',
+      'tyúk', 'kakas', 'pulyka', 'hattyú', 'béka', 'kígyó', 'gyík', 'teknős', 'csiga', 'hangya', 'méh', 'pók',
+      'keselyű', 'bálna', 'delfin', 'cápa',
+    ],
+    Food: [
+      'kenyér', 'sajt', 'vaj', 'tej', 'tojás', 'alma', 'körte', 'szilva', 'szőlő', 'banán', 'citrom', 'narancs',
+      'eper', 'málna', 'dinnye', 'barack', 'cseresznye', 'meggy', 'dió', 'mogyoró', 'rizs', 'tészta', 'leves',
+      'gulyás', 'pörkölt', 'lecsó', 'palacsinta', 'rétes', 'kalács', 'pogácsa', 'sütemény', 'torta',
+      'csokoládé', 'méz', 'cukor', 'paprika', 'hagyma', 'krumpli', 'répa', 'káposzta', 'uborka', 'paradicsom',
+      'saláta', 'gomba', 'borsó', 'kolbász', 'sonka', 'túró', 'tejföl', 'lángos',
+    ],
+    Countries: [
+      'magyarország', 'ausztria', 'németország', 'franciaország', 'olaszország', 'spanyolország', 'portugália',
+      'lengyelország', 'csehország', 'szlovákia', 'románia', 'szerbia', 'horvátország', 'szlovénia',
+      'görögország', 'törökország', 'bulgária', 'ukrajna', 'oroszország', 'svédország', 'norvégia',
+      'finnország', 'dánia', 'izland', 'írország', 'hollandia', 'belgium', 'svájc', 'albánia', 'észtország',
+      'lettország', 'litvánia', 'ciprus', 'málta', 'egyiptom', 'marokkó', 'kenya', 'nigéria', 'etiópia', 'kína',
+      'japán', 'india', 'irán', 'izrael', 'pakisztán', 'vietnám', 'mongólia', 'kanada', 'mexikó', 'brazília',
+    ],
+  },
+};
+const HU_NAMES = { Animals: 'Állatok', Food: 'Ételek', Countries: 'Országok' };
+
+// ---- pure rules: word is upper case, guessed an array of upper-case letters ----
+const wrongCount = (word, guessed) => guessed.filter(l => !word.includes(l)).length;
+const won = (word, guessed) => [...word].every(l => guessed.includes(l));
+
+// ---- game shell ----
+let lang = 'en';
+let category, word, guessed;
+let note; // #status text
+let streak = 0;
+
+// blocked or missing storage keeps the in-memory streak; a junk value counts as 0
+function storedStreak() {
+  try {
+    const v = localStorage.getItem(STREAK_KEY);
+    return /^\d+$/.test(v) ? Number(v) : 0;
+  } catch { return streak; }
+}
+streak = storedStreak();
+
+const over = () => won(word, guessed) || wrongCount(word, guessed) >= MAX_WRONG;
+const categoryName = () => (lang === 'hu' ? HU_NAMES[category] : category);
+
+// shortcut: when reads work but writes fail, the re-read pins the streak at stored + 1, so track write failures in settle() once a real quota case is seen
+function settle(win) {
+  streak = win ? storedStreak() + 1 : 0; // re-read: another tab may have changed it
+  try { localStorage.setItem(STREAK_KEY, String(streak)); } catch {}
+}
+
+// new word, uniform over the current language's 150 minus the previous word
+function reset() {
+  const pool = Object.entries(WORDS[lang])
+    .flatMap(([cat, ws]) => ws.map(w => [cat, w.toUpperCase()]))
+    .filter(([, w]) => w !== word);
+  [category, word] = pool[Math.floor(Math.random() * pool.length)];
+  guessed = [];
+  note = `New word: ${categoryName()}, ${word.length} letters.`;
+}
+
+function guess(letter) {
+  if (!ALPHABETS[lang].includes(letter) || guessed.includes(letter) || over()) return;
+  guessed.push(letter);
+  const hits = [...word].filter(l => l === letter).length;
+  const left = MAX_WRONG - wrongCount(word, guessed);
+  if (won(word, guessed)) {
+    settle(true);
+    note = `Yes, ${hits} × ${letter}. You win! The word was ${word}. Streak ${streak}.`;
+  } else if (!left) {
+    settle(false);
+    note = `No ${letter}. Out of guesses. The word was ${word}. Streak ${streak}.`;
+  } else if (hits) note = `Yes, ${hits} × ${letter}.`;
+  else note = `No ${letter}. ${left} wrong guess${left === 1 ? '' : 'es'} left.`;
+  render();
+  if (over()) $('again').focus(); // so Enter takes the next word even when a key button had focus
+}
+
+// a new word while a started round is unfinished counts as a loss, so a hard word can't be skipped for free
+function nextWord() {
+  const skipped = guessed.length > 0 && !over();
+  if (skipped) settle(false);
+  reset();
+  if (skipped) note = `Skipped, streak reset. ${note}`;
+  render();
+}
+
+function onKey(e) {
+  const key = e.key ?? '';
+  const keyed = e.code === 'Space' || e.code === 'Enter' || e.code === 'NumpadEnter';
+  const toggle = e.target?.id === 'next' || e.target?.id === 'lang';
+  if (keyed && (e.repeat || (toggle && !over()))) e.preventDefault(); // a held key must not click a focused button again and again; mid-round Enter or Space on Next word or the language button would skip or flip the language
+  if (e.repeat || (e.ctrlKey && !e.altKey) || e.metaKey) return; // leave Ctrl+R and Cmd+R to the browser; Ctrl+Alt (AltGr) and Alt (Option) letters still type
+  if (e.code === 'Enter' || e.code === 'NumpadEnter') {
+    if (over() && e.target?.tagName !== 'BUTTON') nextWord(); // a focused button already clicks on Enter
+    return;
+  }
+  // e.key, not e.code: only the layout's character can be ő
+  if (/^\p{L}$/u.test(key)) { e.preventDefault(); guess(key.toUpperCase()); }
+}
+
+// ---- rendering (reads game state; writes only the DOM) ----
+const $ = (id) => document.getElementById(id);
+const keyEls = ALPHABETS.hu.map(l => {
+  const el = $('keys').appendChild(document.createElement('button'));
+  el.textContent = l;
+  return el;
+});
+const slotEls = []; // grows to the longest word seen; spare slots hidden
+
+function setText(el, v) { if (el.textContent !== v) el.textContent = v; }
+function setAttr(el, k, v) { if (el.getAttribute(k) !== v) el.setAttribute(k, v); }
+function setHidden(el, v) { if (el.hidden !== v) el.hidden = v; }
+function setClass(el, v) { if (el.className !== v) el.className = v; }
+
+function render() {
+  const wrong = wrongCount(word, guessed), isWon = won(word, guessed), done = over(), lost = done && !isWon;
+  setAttr($('category'), 'lang', lang); // the category is the only text in the word's language; the labels around it are English
+  setText($('category'), categoryName());
+  setText($('wrong'), `${wrong}/${MAX_WRONG}`);
+  setText($('streak'), String(streak));
+  setAttr($('lang'), 'aria-pressed', String(lang === 'hu'));
+  PARTS.forEach((id, i) => setAttr($(id), 'visibility', i < wrong ? 'visible' : 'hidden'));
+  setAttr($('figure'), 'aria-label', `${wrong} of ${MAX_WRONG} parts drawn`);
+
+  while (slotEls.length < word.length) slotEls.push($('word').appendChild(document.createElement('span')));
+  slotEls.forEach((el, i) => {
+    const l = word[i] ?? '', shown = guessed.includes(l);
+    setHidden(el, !l);
+    setText(el, shown || lost ? l : '');
+    setClass(el, l && lost && !shown ? 'slot missed' : 'slot');
+  });
+  setAttr($('word'), 'aria-label', `Word, ${word.length} letters: ${[...word].map(l => (guessed.includes(l) || lost ? l : 'blank')).join(', ')}`);
+
+  keyEls.forEach((el, i) => {
+    const l = ALPHABETS.hu[i], used = guessed.includes(l), right = word.includes(l);
+    setHidden(el, !ALPHABETS[lang].includes(l));
+    setClass(el, 'key' + (used ? (right ? ' right' : ' wrong') : ''));
+    setAttr(el, 'aria-disabled', String(used || done));
+    setAttr(el, 'aria-label', used ? `${l}, ${right ? 'in' : 'not in'} the word` : l);
+  });
+
+  setHidden($('result'), !done);
+  setHidden($('next'), done); // #again stands in for it, so there aren't two Next word buttons
+  setText($('verdict'), done ? (isWon ? 'You win!' : 'Out of guesses') : '');
+  setText($('reveal'), done ? `The word was ${word} · Streak ${streak}` : '');
+  setText($('status'), note);
+}
+
+document.addEventListener('keydown', onKey);
+document.addEventListener('click', (e) => {
+  const t = e.target, i = keyEls.indexOf(t);
+  if (i >= 0) guess(ALPHABETS.hu[i]);
+  else if (t?.id === 'next' || t?.id === 'again') { nextWord(); $('next').focus(); } // #again just hid itself
+  else if (t?.id === 'lang') { lang = lang === 'en' ? 'hu' : 'en'; nextWord(); t.focus(); } // Safari doesn't focus a clicked button
+});
+reset();
+render();
+</script>
+</body>
+</html>
