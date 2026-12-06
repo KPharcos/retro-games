@@ -8,7 +8,21 @@ review_loop_iteration: 0
 followup_review_recommended: false
 context: ['{project-root}/CLAUDE.md']
 warnings: ['oversized']
-deferred: []
+deferred:
+  - summary: >-
+      Off cells have about 1.33:1 contrast against the board, below WCAG 1.4.11's 3:1 for control boundaries.
+    evidence: |-
+      .cell is #3a4560 on #2a3346 (relative luminance 0.060 vs 0.033). Lit cells are clearly visible and the grid layout shows where off cells are, but a low-vision player may not see the boundary. The palette is copied from crossline.html, so a fix should be made across both games.
+    location: >-
+      glowgrid.html .cell and #board colours
+    severity: low
+  - summary: >-
+      `.idea/` is untracked and not in .gitignore, so a later `git add -A` would commit editor files.
+    evidence: |-
+      `git status` shows `?? .idea/`, present before this run (created 2026-12-03). Not caused by Glowgrid.
+    location: >-
+      .gitignore
+    severity: low
 ---
 
 <intent-contract>
@@ -95,6 +109,34 @@ deferred: []
   - `[low]` `[reject]` (blind) click on a non-cell, non-button target untested — plain fall-through in a 4-branch if/else; no reachable failure.
   - `[low]` `[reject]` (blind) #hint is a button here but help text in Boxpush/Lanehop/Wordfall — renaming spans html, tests and docs; harm limited to cross-game greps.
 
+### 2026-12-06 — Review pass (follow-up)
+- verdicts: 24 findings — high 0, medium 0, low 20, false 4, maybe-false 0
+- findings:
+  - `[low]` `[reject]` (intent) tests exercise pure logic and a stub DOM, not a real browser, so a CSS typo would pass — carried: repo-wide test approach; a headless Chrome screenshot confirmed the hint ring and lit cells.
+  - `[low]` `[reject]` (intent) post-win lockout is `aria-disabled` plus guards in play()/showHint(), not native `disabled` — Crossline locks the same way; the guards make a real click a no-op.
+  - `[low]` `[patch]` (verification-gap) a press that leaves the lit count unchanged rewrites #status with identical text, so the aria-live region says nothing — verified: cell 2 pressed twice from {1, 2, 10} gives "3 lights on." both times. Fixed: status is `Move N: K lights on.`, new test pins two equal-count presses writing twice.
+  - `[low]` `[patch]` (blind) test PRNG `seed * 1103515245` passes 2^53 and loses low bits — verified: 34 distinct values of seed % 512 over 30000 draws. Fixed: mulberry32 from the same seed; all assertions still pass.
+  - `[false]` `[reject]` (blind) spec status in-review vs the map's `done`, and an empty Spec Change Log — the status is transient and is `done` at finalize; the Change Log is only written on a bad_spec loopback.
+  - `[low]` `[patch]` (blind) map says totals were "measured by the scanner at this refresh" but total_tokens was not recomputed — fixed: the line now says total_files was counted at this refresh and total_tokens carries over from the previous scan.
+  - `[false]` `[reject]` (blind) par is a loose generator count, not the optimum — carried: the intent defines par as "number of random clicks used".
+  - `[low]` `[reject]` (blind) hints are free, unlimited and untracked — the intent sets no hint limit or penalty; a counter or cap is new behaviour.
+  - `[false]` `[reject]` (blind) no undo, so a mis-tap costs moves — the intent specifies a move count of clicks and Reset to start as the way back; no bad outcome beyond the stated rules.
+  - `[low]` `[reject]` (blind) CSS checked by brittle regexes and no browser run recorded — Crossline's test uses the same regex style; the headless Chrome check is recorded in Auto Run Result.
+  - `[low]` `[reject]` (blind) 25 Tab stops and no arrow-key movement — carried: not asked; Crossline and Pairflip have none.
+  - `[low]` `[reject]` (blind) focus stays on a disabled cell after a win, so reaching #new by Shift+Tab takes many presses — the N key starts a new puzzle in one press; moving focus is new behaviour and Crossline does not do it.
+  - `[low]` `[reject]` (blind) light state lives in aria-label, not aria-pressed — the status line now reports each press; Crossline labels cells the same way.
+  - `[low]` `[defer]` (blind) off cells (#3a4560 on #2a3346) have about 1.33:1 contrast, below WCAG 1.4.11's 3:1 — verified by calculation; the palette is Crossline's, so it is shared with another game and is not a Glowgrid-only change.
+  - `[low]` `[reject]` (blind) H, R and N read only on e.code — carried: CLAUDE.md makes the e.key fallback optional.
+  - `[low]` `[reject]` (blind) showHint's `if (!s) return` is unreachable in play and tests set state by name — the branch is commented as defensive and the test pattern matches test-crossline.
+  - `[low]` `[defer]` (blind) `.idea/` is untracked and not in .gitignore — pre-existing editor folder from before this run, not caused by this story; fix edits .gitignore.
+  - `[low]` `[reject]` (edge-case) labelled keys H, R, N do nothing on other layouts — carried: CLAUDE.md makes the e.key fallback optional.
+  - `[low]` `[patch]` (edge-case) edge presses keep the lit count, so aria-live stays silent — same root cause as the verification-gap row above; same fix.
+  - `[low]` `[patch]` (edge-case) replay() with too few draws gives NaN par and loops forever, hanging CI — fixed: all draws go through draw(), which asserts `replay: draws exhausted`.
+  - `[low]` `[patch]` (edge-case) test LCG loses low bits past 2^53 — same root cause as the PRNG row above; same fix.
+  - `[false]` `[reject]` (edge-case) spec task text says buttons "Reset"/"Hint" but page says "Reset to start"/"Show hint" — fix would edit this build's spec; the page now uses the user's own wording.
+  - `[low]` `[reject]` (edge-case) cells route by element identity, not e.target.id — carried: no behaviour impact, same as Crossline.
+  - `[low]` `[patch]` (edge-case) map total_tokens stale though called measured — same root cause as the map row above; same fix.
+
 ## Design Notes
 
 GF(2) solver: rows as 26-bit ints (bits 0-24 = which presses toggle that cell, bit 25 = cell lit). Eliminate to RREF; a row `0…0|1` means unsolvable. Free columns (2 on 5x5) are enumerated (2^f assignments); each pivot variable = its row's rhs XOR the free values it references; keep the lowest-weight result. The toggle matrix is symmetric, so row i = column i = press i's mask.
@@ -119,10 +161,16 @@ Status: done
 - `tests/test-glowgrid.mjs` -- rules, generation replay, solver min-weight and tie-break, every I/O matrix row, shell and keys.
 - `CLAUDE.md`, `README.md`, `docs/CODEBASE_MAP.md` -- Glowgrid listed after Gapwing everywhere.
 
-**Review:** 22 findings. Patched 7 entries (medium 1, low 6): screen-reader status after a press, #hint disabled once solved, user-worded button labels, tie-break test, 32-bit shortcut comment, two map fixes. Deferred none. Rejected 15 (5 false, 10 low) with reasons in the triage log.
+**Review (first pass):** 22 findings. Patched 7 entries (medium 1, low 6): screen-reader status after a press, #hint disabled once solved, user-worded button labels, tie-break test, 32-bit shortcut comment, two map fixes. Deferred none. Rejected 15 (5 false, 10 low) with reasons in the triage log.
 
 **Follow-up review:** false -- one medium and no high patched.
 
 **Verification:** `for t in tests/test-*.mjs; do node "$t"; done` -- all 19 pass after the patches. Headless Chrome screenshot shows the grid, Moves/Par and the hint ring on the hinted cell.
 
 **Residual risks:** the dimmed Show hint button and the forced-colors look were not viewed in a browser; `total_tokens` in the codebase map was not recomputed.
+
+**Follow-up review pass (2026-12-06):** 24 findings — high 0, medium 0, low 20, false 4. Patched 7 rows over 4 root causes (low): status text now carries the move number so equal-count presses still announce; test PRNG replaced with mulberry32; replay() fails instead of looping when draws run out; the map wording no longer calls total_tokens measured. Deferred 2 (off-cell contrast shared with Crossline; untracked `.idea/`). Rejected 15 with reasons in the triage log, six of them carried from the first pass.
+
+**Follow-up verification:** `for t in tests/test-*.mjs; do node "$t"; done` — all 19 pass after the patches. Patch diff read in full.
+
+**Follow-up review recommended:** false — no high patched on this pass (patched counts: low 7).

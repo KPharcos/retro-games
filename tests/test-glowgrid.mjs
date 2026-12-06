@@ -56,7 +56,12 @@ function makeDoc() {
 
 // Math.random returns queued values, else a seeded PRNG; every draw is logged so a test can replay generation
 let queue = [], drawn = [], seed = 12345;
-const prng = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+const prng = () => { // mulberry32: 32-bit integer math, so no bits are lost to float rounding
+  seed = (seed + 0x6D2B79F5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
 const stubMath = Object.assign(Object.create(Math), { random: () => { const r = queue.length ? queue.shift() : prng(); drawn.push(r); return r; } }); // spread would be empty: Math's props are non-enumerable
 
 function game() {
@@ -87,11 +92,12 @@ const refPress = (b, i) => {
 };
 function replay(rs) {
   rs = rs.slice();
+  const draw = () => { assert.ok(rs.length > 0, 'replay: draws exhausted'); return rs.shift(); };
   for (;;) {
-    const par = 10 + Math.floor(rs.shift() * 11), cells = [...Array(25).keys()], picks = [];
+    const par = 10 + Math.floor(draw() * 11), cells = [...Array(25).keys()], picks = [];
     let b = Array(25).fill(false);
     for (let k = 0; k < par; k++) {
-      const j = k + Math.floor(rs.shift() * (25 - k));
+      const j = k + Math.floor(draw() * (25 - k));
       [cells[k], cells[j]] = [cells[j], cells[k]];
       picks.push(cells[k]);
       b = refPress(b, cells[k]);
@@ -223,7 +229,7 @@ assert.deepEqual(g.lit(), [0, 7, 11, 12, 13, 17]);
 assert.deepEqual(g.hud(), ['1', '13']);
 assert.equal(g.cells()[12].getAttribute('aria-label'), 'Row 3, column 3, on');
 assert.equal(g.cells()[6].getAttribute('aria-label'), 'Row 2, column 2, off');
-assert.equal(g.status(), '6 lights on.', 'a press reports the lit count');
+assert.equal(g.status(), 'Move 1: 6 lights on.', 'a press reports the move and lit count');
 // Unsolvable board: Hint does nothing (no cell, no status change, no writes)
 s0 = g.touches.sets;
 g.button('hint');
@@ -241,7 +247,7 @@ readOnly();
 // The next press clears it (any cell)
 g.tap(3);
 assert.deepEqual(g.hinted(), []);
-assert.equal(g.status(), `${g.lit().length} lights on.`);
+assert.equal(g.status(), `Move 1: ${g.lit().length} lights on.`);
 assert.equal(g.cells()[3].getAttribute('aria-label').endsWith(', hint'), false);
 assert.deepEqual(solveIdx(g.run('board')), [7, 16, 18, 24], 'one fewer move');
 // Hint again then Reset clears it; then hint then New puzzle clears it
@@ -291,7 +297,15 @@ g.tap(6);
 assert.equal(g.status(), 'Solved in 1 move (par 11).');
 g.run('start = Array(25).fill(false); start[0] = start[1] = true; restart()');
 g.tap(0);
-assert.equal(g.status(), '1 light on.', 'singular');
+assert.equal(g.status(), 'Move 1: 1 light on.', 'singular');
+// Same lit count after two presses: the move number still makes each status differ, so aria-live announces both
+g.run('start = Array(25).fill(false); start[1] = start[2] = start[10] = true; restart()');
+const wSame = g.writes.status;
+g.tap(2);
+assert.equal(g.status(), 'Move 1: 3 lights on.');
+g.tap(2);
+assert.equal(g.status(), 'Move 2: 3 lights on.');
+assert.equal(g.writes.status, wSame + 2, 'each press rewrites #status');
 
 // ---- Reset to start: after moves, start back, moves 0, par unchanged; re-enables cells; cells reused ----
 g.button('new');

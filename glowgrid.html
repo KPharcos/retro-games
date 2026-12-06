@@ -162,7 +162,7 @@ function play(i) {
   moves++;
   hint = -1;
   const lit = board.filter(Boolean).length;
-  note = lit ? `${lit} light${lit === 1 ? '' : 's'} on.` : `Solved in ${moves} move${moves === 1 ? '' : 's'} (par ${par}).`;
+  note = lit ? `Move ${moves}: ${lit} light${lit === 1 ? '' : 's'} on.` : `Solved in ${moves} move${moves === 1 ? '' : 's'} (par ${par}).`;
   render();
 }
 
