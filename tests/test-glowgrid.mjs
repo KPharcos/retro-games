@@ -18,7 +18,7 @@ assert.match(html, /<button id="restart">Reset to start<\/button>/);
 assert.match(html, /<button id="hint">Show hint<\/button>/);
 assert.match(html, /<div id="board" role="group" aria-label="Board, 5 by 5\./);
 assert.match(html, /#board \{[^}]*grid-template-columns: repeat\(5, 1fr\);[^}]*grid-template-rows: repeat\(5, 1fr\);/);
-assert.match(html, /:focus-visible \{ outline/);
+assert.match(html, /button:focus-visible \{ outline: 3px solid #ffcf5c/);
 assert.match(html, /\.cell\[aria-disabled="true"\] \{ cursor: default; \}/);
 assert.match(html, /@media \(forced-colors: active\) \{[^@]*\.cell\.on \{ forced-color-adjust: none; background: Highlight;[^@]*\.cell\.hint \{ border:[^@]*button:focus-visible \{ outline-color: CanvasText; \}\s*\}/);
 assert.match(html, /<div id="keys">Click \/ tap \/ Enter \/ Space: press a light · H: hint · R: reset · N: new puzzle<\/div>/);
