@@ -28,7 +28,7 @@ assert.match(html, /\.key\.absent \{[^}]*text-decoration: line-through; text-dec
 const forced = html.match(/@media \(forced-colors: active\) \{((?:[^{}]*\{[^{}]*\})*)\s*\}/)[1];
 assert.ok(forced.includes('.bar { border: 1px solid CanvasText; }'), 'bars visible in forced colours');
 assert.ok(html.indexOf('<div id="status"') < html.indexOf('<details id="stats">'), '#status above the stats panel');
-assert.match(html, /<div id="help">[^<]*Blue square: right spot, orange circle: wrong spot, dark: not in word · Leaving a started random game counts as a loss ·/);
+assert.match(html, /<div id="help">[^<]*Blue square: right spot, orange circle: wrong spot, dark: not in word · Leaving a started random game by Random or Daily counts as a loss ·/);
 
 // ---- DOM stub: one persistent element per id (every id must exist in the markup), created elements tracked ----
 function makeDoc({ animate = true } = {}) {
@@ -94,11 +94,14 @@ function game(storage = memStorage({}), { date = Today, animate, matchMedia } = 
   return { ...g, ...d, prevented: () => prevented, json, keys, keyEl, click, tap, button, press, enter, type, guess, rows, row, marks, status, setAnswer };
 }
 
-// ---- Word list: 450-550 unique lower-case 5-letter words; 211 coprime with the count ----
+// ---- Word list: 550 unique lower-case 5-letter words, strictly ascending; 211 coprime with the count ----
+// pinned: any WORDS edit moves every daily word, so the count and these answers change only on purpose, together with the list
 let g = game();
 const WORDS = g.json('WORDS'), N = WORDS.length;
-assert.ok(N >= 450 && N <= 550, `${N} words`);
+assert.equal(N, 550, `${N} words`);
 assert.equal(new Set(WORDS).size, N, 'unique');
+assert.ok(WORDS.every((w, i) => i === 0 || WORDS[i - 1] < w), 'strictly ascending');
+assert.equal(WORDS[0], 'about');
 assert.ok(WORDS.every(w => /^[a-z]{5}$/.test(w)), 'a-z, 5 letters');
 assert.notEqual(N % 211, 0, '211 coprime with N');
 assert.equal(g.run('MAX_GUESSES'), 6);
@@ -106,6 +109,7 @@ assert.equal(g.run('MAX_GUESSES'), 6);
 // ---- score: two passes ----
 const score = g.run('score'), hardMiss = g.run('hardMiss'), dailyIndex = g.run('dailyIndex');
 const sc = (a, b) => [...score(a, b)];
+assert.equal(WORDS[dailyIndex(2)], 'spare', 'the 2026-01-03 daily');
 assert.deepEqual(sc('crane', 'crane'), Array(5).fill('correct'));
 assert.deepEqual(sc('bobby', 'abbey'), ['present', 'absent', 'correct', 'absent', 'correct']);
 assert.deepEqual(sc('eerie', 'speed'), ['present', 'present', 'absent', 'absent', 'absent']);
@@ -129,9 +133,14 @@ for (let n = 0; n < 5000; n++) {
 assert.equal(hardMiss('crane', [], 'crane'), '');
 assert.equal(hardMiss('blank', ['trash'], 'crane'), '2nd letter must be R'); // trash: R, A correct
 assert.equal(hardMiss('brand', ['trash'], 'crane'), '');
+assert.equal(hardMiss('trace', ['chair'], 'crane'), '1st letter must be C'); // chair: C, A correct
+assert.equal(hardMiss('drink', ['beach'], 'crane'), '3rd letter must be A'); // beach: A correct
+assert.equal(hardMiss('beach', ['young'], 'crane'), '4th letter must be N'); // young: N correct
+assert.equal(hardMiss('pearl', ['stare'], 'crane'), '5th letter must be E'); // stare: A, E correct, R present
 assert.equal(hardMiss('crane', ['basic'], 'stone'), 'Guess must contain S'); // basic: S present
 assert.equal(hardMiss('sport', ['basic'], 'stone'), '');
 assert.equal(hardMiss('stage', ['sheep'], 'eerie'), 'Guess must contain 2 × E'); // sheep: both E present
+assert.equal(hardMiss('agent', ['arena'], 'again'), 'Guess must contain 2 × A'); // arena: one A correct, one present
 
 // ---- daily index: 365 days in a row all differ, negatives stay in range ----
 const days = Array.from({ length: 365 }, (_, d) => dailyIndex(d));
@@ -186,6 +195,13 @@ assert.equal(g.row(0), 'CR___');
 g.tap('Back');
 g.tap('Back');
 g.press('Backspace', { code: 'Backspace' }); // empty row: no-op
+assert.equal(g.run('typed'), '');
+// a held Backspace erases again on each repeat
+g.type('ab');
+g.press('Backspace', { code: 'Backspace', repeat: true });
+assert.equal(g.row(0), 'A____');
+g.press('Backspace', { code: 'Backspace', repeat: true });
+assert.equal(g.row(0), '_____');
 assert.equal(g.run('typed'), '');
 // ignored: Ctrl/Meta/Alt letters, digits, non-letters
 for (const ev of [['e', { ctrlKey: true }], ['e', { metaKey: true }], ['e', { altKey: true }], ['e', { ctrlKey: true, altKey: true }], ['1', { code: 'Digit1' }], [' ', { code: 'Space' }], ['é', { code: 'KeyE' }], ['Tab', { code: 'Tab' }]]) g.press(...ev);
@@ -469,7 +485,7 @@ assert.doesNotMatch(g.status(), /Abandoned/);
 assert.ok(g.keys().every(k => k.getAttribute('aria-disabled') === 'false'), 'keys enabled after a finished game');
 assert.deepEqual(g.json('stats'), { played: 3, wins: 1, dist: [1, 0, 0, 0, 0, 0] });
 
-// ---- Daily: saved after each guess, restored on reload and on switching back, never counted twice ----
+// ---- Daily: saved after each guess, restored on reload and on switching back, never counted twice within one browser profile ----
 store = {};
 g = game(memStorage(store));
 const ans = g.run('answer');

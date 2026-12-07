@@ -6,7 +6,7 @@ status: 'done'
 baseline_revision: '8a69c3948c4e4a420ac2fc6b1a5f908227e7a17f'
 review_loop_iteration: 0
 followup_pass: true
-followup_review_recommended: true
+followup_review_recommended: false
 context: ['{project-root}/CLAUDE.md']
 warnings: ['oversized']
 deferred:
@@ -16,6 +16,13 @@ deferred:
       CLAUDE.md's onKey bullet says "as Wordfall and Letterlock do"; docs/CODEBASE_MAP.md says "wordfall, hangman and letterlock" in the sequence note and "Wordfall, Hangman and Letterlock" in the shared-shape bullet. CLAUDE.md asks for alphabetical order wherever games are listed. One fix is in an agent-context file, so deferred by rule.
     location: >-
       CLAUDE.md shared-shape onKey bullet; docs/CODEBASE_MAP.md keydown note and onKey bullet
+    severity: low
+  - summary: >-
+      CLAUDE.md's shared-shape onKey bullet names Wordfall and Letterlock as e.key readers and omits Hangman.
+    evidence: |-
+      hangman.html's onKey reads letters from e.key with /^\p{L}$/u, as Wordfall and Letterlock do. CLAUDE.md is an agent-context file, so deferred by rule.
+    location: >-
+      CLAUDE.md shared-shape onKey bullet
     severity: low
 ---
 
@@ -170,6 +177,51 @@ deferred:
   - `[low]` `[patch]` (blind) map totals stale — same root as the intent totals row; same fix.
   - `[low]` `[patch]` (blind) map says a screenshot showed the shake — gotcha rewritten to what was actually seen.
 
+### 2026-12-07 — Review pass
+- verdicts: 39 findings — high 0, medium 1, low 36, false 2, maybe-false 0
+- groups: G1, docs say a finished daily "counts once" or is "never counted twice" with no tab limit (members: blind README row, intent README row, intent test-header row) → patch. G2, docs misstate the hard setting across a reload (members: intent README row, intent map row) → patch.
+- findings:
+  - `[low]` `[reject]` (blind) hard mode is lost on a reload, so a started hard daily accepts hint-breaking guesses — carried from pass 1 (hard-mode-not-saved row), same claim: `dailyHard` is in memory and the spec's Never clause rules out a saved hard-mode setting. The README overclaim is patched under G2.
+  - `[low]` `[patch]` (blind) the stats read returns null while writes throw, so stats stay at 1 — carried from pass 1 (write-failure shortcut row): the shortcut comment already declares the reads-work-writes-fail case, and a null read is that case. No new change.
+  - `[low]` `[reject]` (blind) a junk stats record is overwritten at the next finish, erasing its valid fields — new: the spec says junk counts as zeros; this needs corrupted storage, not everyday play; salvaging fields or a backup key adds branches and a key.
+  - `[low]` `[reject]` (blind) the daily does not roll over at midnight in an open tab — carried from pass 2 (midnight row): the Never clause excludes rollover, and the README parenthetical already says the page picks the word up when it loads.
+  - `[low]` `[patch]` (blind) the abandon wording overclaims: the help line and the `newGame()` comment say leaving counts as a loss, but a reload drops a game uncounted — new. Fixed: the help line now reads "by Random or Daily"; the `newGame()` comment says the same and notes that a reload still drops the game; the help-line assert is updated.
+  - `[low]` `[patch]` (blind) README says a finished daily "counts once" with no tab limit — grouped in G1. Fixed: "counts once in one browser profile", with a note that two tabs open on one unfinished daily can each finish and count it.
+  - `[medium]` `[patch]` (blind) eleven everyday words are still refused (being, ahead, aside, alien, local, green, raise, rough, shoot, stock, store) — carried from pass 1 (common-words rows, 36 added then). Not re-patched, per the carry rule. Erratum: the pass-2 log row for this item says patch, but no change was made; it stays residual. Adding these means dropping eleven rarer entries from the 550 cap, and any WORDS edit moves today's daily: a user decision.
+  - `[low]` `[reject]` (blind) answers read oddly: one list serves as both guesses and answers, so a daily can be a function word (could, would, their) or obscure (adieu) — new: the Always clause makes WORDS both; a separate answer pool would change the contract; a quality call for the user.
+  - `[low]` `[reject]` (blind) tests miss the hard-after-reload, null-read, junk-overwrite and midnight paths — new: each is an accepted limit (Never clause or shortcut); a test would pin the limit, not catch a defect.
+  - `[low]` `[patch]` (blind) a refused hard-mode guess shakes the row, but the README says only short or unknown guesses do — new. Fixed: the README shake sentence now covers any refused guess. The "Hard mode:" label on the message is rejected: the matrix quotes the exact message text.
+  - `[low]` `[patch]` (blind) the map header says total_files was counted at this refresh while last_mapped is old — carried from pass 2 (map header row): the wording patch from pass 2 already applies; `last_mapped` is the Cartographer's field and is not hand-edited. No new change.
+  - `[false]` `[reject]` (blind) the spec's status is stale once committed (map says done, working spec says in-review) — the finalize step sets done and commits, and the committed state already matches the map. Transient review state.
+  - `[low]` `[patch]` (blind) the Safari version claim in the `.key.absent` comment has no source — new. Fixed: the comment cites MDN browser-compat data (thickness inside the shorthand from Safari 26.2; the longhand from 12.1, confirmed against MDN's data this pass).
+  - `[low]` `[defer]` (blind) CLAUDE.md's shared-shape bullet names Wordfall and Letterlock as `e.key` readers and omits Hangman — new: CLAUDE.md is an agent-context file, so deferred by rule; added to the frontmatter `deferred` list.
+  - `[low]` `[reject]` (blind) today's daily answer is visible in the page source — carried from pass 1 (predictable-daily row). No map line added, per the carry rule.
+  - `[low]` `[reject]` (edge-case) a page left open across local midnight keeps yesterday's word — carried from pass 2 (midnight row).
+  - `[low]` `[reject]` (edge-case) a clock or time-zone change back to a finished day lets that daily be replayed and counted again — new: needs a clock change or a trip across midnight; a finished-days list would change the `{day, guesses}` storage shape.
+  - `[low]` `[reject]` (edge-case) a hard daily reloaded loses its hard setting (persist `dailyHard`) — carried from pass 1 (hard-after-reload row).
+  - `[low]` `[reject]` (edge-case) two tabs on one unfinished daily overwrite each other's record — carried from pass 1 and pass 2 (two-tab rows).
+  - `[low]` `[reject]` (edge-case) Windows AltGr sets Ctrl and Alt, so a plain a–z letter typed on AltGr is dropped — new: rare layouts put plain a–z on AltGr; the contract says Ctrl letters are ignored; an AltGraph exception adds a rule the contract lacks.
+  - `[low]` `[reject]` (edge-case) one Enter on a Tab-focused Random with an empty row abandons a started random game — new: the matrix says an empty-row Enter on a focused control leaves the button to act, and abandoning counts a loss; a guard would break that row. The held-Enter repeat was fixed in pass 2.
+  - `[low]` `[reject]` (edge-case) a device clock before 2026-01-01 shows Daily #0 or a negative number — carried from pass 1 and pass 2 (clock rows).
+  - `[low]` `[reject]` (edge-case) the spec's Tasks name a `setMode` function the code lacks — carried from pass 1 and pass 2 (setMode rows): the fix edits this build's spec.
+  - `[low]` `[reject]` (edge-case) the Acceptance criterion "this game's bar marked" is unmet on a loss — new: the distribution counts wins only, so a loss has no bar; the fix edits this build's Acceptance wording, not the code.
+  - `[low]` `[patch]` (verification-gap) WORDS is unpinned: a list edit silently moves every daily answer and the suite stays green — new. Fixed: the test pins exactly 550 words, strictly ascending, `WORDS[0]` as `about`, and the 2026-01-03 daily as `spare`; the map's change line says to update the pins with the list.
+  - `[low]` `[patch]` (verification-gap) a green refusal is asserted at one position only, and the ORDINAL strings are untested — new. Fixed: asserts for a green at 1st, 3rd, 4th and 5th, each expected string checked against `hardMiss` first.
+  - `[low]` `[patch]` (verification-gap) a regression that drops green copies from the hard-mode count would pass — new. The shipped code refuses the case correctly (verified); one assert added: `agent` after `arena` needs `2 × A`.
+  - `[low]` `[patch]` (verification-gap) a repeated Backspace keydown is not pinned — new. The shipped code erases on repeats, as the map documents. Fixed: two repeated keydowns asserted.
+  - `[low]` `[reject]` (verification-gap) reload drops hard mode on a started daily (Other finding) — carried from pass 1 (hard-after-reload row). The README part is patched under G2.
+  - `[low]` `[reject]` (intent) hard enforcement after a reload — carried; same claim as the blind hard-after-reload row.
+  - `[low]` `[reject]` (intent) two tabs double-count one daily — carried from pass 1 (two-tab rows).
+  - `[low]` `[reject]` (intent) browser and DOM behaviour (Enter routing, focus, aria-live, shake, cues, forced colours) is checked only through stubs and source regex — carried from pass 1 (intent rows). A headless Chrome probe outside the suite covered these in pass 2.
+  - `[low]` `[patch]` (intent) the README hard-mode row and daily paragraph say a started daily keeps its setting, with no limit — G2. Fixed: "while the page stays open", and a reload turns hard mode off because the setting is not saved.
+  - `[low]` `[patch]` (intent) README says a finished daily "counts once" — G1, same fix as the blind README row.
+  - `[low]` `[patch]` (intent) the test section header says "never counted twice" but the tests cover only reload and switching — G1. Fixed: "within one browser profile".
+  - `[low]` `[patch]` (intent) the map gotcha discloses the two-tab double count but not the reload loss of hard mode — G2. Fixed: a sentence that `dailyHard` lives in memory only.
+  - `[low]` `[reject]` (intent) midnight rollover is untested — carried from pass 2 (midnight row): the Never clause excludes it.
+  - `[false]` `[reject]` (intent) additions beyond the contract (Alt ignored, the `2 × E` count, the trailing period, the stricter stats check, the summary as a control) — carried from pass 2 (additions row): each serves a contract rule or an earlier patch.
+  - `[low]` `[reject]` (intent) Space on a focused on-screen key types its letter, and Space on a control clicks it — carried from pass 1 (Space row): native button behaviour; the contract names no Space rule.
+  - Groups: G1 rows are the blind README "counts once", the intent README "counts once" and the intent test-header rows; G2 rows are the intent README hard-mode row and the intent map gotcha row.
+
 ## Design Notes
 
 Two-pass golden example:
@@ -226,3 +278,30 @@ Status: done
 **Verification:** `for f in tests/test-*.mjs; do node "$f" || exit 1; done` -- all 21 pass; `TZ=UTC node tests/test-letterlock.mjs` -- pass. The implementer undid each fix in turn (11 code mutations) and the test caught all. Headless Chrome over the DevTools Protocol: held and second-tap Enter keep the game and save nothing; a held winning Enter keeps the finished board; hard mode stays per daily; the lost answer is on screen at 375x667, 1280x720 and 320x568; no horizontal overflow; no page errors; the mid-game screenshot shows the colours, round present tiles and key colours.
 
 **Residual risks:** the 550-word list still refuses common words such as green, raise, slate and being (a longer list goes past the intent's "about 500"); on screens under about 660px tall a mid-game refusal message is below the fold (the row still shakes); two tabs or a reload keep the limits recorded in the first pass; forced colours were not verified in a real high-contrast mode; `hangman.html` has the same `line-through 2px` shorthand that Safari below 26.2 drops (not changed here).
+
+### Follow-up review pass 2 (2026-12-07)
+
+Status: done
+
+**Summary:** Third review of Letterlock. No layer found a behaviour bug that needed a logic change. The patches are wording (help line, comments, README, map) and test pins: the word list is pinned exactly and in order, the daily answers are pinned, green refusals are checked at all five positions, green copies count in the hard-mode total, and a held Backspace is pinned.
+
+**Files changed (this pass):**
+- `letterlock.html` -- help line and `newGame()` comment say "by Random or Daily"; `.key.absent` comment cites MDN browser-compat data. No logic change.
+- `tests/test-letterlock.mjs` -- word-list pins (count 550, ascending, `WORDS[0]`, the 2026-01-03 daily); green refusals at each position; the two-A case; held Backspace; updated help-line and header asserts.
+- `README.md` -- hard-mode row and daily paragraph qualified (page open, reload, two tabs); shake sentence covers any refused guess.
+- `docs/CODEBASE_MAP.md` -- gotcha on `dailyHard` being in memory; the words-change line says to update the pins; test note updated.
+- `_bmad-output/implementation-artifacts/spec-letterlock-word-guess.md` -- this record.
+
+**Review findings:** 39 findings. Patched 12 rows (all low; 12 new fixes). Carried with no new change: 2 (the stats shortcut and the map header wording, both applied in earlier passes). Residual: 1 (eleven common words still refused, carried medium, not re-patched). Deferred 1 (the Hangman omission in CLAUDE.md's onKey bullet). Rejected 23, each with its reason in the triage log above.
+
+**Follow-up review recommendation:** false -- this pass patched no high entry, so the work has converged.
+
+**Verification:** `for f in tests/test-*.mjs; do node "$f" || exit 1; done` -- all 21 pass; `TZ=UTC node tests/test-letterlock.mjs` -- pass. The implementer broke the code on purpose for each new assert (ordinal strings, Backspace repeats, the green count, word-list pins) and each one failed the test. The `.key.absent` longhand's Safari 12.1 claim was checked against MDN's browser-compat data. No browser run this pass: the changes are text, comments, tests and docs.
+
+**Residual risks and decisions for the user:**
+- A reload still turns hard mode off on a started daily. Fixing it means saving the setting, which the Never clause forbids; the docs now say so.
+- Eleven common words are still refused (being, ahead, aside, alien, local, green, raise, rough, shoot, stock, store). Adding them means dropping eleven rarer words from the 550 cap; any WORDS edit also moves today's daily answer.
+- Daily answers come from the same list as the guesses, so some are function words (could, would, their) or obscure (adieu). A separate answer pool would change the contract.
+- Two tabs on one unfinished daily can each finish and count it, per browser profile.
+- Stats stay at 1 if storage reads return null while writes throw (the shortcut case).
+- Not checked this pass: Safari, Firefox, a screen reader, real forced-colours mode, and a real phone.
