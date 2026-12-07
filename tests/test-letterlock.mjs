@@ -24,10 +24,15 @@ assert.match(html, /@media \(forced-colors: active\) \{[^}]*ButtonText/);
 assert.match(html, /\.tile\.present \{[^}]*border-radius: 50%/, 'present tiles round');
 assert.match(html, /\.tile\.correct \{[^}]*border: 5px solid[^}]*border-radius: 0/, 'correct tiles square with a thick border');
 assert.match(html, /\.tile \{[^}]*transition: background-color/);
+assert.match(html, /\.key\.absent \{[^}]*text-decoration: line-through; text-decoration-thickness: 2px;/, 'longhand, so Safari before 26.2 keeps the strike');
+const forced = html.match(/@media \(forced-colors: active\) \{((?:[^{}]*\{[^{}]*\})*)\s*\}/)[1];
+assert.ok(forced.includes('.bar { border: 1px solid CanvasText; }'), 'bars visible in forced colours');
+assert.ok(html.indexOf('<div id="status"') < html.indexOf('<details id="stats">'), '#status above the stats panel');
+assert.match(html, /<div id="help">[^<]*Blue square: right spot, orange circle: wrong spot, dark: not in word · Leaving a started random game counts as a loss ·/);
 
 // ---- DOM stub: one persistent element per id (every id must exist in the markup), created elements tracked ----
 function makeDoc({ animate = true } = {}) {
-  const els = {}, listeners = {}, focused = { el: null }, touches = { sets: 0 }, shakes = [];
+  const els = {}, listeners = {}, focused = { el: null }, touches = { sets: 0 }, shakes = [], scrolls = [];
   const node = (id, tag) => {
     const attrs = {}, props = { className: '', open: false };
     let text = '';
@@ -39,6 +44,8 @@ function makeDoc({ animate = true } = {}) {
       setAttribute(k, v) { attrs[k] = String(v); set(); },
       getAttribute(k) { return attrs[k] ?? null; },
       focus() { focused.el = this; },
+      blur() { if (focused.el === this) focused.el = null; },
+      scrollIntoView(o) { scrolls.push({ el: this, block: o?.block }); },
       appendChild(c) { this.children.push(c); return c; },
     };
     if (animate) el.animate = function (frames, ms) { shakes.push({ el: this, frames, ms }); };
@@ -54,7 +61,7 @@ function makeDoc({ animate = true } = {}) {
     createElement: (tag) => node(undefined, tag.toUpperCase()),
     addEventListener: (type, fn) => { listeners[type] = fn; },
   };
-  return { document, els, listeners, focused, touches, shakes };
+  return { document, els, listeners, focused, touches, shakes, scrolls };
 }
 
 let queue = [];
@@ -267,6 +274,11 @@ assert.equal(g.status(), 'CRANE: C right spot, R right spot, A right spot, N rig
 assert.deepEqual(JSON.parse(store['letterlock-stats']), { played: 1, wins: 1, dist: [1, 0, 0, 0, 0, 0] });
 assert.equal(g.document.getElementById('stats').open, true, 'stats open at the end');
 assert.equal(g.focused.el, g.els.random, 'focus to Random');
+assert.deepEqual(g.scrolls.map(x => [x.el, x.block]), [[g.els.status, 'nearest']], '#status scrolled into view');
+let pe = g.prevented();
+g.enter({ target: g.els.random, repeat: true });
+assert.equal(g.prevented() - pe, 1, 'a held Enter never clicks the focused Random');
+assert.equal(g.run('over()'), true, 'finished board kept');
 assert.equal(g.els.d1.className, 'bar now', "this game's bar marked");
 assert.equal(g.els.d2.className, 'bar');
 assert.equal(g.els.played.textContent, '1');
@@ -306,12 +318,17 @@ g.button('hard');
 assert.equal(g.run('hard'), true);
 assert.equal(g.els.hard.getAttribute('aria-pressed'), 'true');
 assert.equal(g.focused.el, g.els.hard);
+queue = [0];
+g.button('random');
+assert.equal(g.run('hard'), true, 'a new game keeps the setting');
+assert.equal(g.els.hard.getAttribute('aria-pressed'), 'true');
 g.setAnswer('crane');
 g.guess('trash'); // R and A correct
 g.guess('blank');
 assert.equal(g.status(), '2nd letter must be R');
 assert.equal(g.row(1), 'BLANK', 'letters kept');
 assert.equal(g.shakes.length, 1);
+assert.equal(g.shakes[0].el, g.rows()[1], 'the second row shakes');
 assert.equal(g.json('guesses').length, 1);
 for (let i = 0; i < 5; i++) g.tap('Back');
 g.guess('brand');
@@ -320,6 +337,13 @@ assert.equal(g.json('guesses').length, 2);
 g.button('hard');
 assert.equal(g.status(), 'Hard mode changes only before the first guess.');
 assert.equal(g.run('hard'), true);
+g.guess('crane'); // trash then brand: R and A once each, not summed to two
+assert.equal(g.run('won()'), true);
+g.setAnswer('crane');
+g.guess('mouth');
+g.guess('trash');
+g.guess('mouth');
+assert.equal(g.status(), '2nd letter must be R', 'every earlier row counts, not only the first');
 g.setAnswer('stone');
 g.guess('basic');
 g.guess('crane');
@@ -332,6 +356,34 @@ assert.equal(g.status(), 'Hard mode off.');
 g.guess('basic');
 g.guess('crane');
 assert.equal(g.json('guesses').length, 2, 'normal mode accepts it');
+// a started daily keeps the hard setting it had at its first guess; random games follow the toggle
+const dAns = g.run("WORDS[dailyIndex(DAY)]");
+const g1 = WORDS.find(w => w !== dAns && score(w, dAns).includes('correct'));
+const g2 = WORDS.find(w => w !== dAns && hardMiss(w, [g1], dAns));
+store = {};
+g = game(memStorage(store));
+g.guess(g1); // hard off
+g.button('random');
+g.button('hard');
+assert.equal(g.run('hard'), true);
+g.button('daily');
+assert.equal(g.els.hard.getAttribute('aria-pressed'), 'false', 'the daily keeps hard off');
+g.guess(g2);
+assert.equal(g.json('guesses').length, 2, 'hint-breaking guess accepted on the daily');
+g.button('random');
+assert.equal(g.els.hard.getAttribute('aria-pressed'), 'true', 'random follows the toggle');
+assert.deepEqual(Object.keys(JSON.parse(store['letterlock-daily'])), ['day', 'guesses'], 'the setting is not saved');
+g = game();
+g.button('hard'); // on before the daily's first guess
+g.guess(g1);
+g.button('random');
+g.button('hard');
+assert.equal(g.run('hard'), false);
+g.button('daily');
+assert.equal(g.els.hard.getAttribute('aria-pressed'), 'true', 'the daily keeps hard on');
+g.guess(g2);
+assert.equal(g.status(), hardMiss(g2, [g1], dAns));
+assert.equal(g.json('guesses').length, 1);
 
 // ---- Enter routing: on-screen keys, control buttons ----
 g = game();
@@ -353,18 +405,21 @@ assert.equal(g.run('hard'), false);
 g.type('ba');
 assert.equal(pvg({ target: g.els.random }), 1);
 assert.equal(g.status(), 'Not enough letters');
-// empty row on a control button: left to the button
+assert.equal(pvg({ target: { tagName: 'SUMMARY' } }), 1, 'Statistics summary with letters typed: submits');
+assert.equal(g.status(), 'Not enough letters.', 'the repeated refusal differs');
+// empty row on a control button: left to the button, except a held Enter's repeat
 g.tap('Back'); g.tap('Back');
 assert.equal(pvg({ target: g.els.random }), 0);
+assert.equal(pvg({ target: g.els.random, repeat: true }), 1, 'held Enter on Random');
 assert.equal(pvg({ target: { tagName: 'SUMMARY' } }), 0, 'Statistics summary');
 assert.equal(g.json('guesses').length, 2);
 // empty row on a focused on-screen letter key: still submits, no native click
 assert.equal(pvg({ target: g.keyEl('Z') }), 1);
-assert.equal(g.status(), 'Not enough letters.', 'the repeated refusal differs');
+assert.equal(g.status(), 'Not enough letters');
 assert.equal(g.run('typed'), '', 'no Z typed by a native click');
 // empty row elsewhere: Not enough letters; held Enter does nothing more
 assert.equal(pvg({}), 1);
-assert.equal(g.status(), 'Not enough letters');
+assert.equal(g.status(), 'Not enough letters.');
 g.type('stone');
 assert.equal(pvg({ repeat: true }), 1);
 assert.equal(g.json('guesses').length, 2, 'held Enter');
@@ -376,12 +431,13 @@ store = {};
 g = game(memStorage(store));
 const dailyAnswer = g.run('answer');
 queue = [0];
+g.els.random.focus(); // a click focuses the button
 g.button('random');
 assert.equal(g.run('answer'), WORDS.filter(w => w !== dailyAnswer)[0]);
 assert.equal(g.els.mode.textContent, 'Random');
 assert.equal(g.els.random.getAttribute('aria-pressed'), 'true');
 assert.equal(g.els.daily.getAttribute('aria-pressed'), 'false');
-assert.equal(g.focused.el, g.els.random);
+assert.equal(g.focused.el, null, 'a started game does not keep focus on Random');
 assert.equal(g.status(), 'Random word: find it in 6 guesses.');
 queue = [0.99999];
 g.button('random'); // no guess yet: not counted
@@ -430,6 +486,17 @@ assert.ok(g.marks(1).every(c => ['correct', 'present', 'absent'].includes(c)));
 assert.equal(g.status(), 'Daily #3 resumed: 2 of 6 guesses used.');
 g.press('q');
 assert.equal(g.row(2), 'Q____');
+// the restored record is copied into memory: a cleared or junk record later can't reopen it
+const keep = store['letterlock-daily'];
+delete store['letterlock-daily'];
+g.button('random');
+g.button('daily');
+assert.equal(g.json('guesses').length, 2, 'record cleared');
+store['letterlock-daily'] = '{junk';
+g.button('random');
+g.button('daily');
+assert.equal(g.json('guesses').length, 2, 'record overwritten');
+store['letterlock-daily'] = keep;
 // Daily -> Random -> Daily: restored, not abandoned
 g.button('random');
 assert.doesNotMatch(g.status(), /Abandoned/);
@@ -478,7 +545,7 @@ assert.equal(g.status(), 'Hard mode changes only before the first guess.');
 const boom = () => { throw new Error('SecurityError'); };
 for (const storage of [{ getItem: boom, setItem: boom }, { getItem: () => '{junk', setItem() {} }, { getItem: () => '[1,2]', setItem() {} }, null,
   { getItem: () => JSON.stringify({ played: 2, wins: 3, dist: [3, 0, 0, 0, 0, 0] }), setItem() {} }, { getItem: () => JSON.stringify({ played: 2, wins: 1, dist: [0, 0, 0, 0, 0] }), setItem() {} },
-  { getItem: () => JSON.stringify({ played: 2, wins: 1, dist: [0, 0, 0, 0, 0, 0] }), setItem() {} }, { getItem: () => JSON.stringify({ played: 1.5, wins: 0, dist: [0, 0, 0, 0, 0, 0] }), setItem() {} }, { getItem: () => JSON.stringify({ played: -1, wins: 0, dist: [0, 0, 0, 0, 0, 0] }), setItem() {} }]) {
+  { getItem: () => JSON.stringify({ played: 2, wins: 1, dist: [0, 0, 0, 0, 0, 0] }), setItem() {} }, { getItem: () => JSON.stringify({ played: 2, wins: 1, dist: [2, -1, 0, 0, 0, 0] }), setItem() {} }, { getItem: () => JSON.stringify({ played: 1.5, wins: 0, dist: [0, 0, 0, 0, 0, 0] }), setItem() {} }, { getItem: () => JSON.stringify({ played: -1, wins: 0, dist: [0, 0, 0, 0, 0, 0] }), setItem() {} }]) {
   const b = game(storage);
   assert.deepEqual(b.json('stats'), { played: 0, wins: 0, dist: [0, 0, 0, 0, 0, 0] });
   assert.equal(b.els.played.textContent, '0');
@@ -499,6 +566,13 @@ for (let i = 1; i <= 2; i++) {
   blocked.guess('crane');
   assert.equal(blocked.json('stats').played, i);
 }
+// a shorter stored record never beats the in-memory daily (writes failing)
+const short = { 'letterlock-daily': JSON.stringify({ day: 2, guesses: [misses[0]] }) };
+const sd = game({ getItem: (k) => short[k] ?? null, setItem: boom });
+sd.guess(misses[1]);
+sd.button('random');
+sd.button('daily');
+assert.deepEqual(sd.json('guesses'), [misses[0], misses[1]]);
 // reads work, writes throw: the end still counts from the stored value
 const ro = game({ getItem: (k) => (k === 'letterlock-stats' ? JSON.stringify({ played: 3, wins: 1, dist: [1, 0, 0, 0, 0, 0] }) : null), setItem: boom });
 ro.setAnswer('crane');

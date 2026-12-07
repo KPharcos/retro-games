@@ -5,10 +5,18 @@ created: '2026-12-07'
 status: 'done'
 baseline_revision: '8a69c3948c4e4a420ac2fc6b1a5f908227e7a17f'
 review_loop_iteration: 0
-followup_review_recommended: false
+followup_pass: true
+followup_review_recommended: true
 context: ['{project-root}/CLAUDE.md']
 warnings: ['oversized']
-deferred: []
+deferred:
+  - summary: >-
+      Three prose lists name Letterlock after other games instead of in alphabetical order.
+    evidence: |-
+      CLAUDE.md's onKey bullet says "as Wordfall and Letterlock do"; docs/CODEBASE_MAP.md says "wordfall, hangman and letterlock" in the sequence note and "Wordfall, Hangman and Letterlock" in the shared-shape bullet. CLAUDE.md asks for alphabetical order wherever games are listed. One fix is in an agent-context file, so deferred by rule.
+    location: >-
+      CLAUDE.md shared-shape onKey bullet; docs/CODEBASE_MAP.md keydown note and onKey bullet
+    severity: low
 ---
 
 <intent-contract>
@@ -117,6 +125,51 @@ deferred: []
   - `[low]` `[reject]` (edge-case) a clock before 2026-01-01 shows `Daily #0` or negative — same as the blind clock row: needs a wrong device clock; a clamp adds a guard.
   - `[low]` `[reject]` (edge-case) the spec names `setMode`, the code `newGame` — the fix edits this build's spec.
 
+### 2026-12-07 — Review pass (follow-up)
+- verdicts: 41 findings — high 2, medium 10, low 27, false 2, maybe-false 0
+- findings:
+  - `[medium]` `[patch]` (intent) hard mode leaks across modes: a started daily picks up a toggle made in Random — `hard` was one global; a started daily now keeps the setting of its first guess; tested both ways.
+  - `[low]` `[reject]` (intent) carried: a stale second tab overwrites a finished daily — needs two tabs on one daily; a cross-tab re-read adds branches; map gotcha.
+  - `[medium]` `[patch]` (intent) held Enter on the winning guess auto-repeats onto the newly focused Random and wipes the finished board — reproduced in headless Chrome; a repeated Enter is now prevented and does nothing; tested with a focused Random.
+  - `[medium]` `[patch]` (intent) after a loss the answer is off screen — Chrome measured #status top 876px against a 667px and a 720px viewport; #status moved above the stats panel and scrolled into view at game end.
+  - `[low]` `[patch]` (intent) carried: write-only storage failure pins stats at stored + 1 — marked by the `shortcut:` comment from the first pass.
+  - `[false]` `[reject]` (intent) the eight colours are Hangman's — the contract bans the source game's green/yellow/grey, which the page does not use, and its Code Map says to copy the repo palette.
+  - `[low]` `[reject]` (intent) refusal messages resemble the source game's wording — plain functional phrases that the I/O matrix requires verbatim; changing them means editing this build's spec.
+  - `[medium]` `[patch]` (intent) carried: common words (raise, slate, arise) are refused — the list sits at the 550 cap; the first pass added the commonest words.
+  - `[low]` `[patch]` (intent) map says both totals were counted, but total_tokens is unchanged — the sentence now says total_tokens carries over.
+  - `[false]` `[reject]` (intent) additions beyond the contract (Alt chords, `2 × E`, trailing period, stricter stats check, summary as a control) — each serves a contract rule or a first-pass patch; no bad outcome.
+  - `[low]` `[reject]` (intent) carried: layout, visibility and rendering are only checked by stub and source regex — repo-wide approach; this pass added a headless Chrome probe.
+  - `[low]` `[patch]` (verification-gap) hard mode untested with two earlier rows — two page flows added.
+  - `[low]` `[patch]` (verification-gap) hard mode staying on across a new game unpinned — asserted.
+  - `[low]` `[patch]` (verification-gap) in-memory daily beating a shorter stored record untested — case added.
+  - `[low]` `[patch]` (verification-gap) shaken element only checked on row 1 — row-2 element asserted.
+  - `[low]` `[patch]` (verification-gap) bad `dist` entry with a matching sum untested — fixture added.
+  - `[low]` `[patch]` (verification-gap) Enter on the Statistics summary with letters typed untested — asserted.
+  - `[medium]` `[patch]` (verification-gap) hard mode can be changed mid-daily by going through Random — same root as the intent hard-mode row; same fix.
+  - `[low]` `[patch]` (verification-gap) map total_tokens claim — same root as the intent totals row; same fix.
+  - `[high]` `[patch]` (edge-case) focus stays on Random after a new game, so one stray Enter on an empty row throws the game away and saves a false loss — the click handler now blurs the mode button; the game-end focus move is unchanged; tested.
+  - `[medium]` `[patch]` (edge-case) held Enter on the final guess starts new random games — same root as the intent held-Enter row; same fix.
+  - `[medium]` `[patch]` (edge-case) hard toggled in Random (or lost on reload) changes a started daily — in-session half: same root as the intent hard-mode row; the reload half is carried from the first pass (rejected: the contract excludes a saved setting).
+  - `[low]` `[patch]` (edge-case) a daily restored from storage isn't mirrored in memory, so a cleared key allows a replay — `daily = [...guesses]` in `reset()`; tested.
+  - `[low]` `[reject]` (edge-case) carried: a tab loaded yesterday overwrites today's record — stale-tab root; fix needs guards.
+  - `[low]` `[reject]` (edge-case) carried: another tab advancing today's daily leads to a double count or overwrite — two-tab root; map gotcha.
+  - `[low]` `[reject]` (edge-case) a random game can draw today's daily answer — 1 in 549 per game, and excluding it changes the contract's random rule.
+  - `[low]` `[reject]` (edge-case) pressing Random twice or a refused Hard toggle twice repeats the status text, so it isn't re-announced — rare, and the fix adds a helper across two more paths.
+  - `[low]` `[reject]` (edge-case) carried: a clock before 2026-01-01 shows `Daily #0` or negative — needs a wrong clock.
+  - `[low]` `[reject]` (edge-case) carried: the spec names `setMode`, the code `newGame` — the fix edits this build's spec.
+  - `[low]` `[defer]` (edge-case) three prose lists add Letterlock after other games instead of alphabetically — one fix is in CLAUDE.md, an agent-context file, so the entry is deferred.
+  - `[high]` `[patch]` (blind) held Enter after a Random click abandons the game and saves a loss — same root as the intent held-Enter row; same fix.
+  - `[medium]` `[patch]` (blind) hard mode changes mid-game through Random — same root as the intent hard-mode row; same fix.
+  - `[low]` `[reject]` (blind) clicking the already-active Daily clears the typed row — loses at most five unsent letters on an unusual click; the fix adds a guard.
+  - `[medium]` `[patch]` (blind) #status is below the fold — same root as the intent off-screen row; same fix.
+  - `[medium]` `[patch]` (blind) carried: common words (green, being, color, sorry, among) are still refused — list at the 550 cap.
+  - `[low]` `[patch]` (blind) a `WORDS` edit re-scores a saved daily against a new answer, with no warning for developers — warning added to the map's change note; saving the answer would add fields and branches.
+  - `[low]` `[patch]` (blind) no colour legend and no abandon warning on the page — both added to `#help`.
+  - `[low]` `[patch]` (blind) absent-key strikethrough is lost on Safari below 26.2 — confirmed in MDN compat data (`includes_thickness`); split into two declarations.
+  - `[low]` `[patch]` (blind) distribution bars vanish in forced colours — `.bar` gets a CanvasText border there; not verified in real forced colours.
+  - `[low]` `[patch]` (blind) map totals stale — same root as the intent totals row; same fix.
+  - `[low]` `[patch]` (blind) map says a screenshot showed the shake — gotcha rewritten to what was actually seen.
+
 ## Design Notes
 
 Two-pass golden example:
@@ -154,3 +207,22 @@ Status: done
 **Verification:** `for f in tests/test-*.mjs; do node "$f" || exit 1; done` -- all 21 pass; `TZ=UTC node tests/test-letterlock.mjs` -- pass. The implementer ran mutation checks (single-pass scoring, key downgrade, Enter rule, daily restore, abandon rule, `Math.floor` day, no Alt guard, unchanged repeated note) and each was caught; headless Firefox screenshots of a mid-game board and a finished game with stats open looked right.
 
 **Residual risks:** two tabs on the same unfinished daily can count it twice; a tab left open past midnight keeps yesterday's daily; a reload drops an unfinished random game uncounted; only headless Firefox was looked at (no Chrome, Safari, phone touch or screen reader run); the 16 words dropped to make room are now refused as guesses.
+
+### Follow-up review pass (2026-12-07)
+
+Status: done
+
+**Summary:** A second review of Letterlock. Fixed: a held or stray Enter could throw away a random game and save a false loss; hard mode leaked into a started daily; after a loss the answer was below the screen. Also added a colour legend and abandon warning, two CSS fallbacks, a restored-daily fix, test coverage and map corrections.
+
+**Files changed:**
+- `letterlock.html` -- repeated Enter never clicks; Daily/Random lose focus after starting a game; a started daily keeps its hard setting; `#status` above the stats panel and scrolled into view at game end; restored daily mirrored in memory; help-line legend; Safari strikethrough; forced-colours bar border.
+- `tests/test-letterlock.mjs` -- asserts for each change and six earlier coverage gaps.
+- `README.md`, `docs/CODEBASE_MAP.md` -- notes kept in step; two overstated map claims corrected.
+
+**Review findings:** 41 findings. Patched 25 rows in 17 entries (high 2, medium 2, low 13); 3 more rows were carried patches from the first pass with no new action. Deferred 1 (prose list order). Rejected 12, reasons in the triage log: stale-tab daily overwrite and two-tab double count (three rows), Hangman palette, refusal wording, additions beyond the contract, stub-only surface, random drawing today's daily word, repeated status text on Random or Hard, pre-2026 clock, `setMode` naming, Daily click clearing the typed row.
+
+**Follow-up review recommendation:** true -- two high entries were patched. Unverified risk: the new Enter and focus routing (`blur()` after Daily or Random, a repeated Enter never clicking) was checked only in headless Chrome and the stub DOM, not in Safari, Firefox or with a screen reader, where focus returning to the page body may be announced differently.
+
+**Verification:** `for f in tests/test-*.mjs; do node "$f" || exit 1; done` -- all 21 pass; `TZ=UTC node tests/test-letterlock.mjs` -- pass. The implementer undid each fix in turn (11 code mutations) and the test caught all. Headless Chrome over the DevTools Protocol: held and second-tap Enter keep the game and save nothing; a held winning Enter keeps the finished board; hard mode stays per daily; the lost answer is on screen at 375x667, 1280x720 and 320x568; no horizontal overflow; no page errors; the mid-game screenshot shows the colours, round present tiles and key colours.
+
+**Residual risks:** the 550-word list still refuses common words such as green, raise, slate and being (a longer list goes past the intent's "about 500"); on screens under about 660px tall a mid-game refusal message is below the fold (the row still shakes); two tabs or a reload keep the limits recorded in the first pass; forced colours were not verified in a real high-contrast mode; `hangman.html` has the same `line-through 2px` shorthand that Safari below 26.2 drops (not changed here).
