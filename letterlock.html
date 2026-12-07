@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Letterlock</title>
+    <style>
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            background-color: #1b2230;
+            color: #e8edf5;
+            font-family: Arial, sans-serif;
+            user-select: none;
+        }
+        #game-container { width: min(420px, 94vw); padding: 12px 0; }
+        header { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+        h1 { grid-column: 1 / -1; margin: 0; font-size: 28px; letter-spacing: 2px; color: #ffcf5c; }
+        .box { background: #2a3346; border-radius: 6px; padding: 4px 8px; text-align: center; min-width: 48px; }
+        .box small { display: block; font-size: 11px; color: #a9b4c8; text-transform: uppercase; }
+        .box span { font-size: 18px; font-weight: bold; font-family: 'Courier New', monospace; }
+        .buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+        button { font: inherit; cursor: pointer; }
+        .buttons button {
+            font-size: 14px; color: #1b2230; background: #9fd8e8;
+            border: 0; border-radius: 6px; padding: 6px 14px;
+        }
+        .buttons button[aria-pressed="true"] { background: #ffcf5c; box-shadow: inset 0 0 0 2px #ffcf5c, inset 0 0 0 4px #1b2230; }
+        #hard { margin-left: auto; }
+        button:focus-visible, summary:focus-visible { outline: 3px solid #ffcf5c; outline-offset: 2px; }
+        #board { display: grid; justify-content: center; gap: 6px; margin-bottom: 12px; }
+        .row { display: grid; grid-template-columns: repeat(5, 52px); gap: 6px; }
+        .tile {
+            display: flex; align-items: center; justify-content: center; box-sizing: border-box;
+            height: 52px; border: 2px solid #3a4560; border-radius: 6px;
+            font: bold 26px 'Courier New', monospace;
+            transition: background-color 0.25s, color 0.25s;
+        }
+        .tile.filled { border-color: #a9b4c8; }
+        /* shape as well as colour: correct is square with a thick border, present is round */
+        .tile.correct { background: #9fd8e8; color: #1b2230; border: 5px solid #e8edf5; border-radius: 0; }
+        .tile.present { background: #ff9e7a; color: #1b2230; border-color: #ff9e7a; border-radius: 50%; }
+        .tile.absent { background: #2a3346; color: #a9b4c8; border-color: #2a3346; }
+        #keys { touch-action: manipulation; }
+        .keyrow { display: flex; justify-content: center; gap: 4px; margin-bottom: 6px; }
+        .key {
+            flex: 1 1 0; min-width: 0; border: 0; border-radius: 6px; padding: 12px 0;
+            background: #3a4560; color: #e8edf5;
+            font: bold 18px 'Courier New', monospace;
+            transition: background-color 0.25s, color 0.25s;
+        }
+        .key.wide { flex-grow: 1.6; font: bold 13px Arial, sans-serif; }
+        .key[aria-disabled="true"] { cursor: default; }
+        .key.correct { background: #9fd8e8; color: #1b2230; box-shadow: inset 0 0 0 3px #e8edf5; border-radius: 0; }
+        .key.present { background: #ff9e7a; color: #1b2230; border-radius: 50%; }
+        .key.absent { background: #2a3346; color: #a9b4c8; text-decoration: line-through; text-decoration-thickness: 2px; } /* longhand: MDN browser-compat data lists a thickness inside the text-decoration shorthand only from Safari 26.2 (the longhand from 12.1), and an older Safari drops the whole declaration */
+        #stats { margin-top: 10px; padding: 8px; background: #2a3346; border-radius: 10px; }
+        summary { cursor: pointer; font-weight: bold; color: #ffcf5c; }
+        .totals { margin: 8px 0; }
+        .dist { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-family: 'Courier New', monospace; }
+        .bar { box-sizing: border-box; padding: 2px 6px; text-align: right; background: #3a4560; border-radius: 4px; }
+        .bar.now { background: #ffcf5c; color: #1b2230; font-weight: bold; box-shadow: inset 0 0 0 2px #1b2230; }
+        @media (forced-colors: active) {
+            .key, .buttons button { border: 1px solid ButtonText; }
+            .tile.correct, .key.correct, .bar.now, .buttons button[aria-pressed="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; box-shadow: none; }
+            .bar { border: 1px solid CanvasText; }
+            button:focus-visible, summary:focus-visible { outline-color: CanvasText; }
+        }
+        #status { min-height: 40px; line-height: 20px; margin-top: 8px; font-size: 16px; } /* two lines kept, so a wrap doesn't re-centre the page */
+        #help { margin-top: 8px; font-size: 14px; color: #a9b4c8; }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <header>
+            <h1>Letterlock</h1>
+            <div class="box"><small>Mode</small><span id="mode"></span></div>
+            <div class="box"><small>Played</small><span id="played">0</span></div>
+            <div class="box"><small>Win %</small><span id="winpct">0</span></div>
+        </header>
+        <div class="buttons">
+            <button id="daily" aria-pressed="true">Daily</button>
+            <button id="random" aria-pressed="false">Random</button>
+            <button id="hard" aria-pressed="false">Hard mode</button>
+        </div>
+        <div id="board" role="group" aria-label="Guesses"></div>
+        <div id="keys" role="group" aria-label="Keyboard"></div>
+        <div id="status" aria-live="polite"></div>
+        <details id="stats">
+            <summary>Statistics</summary>
+            <div class="totals">Played <b id="s-played">0</b> · Win % <b id="s-pct">0</b> · Wins <b id="s-wins">0</b></div>
+            <div class="dist"><span>1</span><span class="bar" id="d1">0</span></div>
+            <div class="dist"><span>2</span><span class="bar" id="d2">0</span></div>
+            <div class="dist"><span>3</span><span class="bar" id="d3">0</span></div>
+            <div class="dist"><span>4</span><span class="bar" id="d4">0</span></div>
+            <div class="dist"><span>5</span><span class="bar" id="d5">0</span></div>
+            <div class="dist"><span>6</span><span class="bar" id="d6">0</span></div>
+        </details>
+        <div id="help">Type or tap letters · Enter: check the word · Backspace: delete · Blue square: right spot, orange circle: wrong spot, dark: not in word · Leaving a started random game by Random or Daily counts as a loss · Hard mode: every hint found must be used</div>
+    </div>
+
+<script>
+const MAX_GUESSES = 6;
+const STATS_KEY = 'letterlock-stats', DAILY_KEY = 'letterlock-daily';
+const MARK_TEXT = { correct: 'right spot', present: 'wrong spot', absent: 'not in word' };
+const RANK = { absent: 1, present: 2, correct: 3 };
+const ORDINAL = ['1st', '2nd', '3rd', '4th', '5th'];
+const KEY_ROWS = [[...'qwertyuiop'], [...'asdfghjkl'], ['enter', ...'zxcvbnm', 'back']];
+const KEYS = KEY_ROWS.flat();
+
+// the allowed guesses and the answer pool in one list
+const WORDS = [
+  'about', 'above', 'actor', 'adieu', 'adult', 'after', 'again', 'agent', 'agree', 'alarm', 'album', 'alert', 'alive', 'allow',
+  'alone', 'along', 'angel', 'anger', 'angle', 'angry', 'apple', 'apply', 'arena', 'argue', 'arrow', 'asked', 'audio', 'avoid',
+  'award', 'aware', 'awful', 'bacon', 'baker', 'basic', 'beach', 'beard', 'beast', 'begin', 'belly', 'below', 'bench', 'berry',
+  'birth', 'black', 'blade', 'blame', 'blank', 'blast', 'blend', 'blind', 'block', 'blood', 'bloom', 'board', 'bonus', 'boost',
+  'bound', 'brain', 'brake', 'brand', 'brave', 'bread', 'break', 'brick', 'bride', 'brief', 'bring', 'broad', 'brown', 'brush',
+  'build', 'built', 'bunch', 'burst', 'cabin', 'cable', 'camel', 'canal', 'candy', 'carry', 'catch', 'cause', 'chain', 'chair',
+  'charm', 'chart', 'chase', 'cheap', 'check', 'cheek', 'cheer', 'chess', 'chest', 'chief', 'child', 'chill', 'claim', 'class',
+  'clean', 'clear', 'click', 'cliff', 'climb', 'clock', 'close', 'cloth', 'cloud', 'clown', 'coach', 'coast', 'couch', 'could',
+  'count', 'court', 'cover', 'crack', 'craft', 'crane', 'crash', 'cream', 'crime', 'cross', 'crowd', 'crown', 'curve', 'cycle',
+  'daily', 'dairy', 'dance', 'death', 'delay', 'depth', 'diary', 'dirty', 'doubt', 'draft', 'drain', 'drama', 'drawn', 'dream',
+  'dress', 'drift', 'drill', 'drink', 'drive', 'eager', 'eagle', 'early', 'earth', 'eight', 'empty', 'enemy', 'enjoy', 'enter',
+  'entry', 'equal', 'error', 'essay', 'event', 'every', 'exact', 'exist', 'extra', 'fairy', 'faith', 'false', 'fancy', 'feast',
+  'fence', 'fever', 'field', 'fifth', 'fifty', 'fight', 'final', 'first', 'flame', 'flash', 'fleet', 'float', 'flood', 'floor',
+  'focus', 'force', 'forty', 'found', 'frame', 'fresh', 'front', 'frost', 'fruit', 'funny', 'ghost', 'giant', 'given', 'glass',
+  'globe', 'glory', 'glove', 'grace', 'grade', 'grain', 'grand', 'grant', 'grape', 'graph', 'grass', 'grave', 'great', 'greet',
+  'grill', 'group', 'guard', 'guess', 'guest', 'guide', 'habit', 'happy', 'harsh', 'heard', 'heart', 'heavy', 'hedge', 'hello',
+  'hobby', 'honey', 'honor', 'horse', 'hotel', 'house', 'human', 'hurry', 'ideal', 'image', 'index', 'inner', 'input', 'issue',
+  'joint', 'judge', 'juice', 'knife', 'knock', 'known', 'label', 'labor', 'large', 'later', 'laugh', 'layer', 'learn', 'least',
+  'leave', 'legal', 'lemon', 'level', 'light', 'limit', 'logic', 'loose', 'lover', 'lower', 'loyal', 'lucky', 'lunch', 'magic',
+  'major', 'maker', 'makes', 'march', 'match', 'maybe', 'mayor', 'means', 'media', 'melon', 'metal', 'meter', 'might', 'minor',
+  'model', 'money', 'month', 'moral', 'motor', 'mount', 'mouse', 'mouth', 'movie', 'music', 'nerve', 'never', 'night', 'noble',
+  'noise', 'north', 'novel', 'nurse', 'ocean', 'offer', 'often', 'onion', 'order', 'organ', 'other', 'owner', 'paint', 'panel',
+  'panic', 'paper', 'party', 'pasta', 'patch', 'pause', 'peace', 'peach', 'pearl', 'penny', 'phase', 'phone', 'photo', 'piano',
+  'piece', 'pilot', 'pitch', 'pizza', 'place', 'plain', 'plane', 'plant', 'plate', 'point', 'pound', 'power', 'press', 'price',
+  'pride', 'prime', 'print', 'prize', 'proof', 'proud', 'prove', 'punch', 'pupil', 'puppy', 'purse', 'queen', 'quest', 'quick',
+  'quiet', 'quite', 'quote', 'radio', 'range', 'rapid', 'reach', 'react', 'ready', 'rebel', 'relax', 'reply', 'right', 'risky',
+  'river', 'robot', 'rocky', 'round', 'route', 'royal', 'ruler', 'saint', 'salad', 'sauce', 'scale', 'scene', 'score', 'scout',
+  'sense', 'serve', 'seven', 'shade', 'shake', 'shall', 'shape', 'share', 'shark', 'sharp', 'sheep', 'sheet', 'shelf', 'shell',
+  'shift', 'shine', 'shirt', 'shock', 'shore', 'short', 'shout', 'sight', 'silly', 'since', 'skate', 'skill', 'skirt', 'sleep',
+  'slice', 'slide', 'slope', 'small', 'smart', 'smell', 'smile', 'smoke', 'snack', 'snake', 'solar', 'solid', 'solve', 'sound',
+  'south', 'space', 'spare', 'spark', 'speak', 'speed', 'spell', 'spend', 'spice', 'spoon', 'sport', 'spray', 'stack', 'staff',
+  'stage', 'stair', 'stamp', 'stand', 'stare', 'start', 'state', 'steam', 'steel', 'steep', 'stick', 'still', 'stone', 'storm',
+  'story', 'straw', 'strip', 'study', 'stuff', 'style', 'sugar', 'sunny', 'super', 'swear', 'sweat', 'sweep', 'sweet', 'swift',
+  'swing', 'sword', 'table', 'taste', 'teach', 'teeth', 'thank', 'their', 'theme', 'there', 'these', 'thick', 'thief', 'thing',
+  'think', 'third', 'those', 'three', 'throw', 'thumb', 'tiger', 'tight', 'timer', 'toast', 'today', 'token', 'tooth', 'topic',
+  'torch', 'total', 'touch', 'tough', 'tower', 'trace', 'track', 'trade', 'trail', 'train', 'trait', 'trash', 'treat', 'trend',
+  'trial', 'trick', 'truck', 'trunk', 'trust', 'truth', 'twice', 'twist', 'uncle', 'under', 'union', 'unity', 'until', 'upper',
+  'valid', 'value', 'video', 'visit', 'vital', 'voice', 'waste', 'watch', 'water', 'weird', 'whale', 'wheat', 'wheel', 'where',
+  'which', 'while', 'white', 'whole', 'woman', 'women', 'words', 'world', 'worry', 'worth', 'would', 'wound', 'write', 'wrong',
+  'yield', 'young', 'youth', 'zebra',
+];
+
+// ---- pure rules: words are lower case ----
+// two passes: exact matches use up their letters first, then the rest take 'present' left to right while copies remain
+function score(g, a) {
+  const marks = Array(5).fill('absent'), left = {};
+  for (let i = 0; i < 5; i++) if (g[i] === a[i]) marks[i] = 'correct'; else left[a[i]] = (left[a[i]] || 0) + 1;
+  for (let i = 0; i < 5; i++) if (marks[i] !== 'correct' && left[g[i]] > 0) { marks[i] = 'present'; left[g[i]]--; }
+  return marks;
+}
+
+// hard mode: the first hint from an earlier guess that this guess ignores, or ''
+function hardMiss(guess, guesses, answer) {
+  const need = {};
+  for (const g of guesses) {
+    const marks = score(g, answer), have = {};
+    for (let i = 0; i < 5; i++) {
+      if (marks[i] === 'correct' && guess[i] !== g[i]) return `${ORDINAL[i]} letter must be ${g[i].toUpperCase()}`;
+      if (marks[i] !== 'absent') have[g[i]] = (have[g[i]] || 0) + 1;
+    }
+    for (const l in have) need[l] = Math.max(need[l] || 0, have[l]);
+  }
+  for (const l in need) {
+    if ([...guess].filter(c => c === l).length < need[l]) return `Guess must contain ${need[l] > 1 ? `${need[l]} × ` : ''}${l.toUpperCase()}`;
+  }
+  return '';
+}
+
+// 211 is prime and doesn't divide WORDS.length, so any 365 days in a row get different words
+const dailyIndex = (day) => ((day * 211) % WORDS.length + WORDS.length) % WORDS.length;
+
+// ---- game shell ----
+const now = new Date();
+const DAY = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - new Date(2026, 0, 1)) / 864e5); // local days since 2026-01-01; round: a DST day is 23 or 25 hours
+let mode = 'daily', hard = false; // hard: the setting for random games and a daily with no guesses yet
+let answer, guesses, typed;
+let note; // #status text
+let daily = []; // today's daily guesses, kept in memory too for blocked storage
+let dailyHard = false; // the hard setting today's daily had at its first guess (not saved)
+const zeros = () => ({ played: 0, wins: 0, dist: Array(MAX_GUESSES).fill(0) });
+let stats = zeros();
+
+// junk or a bad shape counts as zeros; blocked or missing storage keeps the in-memory stats
+function storedStats() {
+  let v;
+  try { v = localStorage.getItem(STATS_KEY); } catch { return stats; }
+  try { v = JSON.parse(v); } catch { v = null; }
+  const nat = (n) => Number.isInteger(n) && n >= 0;
+  const ok = nat(v?.played) && nat(v.wins) && v.wins <= v.played && Array.isArray(v.dist) && v.dist.length === MAX_GUESSES
+    && v.dist.every(nat) && v.dist.reduce((s, n) => s + n, 0) === v.wins;
+  return ok ? { played: v.played, wins: v.wins, dist: [...v.dist] } : zeros();
+}
+stats = storedStats();
+
+// today's saved guesses (answer must be set); junk, another day or blocked storage falls back to the in-memory ones
+function storedDaily() {
+  let v = null;
+  try { v = JSON.parse(localStorage.getItem(DAILY_KEY)); } catch {}
+  const g = v?.day === DAY && Array.isArray(v.guesses) ? v.guesses : [];
+  const ok = g.length <= MAX_GUESSES && g.every((w, i) => WORDS.includes(w) && (w !== answer || i === g.length - 1));
+  return ok && g.length > daily.length ? [...g] : [...daily];
+}
+
+const hardNow = () => (mode === 'daily' && guesses.length ? dailyHard : hard); // a started daily keeps its own setting
+const won = () => guesses.at(-1) === answer;
+const over = () => won() || guesses.length >= MAX_GUESSES;
+const winPct = () => (stats.played ? Math.round((100 * stats.wins) / stats.played) : 0);
+const spell = (word, marks) => [...word].map((l, i) => `${l.toUpperCase()} ${MARK_TEXT[marks[i]]}`).join(', ');
+
+// shortcut: when reads work but writes fail, the re-read pins stats at stored + 1, so track write failures in settle() once a real quota case is seen
+function settle(win) {
+  stats = storedStats(); // re-read: another tab may have played
+  stats.played++;
+  if (win) { stats.wins++; stats.dist[guesses.length - 1]++; }
+  try { localStorage.setItem(STATS_KEY, JSON.stringify(stats)); } catch {}
+}
+
+function reset() {
+  typed = '';
+  if (mode === 'daily') {
+    answer = WORDS[dailyIndex(DAY)];
+    guesses = storedDaily();
+    daily = [...guesses]; // so a later cleared or overwritten record can't reopen it
+    const name = `Daily #${DAY + 1}`;
+    if (!guesses.length) note = `${name}: find the five-letter word in ${MAX_GUESSES} guesses.`;
+    else if (over()) note = `${name} is finished${won() ? '' : `: the word was ${answer.toUpperCase()}`}. Random gives another word.`;
+    else note = `${name} resumed: ${guesses.length} of ${MAX_GUESSES} guesses used.`;
+  } else {
+    const pool = WORDS.filter(w => w !== answer);
+    answer = pool[Math.floor(Math.random() * pool.length)];
+    guesses = [];
+    note = `Random word: find it in ${MAX_GUESSES} guesses.`;
+  }
+}
+
+// leaving a started random game by Random or Daily counts as a loss, so a hard word can't be dropped for free (a reload still drops it uncounted); the daily is saved instead
+function newGame(m) {
+  const abandoned = mode === 'random' && guesses.length > 0 && !over();
+  if (abandoned) settle(false);
+  mode = m;
+  reset();
+  if (abandoned) note = `Abandoned, counted as a loss. ${note}`;
+  render();
+}
+
+function typeLetter(l) {
+  if (over() || typed.length >= 5) return;
+  typed += l;
+  render();
+}
+
+function erase() {
+  if (over() || !typed) return;
+  typed = typed.slice(0, -1);
+  render();
+}
+
+function shake(el) {
+  if (!el.animate || globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  el.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-8px)' }, { transform: 'translateX(8px)' }, { transform: 'translateX(-4px)' }, { transform: 'translateX(0)' }], 300);
+}
+
+function submit() {
+  if (over()) return;
+  const why = typed.length < 5 ? 'Not enough letters' : !WORDS.includes(typed) ? 'Not in word list' : hardNow() ? hardMiss(typed, guesses, answer) : '';
+  if (why) { note = note === why ? `${why}.` : why; render(); shake(rowEls[guesses.length]); return; } // the typed letters stay
+  const g = typed;
+  guesses.push(g);
+  typed = '';
+  if (mode === 'daily') {
+    if (guesses.length === 1) dailyHard = hard;
+    daily = [...guesses];
+    try { localStorage.setItem(DAILY_KEY, JSON.stringify({ day: DAY, guesses })); } catch {}
+  }
+  const said = `${g.toUpperCase()}: ${spell(g, score(g, answer))}.`, left = MAX_GUESSES - guesses.length;
+  if (over()) {
+    settle(won());
+    note = `${said} ${won() ? `Solved in ${guesses.length}!` : `The word was ${answer.toUpperCase()}.`} Played ${stats.played}, win ${winPct()}%.`;
+  } else note = `${said} ${left} guess${left === 1 ? '' : 'es'} left.`;
+  render();
+  if (over()) { $('stats').open = true; $('random').focus(); $('status').scrollIntoView({ block: 'nearest' }); }
+}
+
+function toggleHard() {
+  if (guesses.length) note = 'Hard mode changes only before the first guess.';
+  else { hard = !hard; note = hard ? 'Hard mode on: every hint found must be used.' : 'Hard mode off.'; }
+  render();
+}
+
+function onKey(e) {
+  if (e.ctrlKey || e.metaKey || e.altKey) return; // leave Ctrl+R, Cmd+R and Alt menu keys to the browser; only a-z type, so no AltGr letter is lost
+  const t = e.target, control = (t?.tagName === 'BUTTON' || t?.tagName === 'SUMMARY') && !keyEls.includes(t);
+  if (e.code === 'Enter' || e.code === 'NumpadEnter') {
+    if (control && !typed && !e.repeat) return; // an empty row leaves a focused Daily / Random / Hard / Statistics to act on its own Enter
+    e.preventDefault(); // no native click on a focused on-screen key or control, nor a held Enter's repeat on one
+    if (!e.repeat) submit();
+  } else if (e.code === 'Backspace') { e.preventDefault(); erase(); }
+  else if (/^[a-z]$/i.test(e.key ?? '')) { e.preventDefault(); typeLetter(e.key.toLowerCase()); } // e.key: the layout's letter
+}
+
+// ---- rendering (reads game state; writes only the DOM) ----
+const $ = (id) => document.getElementById(id);
+const keyEls = KEY_ROWS.flatMap(row => {
+  const div = $('keys').appendChild(document.createElement('div'));
+  div.className = 'keyrow';
+  return row.map(k => {
+    const el = div.appendChild(document.createElement('button'));
+    el.textContent = k === 'enter' ? 'Enter' : k === 'back' ? 'Back' : k.toUpperCase();
+    return el;
+  });
+});
+const rowEls = [], tileEls = [];
+for (let r = 0; r < MAX_GUESSES; r++) {
+  const row = rowEls[r] = $('board').appendChild(document.createElement('div'));
+  row.className = 'row';
+  row.setAttribute('role', 'img');
+  tileEls.push(Array.from({ length: 5 }, () => row.appendChild(document.createElement('span'))));
+}
+
+function setText(el, v) { if (el.textContent !== v) el.textContent = v; }
+function setAttr(el, k, v) { if (el.getAttribute(k) !== v) el.setAttribute(k, v); }
+function setClass(el, v) { if (el.className !== v) el.className = v; }
+
+function render() {
+  const done = over(), best = {}; // best mark per letter so far
+  setText($('mode'), mode === 'daily' ? `Daily #${DAY + 1}` : 'Random');
+  setText($('played'), String(stats.played));
+  setText($('winpct'), String(winPct()));
+  setAttr($('daily'), 'aria-pressed', String(mode === 'daily'));
+  setAttr($('random'), 'aria-pressed', String(mode === 'random'));
+  setAttr($('hard'), 'aria-pressed', String(hardNow()));
+
+  rowEls.forEach((row, r) => {
+    const word = r < guesses.length ? guesses[r] : r === guesses.length ? typed : '';
+    const marks = r < guesses.length ? score(word, answer) : [];
+    marks.forEach((m, i) => { if (!(RANK[best[word[i]]] >= RANK[m])) best[word[i]] = m; });
+    tileEls[r].forEach((el, i) => {
+      setText(el, (word[i] ?? '').toUpperCase());
+      setClass(el, 'tile' + (marks[i] ? ` ${marks[i]}` : word[i] ? ' filled' : ''));
+    });
+    setAttr(row, 'aria-label', `Row ${r + 1}: ${marks.length ? spell(word, marks) : word ? [...word.toUpperCase()].join(', ') : 'empty'}`);
+  });
+
+  keyEls.forEach((el, i) => {
+    const k = KEYS[i], m = best[k];
+    setClass(el, 'key' + (k.length > 1 ? ' wide' : m ? ` ${m}` : ''));
+    setAttr(el, 'aria-label', k === 'enter' ? 'Enter' : k === 'back' ? 'Backspace' : m ? `${k.toUpperCase()}, ${MARK_TEXT[m]}` : k.toUpperCase());
+    setAttr(el, 'aria-disabled', String(done));
+  });
+
+  setText($('s-played'), String(stats.played));
+  setText($('s-pct'), String(winPct()));
+  setText($('s-wins'), String(stats.wins));
+  const top = Math.max(1, ...stats.dist), mine = done && won() ? guesses.length - 1 : -1;
+  stats.dist.forEach((n, i) => {
+    const el = $(`d${i + 1}`);
+    setText(el, String(n));
+    setClass(el, i === mine ? 'bar now' : 'bar');
+    setAttr(el, 'style', `width: ${Math.max(10, Math.round((100 * n) / top))}%`);
+  });
+  setText($('status'), note);
+}
+
+document.addEventListener('keydown', onKey);
+document.addEventListener('click', (e) => {
+  const t = e.target, k = KEYS[keyEls.indexOf(t)];
+  if (k === 'enter') submit();
+  else if (k === 'back') erase();
+  else if (k) typeLetter(k);
+  else if (t?.id === 'daily' || t?.id === 'random') { newGame(t.id); t.blur(); } // so a stray Enter on an empty row can't click it again and wipe the new game
+  else if (t?.id === 'hard') { toggleHard(); t.focus(); } // Safari doesn't focus a clicked button
+});
+reset();
+render();
+</script>
+</body>
+</html>
