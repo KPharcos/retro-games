@@ -29,7 +29,7 @@
         #status {
             color: white;
             font-size: 16px;
-            min-height: 20px;
+            min-height: 40px; /* two lines, so a wrapped game-over status doesn't shift the canvas */
             margin-top: 8px;
         }
         #hint {
@@ -172,7 +172,7 @@ const NIGHT = {
   ground: '#232a4a', stripe: '#1a2038', text: '#e8ecf5', crate: '#8f6a43', crateEdge: '#4d3520',
   drone: '#8d99ae', rotor: '#c9d1e0', eye: '#1b2340', body: '#4aa3c9', skin: '#e9c9a6', legs: '#2c6c8f',
 };
-const WING = '#7bdff2', COIN = '#ffd23f', SCARF = '#e63946';
+const WING = '#7bdff2', COIN = '#ffd23f', SCARF = '#e63946', OUTLINE = '#2d3142';
 
 function setText(id, v) { const el = document.getElementById(id); if (el.textContent !== v) el.textContent = v; }
 
@@ -225,13 +225,14 @@ function drawObstacle(o, p) {
 
 function drawItem(it) {
   const cx = it.x + ITEM / 2, cy = it.y + ITEM / 2;
+  ctx.strokeStyle = OUTLINE; ctx.lineWidth = 2; // dark edge: the fills alone are faint on the day sky
   if (it.kind === 'coin') {
-    ctx.fillStyle = COIN; circle(cx, cy, 8);
+    ctx.fillStyle = COIN; circle(cx, cy, 8); ctx.stroke();
     ctx.fillStyle = '#c99a00'; ctx.fillRect(cx - 1.5, cy - 4, 3, 8);
     return;
   }
   ctx.fillStyle = WING;
-  ctx.beginPath(); ctx.moveTo(cx, cy - 9); ctx.lineTo(cx + 9, cy); ctx.lineTo(cx, cy + 9); ctx.lineTo(cx - 9, cy); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(cx, cy - 9); ctx.lineTo(cx + 9, cy); ctx.lineTo(cx, cy + 9); ctx.lineTo(cx - 9, cy); ctx.closePath(); ctx.fill(); ctx.stroke();
 }
 
 function render() {
@@ -262,6 +263,8 @@ function render() {
     ctx.fillText('Score: ' + s, W - 20, 32);
     ctx.textAlign = 'left';
     ctx.fillText('Best: ' + best, 20, 32);
+    ctx.textAlign = 'center';
+    if (dbl > 0) ctx.fillText('Double jump ' + Math.ceil(dbl / 60) + 's', W / 2, 32);
   } else if (state === 'ready') {
     ctx.textAlign = 'center';
     ctx.font = 'bold 40px Arial';

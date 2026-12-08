@@ -6,6 +6,7 @@ status: 'done'
 baseline_revision: '1992498b9bd947b51bbace9a7b44486c1a818258'
 review_loop_iteration: 0
 followup_review_recommended: false
+followup_pass: true
 context: ['{project-root}/CLAUDE.md']
 warnings: ['oversized']
 deferred:
@@ -22,6 +23,13 @@ deferred:
       The map line was written before review. Same agent-context doc as above, so deferred with it.
     location: >-
       docs/CODEBASE_MAP.md
+    severity: low
+  - summary: >-
+      docs/CODEBASE_MAP.md Dashrun section is imprecise and behind: spawn() draws read "height (blocks only)" though flyers draw no width either, and it lacks the double-jump countdown, pickup outlines and two-line #status.
+    evidence: |-
+      Follow-up review pass. dashrun.html spawn() skips both the width and height draws for a flyer. The map is cartographer output linked from CLAUDE.md, so the fix edits an agent-context doc; a cartographer re-map covers it.
+    location: >-
+      docs/CODEBASE_MAP.md:303
     severity: low
 ---
 
@@ -137,6 +145,49 @@ deferred:
   - `[false]` `[reject]` devicePixelRatio ignored (blind-hunter) — cosmetic and the same as every canvas game here; nothing asked for it.
   - `[low]` `[patch]` Runner eye uses the drone rotor colour (blind-hunter) — DAY and NIGHT got their own `eye` key.
 
+### 2026-12-08 — Review pass (follow-up)
+- verdicts: 39 findings — high 0, medium 5, low 29, false 5, maybe-false 0
+- findings:
+  - `[low]` `[reject]` carried — matrix says held peak 90 px, game gives 84 (intent-alignment). Headless Chrome also measured 84; only fix edits this build's spec.
+  - `[false]` `[reject]` Pickup, scarf and overlay colours do not change day to night (intent-alignment) — screenshots show scene, obstacles, runner and text all swap; the constant colours mark pickups and the wing state, no harm.
+  - `[false]` `[reject]` `pointerup` releases only for button 0 (intent-alignment) — left mouse, touch and pen all lift with button 0 (real mouse and touch jumps ran), so only buttons that never jump are excluded.
+  - `[false]` `[reject]` carried — shapes, motion and parallax not asserted (intent-alignment). The concrete gap is the verification-gap drawing row below, patched there.
+  - `[false]` `[reject]` Originality of the look is not testable (intent-alignment) — checked by eye on screenshots: scarf runner, crates, rotor drone; nothing from another runner.
+  - `[low]` `[patch]` One-script and no setInterval/audio/asset rules not pinned (intent-alignment) — added source asserts.
+  - `[low]` `[reject]` Jump fairness tested only by formulas (intent-alignment) — feel needs a human player; not a direct correction.
+  - `[low]` `[reject]` Input tested only with fake events (intent-alignment) — this pass ran real keyboard, mouse and touch events in headless Chrome: all jump, duck works, no console errors; a repo test for it needs a browser dependency.
+  - `[medium]` `[reject]` Release before the first tick peaks 13.2 px, clearing no crate (intent-alignment) — reproduced; follows the spec rule `vy = max(vy, -5)` on release, so any minimum hop edits the spec. Left to the user.
+  - `[false]` `[reject]` carried — no touch duck (intent-alignment).
+  - `[low]` `[reject]` carried — no `pointercancel` handler (intent-alignment).
+  - `[low]` `[defer]` carried — CODEBASE_MAP says 73 files (intent-alignment).
+  - `[low]` `[patch]` frame() calling render() unchecked (verification-gap) — frame(0) after reset must draw the title.
+  - `[low]` `[patch]` dt test cannot tell elapsed time from raw timestamp (verification-gap) — a 17 ms follow-on frame must run exactly one tick.
+  - `[medium]` `[patch]` Drawing of obstacles, items, ground scroll and runner pose unchecked (verification-gap) — recording ctx asserts their positions.
+  - `[low]` `[patch]` Pickups using the full runner box unchecked (verification-gap) — 1 px overlap must pick up.
+  - `[low]` `[patch]` Rear-edge near miss unchecked (verification-gap) — 8 px stays playing, 9 px ends the run.
+  - `[medium]` `[reject]` Instant tap clears no crate (edge-case-hunter) — same root as the intent-alignment row; spec rule, left to the user.
+  - `[low]` `[reject]` One jump input released while another is held cuts the jump (edge-case-hunter) — key chord carried. Second finger: reproduced (vy -> -5); the first pass logged it as patched but the button filter does not cover it. Unlikely in play; a correct fix tracks which input owns the jump.
+  - `[low]` `[reject]` carried — pointercancel (edge-case-hunter).
+  - `[low]` `[reject]` carried — Ctrl/Alt/Meta chords (edge-case-hunter).
+  - `[low]` `[reject]` carried — stored Infinity or negative best (edge-case-hunter).
+  - `[low]` `[reject]` carried — test asserts 84, matrix says 90 (edge-case-hunter).
+  - `[low]` `[defer]` carried — map says the spec is in-progress (edge-case-hunter).
+  - `[medium]` `[reject]` Instant tap clears no crate (blind-hunter) — same root; left to the user.
+  - `[low]` `[reject]` No jump buffer: a press just before landing is dropped (blind-hunter) — follows the spec's jump-only-on-ground rule; buffering is a mechanic nobody asked for.
+  - `[low]` `[reject]` Any release cuts any jump, e.g. two thumbs with the wing or Space plus click (blind-hunter) — same root as the edge-case held-input row; needs per-input tracking.
+  - `[low]` `[reject]` carried — pointercancel (blind-hunter).
+  - `[low]` `[patch]` Coin and wing faint by day, contrast 1.06-1.63 (blind-hunter) — 2 px dark outline on both; confirmed by screenshot.
+  - `[low]` `[patch]` Double-jump state shown only by scarf colour (blind-hunter) — HUD draws `Double jump Ns` while `dbl > 0`.
+  - `[medium]` `[patch]` Drawing of game objects untested (blind-hunter) — same root and fix as the verification-gap drawing row.
+  - `[low]` `[patch]` Culling edge not pinned (blind-hunter) — partly off-screen obstacle and item must survive a tick.
+  - `[low]` `[reject]` On a 360 px screen the canvas HUD text is about 9 px (blind-hunter) — the intent fixes the 800x300 canvas and the game is keyboard-first; a fix needs responsive layout.
+  - `[low]` `[reject]` Ready-screen canvas text names keys only (blind-hunter) — the status and hint lines right below name tap; the acceptance criterion pins the canvas string.
+  - `[low]` `[patch]` Game-over status wraps on narrow screens and moves the canvas (blind-hunter) — measured 8 px jump in headless Chrome; `#status` now reserves two lines, no jump.
+  - `[low]` `[reject]` carried — modifier chords (blind-hunter).
+  - `[low]` `[defer]` carried — map status line and file count stale (blind-hunter).
+  - `[low]` `[defer]` Map says height is "(blocks only)" but flyers draw no width either (blind-hunter) — agent-context doc; added to `deferred`.
+  - `[low]` `[patch]` README says hit boxes are shrunk, but pickups use full boxes (blind-hunter) — reworded.
+
 ## Design Notes
 
 Restart goes straight into a run (reset then jump) rather than back to ready: a runner's restart is one press. Duck has no in-air effect (no fast-fall), since the intent does not ask for one.
@@ -151,17 +202,19 @@ Restart goes straight into a run (reset then jump) rather than back to ready: a 
 
 ## Auto Run Result
 
-- **Summary:** Dashrun, an original endless runner on an 800x300 canvas, is built with both stretch goals (coins, double-jump wing) and reviewed once. Hold-to-jump with a release cut, ground duck, crates and rotor drones, gaps that grow with speed, slow speed ramp to a cap, distance score plus coin bonus, 4 px inset hit boxes, day/night every 500 points, saved best `dashrun-best`.
-- **Files changed:**
-  - `dashrun.html` -- the game.
-  - `tests/test-dashrun.mjs` -- every I/O matrix row, the acceptance criteria, colours, ids, blur, pointer filter.
-  - `README.md` -- table row, play link, clone list, controls section, browser floor, test command.
-  - `CLAUDE.md` -- count twenty-two, game list, test list and command.
-  - `docs/CODEBASE_MAP.md` -- count, diagram, tree, module section, test note, gotchas, navigation, test command.
-- **Review findings:** 32 — high 0, medium 1, low 23, false 8.
-  - Patched: 17 rows (1 medium, 16 low) covering 10 fixes: blur clears duck, pointerup filter, canvas box-sizing, eye colour key, palette and scarf tests, duck-through-restart test, id check, three README wordings.
-  - Deferred: 3 rows, 2 items (map front matter totals, map spec status line).
-  - Rejected: 12 rows; reasons in the triage log. One to know: the I/O matrix says held peak 90 px, but the contract's own tick order gives 84; the test pins 84 and "held beats tapped".
-- **Follow-up review recommended:** false. First pass patched 0 high and 1 medium.
-- **Verification:** every `tests/test-*.mjs` passes after the patches. The implementer broke five things on purpose (palette, scarf check, blur, pointerup filter, canvas id) and each fails the suite, and a scripted bot ran 10 min of game time at full speed with no deaths and render() every frame.
-- **Residual risks:** never opened in a real browser: feel, art, touch and the 2020 browser floor are unchecked. Touch cannot duck (drones must be jumped). Low coins sit in the running path, so about half the coins are free.
+- **Summary:** Dashrun is built and has had two review passes. The follow-up pass changed no game rules: it added an outline to coins and wings, a double-jump countdown, a two-line status area, README wording and stronger tests.
+- **Files changed in the follow-up pass:**
+  - `dashrun.html` -- pickup outline, `Double jump Ns` HUD label, `#status` min-height 40px.
+  - `tests/test-dashrun.mjs` -- frame loop, elapsed dt, drawing positions, pickup box, rear edge, culling, source invariants, countdown.
+  - `README.md` -- which hit boxes are shrunk; the countdown.
+- **Review findings, follow-up:** 39 — high 0, medium 5, low 29, false 5.
+  - Patched: 12 rows, 11 entries (1 medium, 10 low).
+  - Deferred: 4 rows; one new item (map's Dashrun section), the rest carried.
+  - Rejected: 23 rows. Instant tap (3 rows, medium): spec rule, user's call. Held-input cuts (2): needs per-input tracking. pointercancel (3), modifier chords (2), 84 vs 90 px (2), bad stored best (1): carried from pass 1. No jump buffer (1): not asked for. Small HUD on phones (1) and keys-only ready text (1): canvas size and text are fixed by the intent and spec. Fairness and fake-event test surface (2): needs a human or a browser dependency. False (5): constant accent colours, button-0 release, untested pixels, originality, no touch duck.
+- **Follow-up review recommended:** false. No high was patched.
+- **Verification:** every `tests/test-*.mjs` passes. Six mutants spot-checked (no render in frame, raw timestamp dt, no obstacle draw, early cull, inset pickups, no countdown) all fail the suite; the implementer reported 16 of 17, the survivor being equivalent. Headless Chrome: keyboard, mouse and touch jump, duck box 40x24, no page scroll, no console errors, day/night and countdown seen in screenshots, canvas no longer moves at 360 px.
+- **Open design question for the user:** a press released within one 60 Hz tick peaks at 13.2 px and clears no crate (one tick 24.4, two 34.8, three 44.4). Normal presses are longer, but touchpad tap-to-click may not be. A minimum hop would change the spec's cut rule.
+- **Residual risks:**
+  - A second finger or second jump key released while the first is held cuts the jump. Pass 1 recorded the second-finger case as patched; only the extra-button case was.
+  - No person has played it: feel and difficulty are unjudged. Firefox and a real phone were not tried.
+  - Touch and mouse cannot duck.

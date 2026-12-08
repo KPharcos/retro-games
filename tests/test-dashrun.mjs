@@ -11,6 +11,10 @@ const play = 'reset(); state = "playing"; gapLeft = 1e9'; // playing, with no sp
 // Canvas is 800x300
 const html = readFileSync(new URL('../dashrun.html', import.meta.url), 'utf8');
 assert.match(html, /<canvas[^>]*\bwidth="800"[^>]*\bheight="300"/);
+// One bare script; no timers, audio or assets
+assert.equal(html.match(/<script/g).length, 1);
+assert.match(html, /<script>/);
+for (const banned of ['setInterval', 'Audio', 'src=', 'url(', '@import']) assert.ok(!html.includes(banned), banned);
 
 // Ready: nothing moves; title, hint and best drawn
 run('reset(); step(1000)');
@@ -166,6 +170,10 @@ m.run('reset(); state = "playing"; y = -1e4; gapLeft = 6.001; tick()');
 assert.deepEqual([m.run('obs.length'), m.run('obs[0].x')], [1, 800]);
 m.run('obs = [{ x: -24.5, y: 220, w: 30, h: 30, flyer: false }]; items = [{ x: -10.5, y: 226, kind: "coin" }]; gapLeft = 1e9; tick()');
 assert.deepEqual([m.run('obs.length'), m.run('items.length')], [0, 0]);
+// partly off the left edge: still kept
+m.run('obs = [{ x: -4, y: 220, w: 30, h: 30, flyer: false }]; items = [{ x: 1, y: 226, kind: "coin" }]; speed = 6; tick()');
+assert.deepEqual([m.run('obs.length'), m.run('items.length')], [1, 1]);
+assert.ok(m.run('obs[0].x < 0 && items[0].x < 0'), 'not past the edge yet');
 // real Math.random: shapes stay in range
 for (let i = 0; i < 300; i++) {
   run('reset(); spawn()');
@@ -180,6 +188,11 @@ run(crate(80 + 30 - 9 + 6.001)); // overlaps by 9
 assert.equal(run('state'), 'over');
 run(crate(80 + 30 - 8 + 6.001)); // overlaps by 8
 assert.equal(run('state'), 'playing');
+// runner's back edge: a crate behind it whose right edge reaches 8 / 9 px past x 80
+run(crate(80 + 8 - 30 + 6.001));
+assert.equal(run('state'), 'playing');
+run(crate(80 + 9 - 30 + 6.001));
+assert.equal(run('state'), 'over');
 // vertical near miss: feet 8 px into a crate top
 run(`${play}; y = 218; vy = -0.8; obs = [{ x: 96.001, y: 210, w: 30, h: 40, flyer: false }]; tick()`);
 assert.equal(run('state'), 'playing');
@@ -199,6 +212,8 @@ run(`${play}; items = [{ x: 106.001, y: 226, kind: "coin" }]; tick()`);
 assert.deepEqual([run('bonus'), run('items.length')], [50, 0]);
 run(`${play}; items = [{ x: 116.001, y: 226, kind: "coin" }]; tick()`);
 assert.deepEqual([run('bonus'), run('items.length')], [0, 1], 'item just ahead must stay');
+run(`${play}; items = [{ x: 115.001, y: 226, kind: "coin" }]; tick()`);
+assert.deepEqual([run('bonus'), run('items.length')], [50, 0], 'pickups use the full box: 1 px overlap counts');
 run(`${play}; y = 200; airUsed = true; items = [{ x: 90.001, y: 162, kind: "wing" }]; tick()`);
 assert.deepEqual([run('dbl'), run('airUsed'), run('items.length'), run('bonus')], [600, false, 0, 0]);
 run('tick()');
@@ -255,6 +270,15 @@ assert.deepEqual([run('acc'), run('overTime'), run('dbl'), run('airUsed'), run('
 // frame() caps dt at 100 ms: a 5 s gap runs ~6 frames, not 300
 run(`${play}; y = 100; last = null; frame(0); frame(5000)`);
 assert.ok(run('vy') >= 0.8 * 5 - 1e-9 && run('vy') <= 0.8 * 6 + 1e-9, 'dt cap: expected 5 or 6 ticks');
+// dt is elapsed time since the last frame, not the raw timestamp
+const vyBefore = run('acc = 0; vy');
+run('frame(5017)');
+near(run('vy'), vyBefore + 0.8, 'one 17 ms frame is one tick');
+// frame() renders
+run('reset(); last = null');
+texts.length = 0;
+run('frame(0)');
+assert.ok(texts.includes('Dashrun'), 'frame() did not render');
 
 // rAF wiring: the script bootstraps the loop once, and each frame() re-queues itself
 const calls = [];
@@ -289,14 +313,14 @@ run('onblur()');
 assert.deepEqual([run('duck'), run('JSON.stringify(runnerBox())')], [false, JSON.stringify([80, 206, 30, 44])]);
 
 // Palette: sky swaps day/night; scarf is wing-blue only while dbl > 0
-const sets = [], rects = [];
-let fill = null;
+const sets = [], rects = [], ops = [];
+let fill = null, stroke = null;
 const recCtx = new Proxy({}, {
-  get: (_, k) => (k === 'fillRect' ? (...a) => rects.push([fill, ...a]) : () => {}),
-  set: (_, k, v) => { if (k === 'fillStyle') fill = v; sets.push([k, v]); return true; },
+  get: (_, k) => (...a) => { ops.push([k, fill, stroke, ...a]); if (k === 'fillRect') rects.push([fill, ...a]); },
+  set: (_, k, v) => { if (k === 'fillStyle') fill = v; if (k === 'strokeStyle') stroke = v; sets.push([k, v]); return true; },
 });
 const c = load('../dashrun.html', { document: { getElementById: () => ({ getContext: () => recCtx, textContent: '' }), addEventListener() {} } });
-const paint = (code) => { sets.length = rects.length = 0; c.run(code + '; render()'); };
+const paint = (code) => { sets.length = rects.length = ops.length = 0; c.run(code + '; render()'); };
 const scarf = () => sets.filter(([k, v]) => k === 'strokeStyle' && (v === '#7bdff2' || v === '#e63946')).map(([, v]) => v);
 paint('reset(); state = "playing"; dist = 0; dbl = 0');
 assert.deepEqual(rects[0], ['#ffe9c7', 0, 0, 800, 300], 'day sky');
@@ -306,6 +330,35 @@ assert.deepEqual(rects[0], ['#1b2340', 0, 0, 800, 300], 'night sky');
 assert.deepEqual(scarf(), ['#7bdff2']);
 paint('dist = 1000 * 25; dbl = 0');
 assert.equal(rects[0][0], '#ffe9c7', 'day again at 1000');
+
+// Objects are drawn where they are (day palette)
+const has = (k, f, ...a) => ops.some(([ok, of, , ...oa]) => ok === k && (f === null || of === f) && JSON.stringify(oa) === JSON.stringify(a));
+paint(`reset(); state = "playing"; dist = 10; y = 200; duck = false;
+  obs = [{ x: 300, y: 210, w: 30, h: 40, flyer: false }, { x: 500, y: 200, w: 40, h: 20, flyer: true }];
+  items = [{ x: 400, y: 226, kind: "coin" }, { x: 600, y: 162, kind: "wing" }]`);
+assert.ok(has('fillRect', '#c98b3e', 300, 210, 30, 40), 'crate');
+assert.ok(has('fillRect', '#4f5d75', 504, 206, 32, 12), 'drone');
+assert.ok(has('arc', '#ffd23f', 408, 234, 8, 0, Math.PI * 2), 'coin');
+assert.ok(has('moveTo', '#7bdff2', 608, 161), 'wing');
+const outlined = (i) => ops.slice(i + 1).find(([k]) => k === 'stroke' || k === 'beginPath')?.slice(0, 3);
+assert.deepEqual(outlined(ops.findIndex(([k, f]) => k === 'arc' && f === '#ffd23f')), ['stroke', '#ffd23f', '#2d3142'], 'coin outline');
+assert.deepEqual(outlined(ops.findIndex(([k, f]) => k === 'moveTo' && f === '#7bdff2')), ['stroke', '#7bdff2', '#2d3142'], 'wing outline');
+assert.ok(has('fillRect', '#8a5a3c', 0, 250, 800, 50), 'ground');
+assert.ok(has('fillRect', '#6e4630', -10, 256, 22, 4), 'stripes scroll with dist');
+assert.ok(has('arc', '#f6d5b0', 97, 164, 8, 0, Math.PI * 2), 'head');
+assert.ok(has('fillRect', '#2e86ab', 88, 170, 14, 16), 'torso follows y');
+paint('dist = 30');
+assert.ok(has('fillRect', '#6e4630', -30, 256, 22, 4) && !has('fillRect', '#6e4630', -10, 256, 22, 4), 'stripes moved');
+paint('y = GROUND; duck = true');
+assert.ok(has('fillRect', '#2e86ab', 84, 230, 22, 12), 'ducked torso');
+assert.ok(has('arc', '#f6d5b0', 111, 236, 8, 0, Math.PI * 2), 'ducked head');
+c.run('duck = false');
+
+// Double-jump countdown, rounded up, only while it runs
+const hud = (code) => { paint(code); return ops.filter(([k]) => k === 'fillText').map(([, , , txt]) => txt); };
+assert.ok(hud('reset(); state = "playing"; dbl = 420').includes('Double jump 7s'));
+assert.ok(hud('dbl = 1').includes('Double jump 1s'));
+assert.ok(!hud('dbl = 0').some(t => String(t).startsWith('Double jump')));
 
 // Keys: Space, ArrowUp, ArrowDown prevented on down and up; others untouched
 let prevented = 0;
