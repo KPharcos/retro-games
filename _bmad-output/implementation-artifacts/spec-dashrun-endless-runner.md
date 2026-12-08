@@ -31,6 +31,20 @@ deferred:
     location: >-
       docs/CODEBASE_MAP.md:303
     severity: low
+  - summary: >-
+      docs/CODEBASE_MAP.md Dashrun gotchas overstate: the id-check line lists Dashrun among the games that check ids in their main stub (only the #status stub asserts ids), and the test note says test-dashrun.mjs covers each row of the I/O matrix, which the Height row contradicts (pinned at 84 px; the spec says 90 px).
+    evidence: |-
+      Follow-up pass 3. tests/test-dashrun.mjs line 6 loads with the harness default stub, which accepts any id. The Height row conflict is carried from passes 1 and 2. The map is cartographer output linked from CLAUDE.md, so the fix edits an agent-context doc; a cartographer re-map covers it.
+    location: >-
+      docs/CODEBASE_MAP.md (Dashrun gotchas and test note)
+    severity: low
+  - summary: >-
+      docs/CODEBASE_MAP.md Dashrun gotchas record none of the limits of the node suite (canvas pixels, CSS layout, real pointer and touch input, real browsers) and none of the residual risks (a second finger or second jump key released cuts a held jump; Firefox and real phones untried; feel and difficulty unjudged). The headless Chrome check is not recorded there.
+    evidence: |-
+      Follow-up pass 3. Sibling gotchas record their limits. The spec's Verification and Auto Run Result hold the headless Chrome run. The map is agent-context, so the fix is deferred; a cartographer re-map covers it.
+    location: >-
+      docs/CODEBASE_MAP.md (Dashrun gotchas)
+    severity: low
 ---
 
 <intent-contract>
@@ -188,6 +202,58 @@ deferred:
   - `[low]` `[defer]` Map says height is "(blocks only)" but flyers draw no width either (blind-hunter) — agent-context doc; added to `deferred`.
   - `[low]` `[patch]` README says hit boxes are shrunk, but pickups use full boxes (blind-hunter) — reworded.
 
+### 2026-12-08 — Review pass (follow-up, pass 3)
+- verdicts: 48 findings — high 0, medium 3, low 32, false 12, maybe-false 1
+- findings:
+  - `[low]` `[defer]` carried — CODEBASE_MAP Logic row says `height (blocks only)`, but flyers skip width too (blind-hunter) — already in `deferred` (map Dashrun section item).
+  - `[low]` `[defer]` carried — CODEBASE_MAP Render and A11y rows miss the countdown, pickup outlines and the two-line `#status` (blind-hunter) — already in `deferred`.
+  - `[low]` `[defer]` carried — CODEBASE_MAP tree line gives the spec as "in-progress, no review pass yet" (blind-hunter) — already in `deferred`.
+  - `[low]` `[defer]` carried — CODEBASE_MAP header says `total_files: 73` (blind-hunter) — already in `deferred`.
+  - `[low]` `[reject]` carried — the spec is not in the reviewed diff and the in-review flip is uncommitted (blind-hunter) — the spec is the edge layer's claims file by design.
+  - `[low]` `[defer]` CODEBASE_MAP Dashrun gotcha lists Dashrun among games that check ids in their main stub; its main `load()` uses the harness default stub, which accepts any id, and only the `#status` stub asserts ids (blind-hunter) — verified at `tests/test-dashrun.mjs` line 6; agent-context doc, so deferred as a new item.
+  - `[false]` `[reject]` test banned-markup list lacks `setTimeout`, `<img` and `href=` as in driftrock (blind-hunter) — refutation: the intent's Never list names dependencies, assets, audio and `setInterval`; the other three are not named, so no stated rule is broken.
+  - `[low]` `[patch]` README says coins and wings are picked up "on any touch" of the full boxes, but the code is a strict overlap (blind-hunter) — patched: README now says "on any overlap ... (edge contact does not count)". Shares one fix with the edge-case row below.
+  - `[low]` `[patch]` a second wing picked up during the power-up resets the timer to 10 s and re-arms the air jump, even mid-air; neither the README nor a test says so (blind-hunter) — patched: README clause and a test (dbl 100 airborne gives 600, airUsed false). The spec's wing row says `dbl = DBL_FRAMES`, so the reset is the spec's rule.
+  - `[low]` `[patch]` README "release early for a short hop" gives no floor; a press released inside one tick lifts 13.2 px and clears no crate (blind-hunter) — patched: the jump row states the floor and the test pins the 13.2 px peak. The cut-rule decision stays open (spec open question), so the README describes current behaviour only.
+  - `[low]` `[defer]` CODEBASE_MAP Dashrun gotchas miss the residual risks: a second finger or second jump key released cuts a held jump; Firefox and real phones untried; feel and difficulty unjudged (blind-hunter) — new deferred item, map gotchas incomplete.
+  - `[maybe-false]` `[reject]` the README's "about 2020 or later" browser floor is unverified in Firefox (blind-hunter) — the diff cannot settle it and no Firefox run was made; low, so rejected with this note and recorded as a residual risk.
+  - `[low]` `[reject]` carried — CODEBASE_MAP gotchas lack the canvas blur note that Driftrock and Dropfour carry (blind-hunter) — carried from pass 2: cosmetic, and the same as every canvas game here.
+  - `[low]` `[defer]` CODEBASE_MAP Dashrun gotchas say nothing of what the node suite cannot see (canvas pixels, CSS, real pointer and touch, real browser) (blind-hunter) — same new deferred item as the residual-risk row above.
+  - `[low]` `[reject]` no keyboard pause, although `snake.html` has `P` (blind-hunter) — a pause adds a state the spec's ready, playing, over list lacks; the fix is more than a direct correction and the claim is low.
+  - `[low]` `[reject]` carried — a stored best of `Infinity`, negative or fractional is shown as is and blocks later saves (edge-case-hunter) — carried from pass 1; needs hand-edited storage, as in Gapwing.
+  - `[low]` `[reject]` carried — `pointercancel` is not handled, so a touch that pans cancels and the jump is never cut (edge-case-hunter) — carried from pass 2.
+  - `[low]` `[reject]` carried — Ctrl, Alt or Meta with Space or an arrow jumps or ducks and is prevented (edge-case-hunter) — carried from pass 1.
+  - `[low]` `[reject]` carried — pan or pinch on the canvas can zoom or scroll the page; `touch-action: none` would stop it (edge-case-hunter) — carried from pass 2 (touch-action row); not applied, recorded as a residual risk.
+  - `[false]` `[reject]` a mid-air wing after a spent air jump allows another jump before landing (edge-case-hunter) — refutation: the spec's wing row says the air jump is re-armed; the README clause added this pass documents it.
+  - `[low]` `[patch]` README says coins and wings are picked up "on any touch" (edge-case-hunter) — same defect as the blind-hunter row above; one README fix, both rows patched.
+  - `[low]` `[reject]` carried — the game-over `#status` says press now while presses under 500 ms are ignored (edge-case-hunter) — carried from pass 1.
+  - `[low]` `[defer]` carried — CODEBASE_MAP says totals cover 73 tracked files (edge-case-hunter) — already in `deferred`.
+  - `[low]` `[defer]` carried — CODEBASE_MAP says the spec is in-progress, no review pass yet (edge-case-hunter) — already in `deferred`.
+  - `[medium]` `[patch]` restart from an airborne death keeps `y` and `vy`; no test restarts from the air (verification-gap) — patched: test asserts `['playing', 250, -12]` after restart. The mutant that keeps `y` and `vy` is now caught.
+  - `[medium]` `[patch]` time on the ready screen is banked into the first run; no test observes `acc` (verification-gap) — patched: ready-time block asserts dist 0 and vy -12. The mutant that moves `acc += dt` above the gate is now caught.
+  - `[medium]` `[patch]` night palette: only the sky is asserted; ground, crate and hills can stay day-coloured (verification-gap) — patched: night frame asserts ground `#232a4a`, crate `#8f6a43` and hills `#2a3560`. The mutant with a day ground is now caught.
+  - `[low]` `[patch]` canvas `role` and `aria-label` and the `#status` `aria-live` are never asserted (verification-gap) — patched: two `assert.match` lines in the form of `test-driftrock.mjs`.
+  - `[low]` `[patch]` the spawn `while` loop has no bound, so a regression that stops spawns hangs the run (verification-gap) — patched: loop bounded at 200 ticks so the existing assert reports.
+  - `[low]` `[patch]` the assert message "more than one tick ran" sits on a check for exactly one tick (verification-gap) — patched: message now "exactly one tick ran".
+  - `[low]` `[defer]` CODEBASE_MAP says the test covers each row of the Dashrun I/O matrix, but the Height row is pinned at 84 px and the spec says 90 px (verification-gap) — new deferred item, map gotchas inaccurate. The 84/90 conflict itself is the carried reject below.
+  - `[low]` `[reject]` carried — held peak: the matrix says 90 px, the test asserts 84 px (intent-alignment) — carried from passes 1 and 2; 84 px follows the spec's own tick order, and only an edit to the spec would change the row.
+  - `[false]` `[reject]` speed rises before `dist` is added, so one tick moves 0.001 px more (intent-alignment) — not observable.
+  - `[false]` `[reject]` the item sits at the midpoint of the clear gap (intent-alignment) — arithmetic: at spawn the next obstacle is at W + gapLeft and the first ends at W + w, so the midpoint is W + (w + gapLeft)/2, which is the code's position; the test pins x 940 for the flyer case.
+  - `[low]` `[patch]` carried — `pointerup` releases for any button or only the left (intent-alignment) — already patched in pass 1 (button 0 filter); nothing new.
+  - `[low]` `[reject]` carried — any jump-input release cuts `vy`, even while another jump input is still held (intent-alignment) — carried from pass 2 (two keys held).
+  - `[false]` `[reject]` `keyup` also calls `preventDefault` (intent-alignment) — the spec limits prevention to the three keys; keyup touches the same keys and no others.
+  - `[false]` `[reject]` the duck survives a restart while Down is held (intent-alignment) — refutation: the spec says ducked only while Down is held and on the ground; code and test follow that.
+  - `[false]` `[reject]` carried — score includes the coin bonus, not pure distance (intent-alignment) — carried from pass 2; the spec's score formula includes the bonus.
+  - `[false]` `[reject]` blocked storage: the best still rises in memory on death (intent-alignment) — the shared shape rule gives this behaviour; the test pins it.
+  - `[false]` `[reject]` palette: the code swaps every palette draw; the untested night colours are a test gap (intent-alignment) — refutation: no draw keeps a day colour in code; the test gap is the verification-gap row above.
+  - `[false]` `[reject]` tests pin the spec's numbers and the draw-order `Math.random` feed (intent-alignment) — by design; the map notes the draw-order dependency.
+  - `[false]` `[reject]` clock tests mostly call `tick()` directly (intent-alignment) — no defect; `step` and `frame` have about a dozen checks covering the accumulator and the cap.
+  - `[low]` `[reject]` carried — the harness sends keydown only and keeps one listener per type, so wrong-target wiring is invisible (intent-alignment) — carried from pass 1 (harness limit).
+  - `[low]` `[reject]` carried — markup, fairness and pickup feel are checked numerically only (intent-alignment) — carried from passes 1 and 2.
+  - `[false]` `[reject]` extras beyond the intent: HUD best, double-jump countdown, blue scarf, ready and over copy (intent-alignment) — no stated rule forbids them and none causes harm.
+  - `[low]` `[defer]` carried — CODEBASE_MAP says 73 tracked files (intent-alignment) — already in `deferred`.
+  - `[low]` `[defer]` carried — CODEBASE_MAP says the spec is in-progress (intent-alignment) — already in `deferred`.
+
 ## Design Notes
 
 Restart goes straight into a run (reset then jump) rather than back to ready: a runner's restart is one press. Duck has no in-air effect (no fast-fall), since the intent does not ask for one.
@@ -202,19 +268,23 @@ Restart goes straight into a run (reset then jump) rather than back to ready: a 
 
 ## Auto Run Result
 
-- **Summary:** Dashrun is built and has had two review passes. The follow-up pass changed no game rules: it added an outline to coins and wings, a double-jump countdown, a two-line status area, README wording and stronger tests.
-- **Files changed in the follow-up pass:**
-  - `dashrun.html` -- pickup outline, `Double jump Ns` HUD label, `#status` min-height 40px.
-  - `tests/test-dashrun.mjs` -- frame loop, elapsed dt, drawing positions, pickup box, rear edge, culling, source invariants, countdown.
-  - `README.md` -- which hit boxes are shrunk; the countdown.
-- **Review findings, follow-up:** 39 — high 0, medium 5, low 29, false 5.
-  - Patched: 12 rows, 11 entries (1 medium, 10 low).
-  - Deferred: 4 rows; one new item (map's Dashrun section), the rest carried.
-  - Rejected: 23 rows. Instant tap (3 rows, medium): spec rule, user's call. Held-input cuts (2): needs per-input tracking. pointercancel (3), modifier chords (2), 84 vs 90 px (2), bad stored best (1): carried from pass 1. No jump buffer (1): not asked for. Small HUD on phones (1) and keys-only ready text (1): canvas size and text are fixed by the intent and spec. Fairness and fake-event test surface (2): needs a human or a browser dependency. False (5): constant accent colours, button-0 release, untested pixels, originality, no touch duck.
-- **Follow-up review recommended:** false. No high was patched.
-- **Verification:** every `tests/test-*.mjs` passes. Six mutants spot-checked (no render in frame, raw timestamp dt, no obstacle draw, early cull, inset pickups, no countdown) all fail the suite; the implementer reported 16 of 17, the survivor being equivalent. Headless Chrome: keyboard, mouse and touch jump, duck box 40x24, no page scroll, no console errors, day/night and countdown seen in screenshots, canvas no longer moves at 360 px.
-- **Open design question for the user:** a press released within one 60 Hz tick peaks at 13.2 px and clears no crate (one tick 24.4, two 34.8, three 44.4). Normal presses are longer, but touchpad tap-to-click may not be. A minimum hop would change the spec's cut rule.
+- **Summary:** Dashrun is built and has had three review passes. Pass 3 changed no game rules and left `dashrun.html` as it was after pass 2. It added tests that pin behaviour already correct (restart from the air, ready-time clock, night palette, canvas aria attributes, second-wing timer) and README wording.
+- **Files changed in pass 3:**
+  - `tests/test-dashrun.mjs` -- airborne restart, ready-time block, night ground/crate/hills fills, role and aria-live asserts, bounded spawn loop, second-wing reset, message wording, 13.2 px hop peak.
+  - `README.md` -- pickup overlap wording, second-wing clause, short-hop floor.
+  - `_bmad-output/implementation-artifacts/spec-dashrun-endless-runner.md` -- this record.
+- **Review findings, pass 3:** 48 — high 0, medium 3, low 32, false 12, maybe-false 1.
+  - Patched: 11 rows, 9 fixes. Two rows share the README overlap fix. One row (`pointerup` button filter) was already applied in pass 1.
+  - Deferred: 12 rows. Four are new rows in two new `deferred` items (map gotchas inaccurate; map gotchas incomplete). Eight are carried to existing items.
+  - Rejected: 25 rows; reasons in the triage log. Carried from earlier passes: the 84/90 px height, `pointercancel`, Ctrl/Alt/Meta chords, `touch-action`, stored best values, the status restart line, the harness and markup limits, the canvas blur note, held-input cuts, the coin bonus in the score, and the spec being outside the diff.
+- **Follow-up review recommended:** false. No high was found or patched.
+- **Verification:** every `tests/test-*.mjs` passes after the patches. The implementer broke the game ten ways on purpose and each broke the suite. I spot-checked four more: ready-time leak, `reset()` keeping `y`, day ground at night, a second wing stacking (plus a second wing not re-arming). Each was caught. `dashrun.html` is unchanged from pass 2.
 - **Residual risks:**
-  - A second finger or second jump key released while the first is held cuts the jump. Pass 1 recorded the second-finger case as patched; only the extra-button case was.
-  - No person has played it: feel and difficulty are unjudged. Firefox and a real phone were not tried.
-  - Touch and mouse cannot duck.
+  - A pan or pinch on the canvas can zoom or scroll the page; `touch-action: none` would stop it. Carried reject, not applied.
+  - A touch pan cancels the pointer, so the jump is never cut. Carried reject.
+  - A second finger, or a second jump key, released while the first is held cuts the held jump. Carried reject.
+  - A press released before the first frame clears no crate. The README now says so; whether to add a minimum hop is the user's decision.
+  - Ctrl, Alt or Meta with Space or an arrow still jumps or ducks. Carried reject.
+  - A stored best of `Infinity` or a negative number is shown as is. Carried reject.
+  - Firefox and real phones were not run; feel and difficulty are unjudged. The README's 2020 browser floor is unverified in Firefox.
+  - `docs/CODEBASE_MAP.md` Dashrun notes are behind and partly wrong: the id-check line, the "covers each row" claim, countdown, outlines, two-line status, file count and spec status. Deferred to a cartographer re-map.

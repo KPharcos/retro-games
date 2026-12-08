@@ -11,6 +11,8 @@ const play = 'reset(); state = "playing"; gapLeft = 1e9'; // playing, with no sp
 // Canvas is 800x300
 const html = readFileSync(new URL('../dashrun.html', import.meta.url), 'utf8');
 assert.match(html, /<canvas[^>]*\bwidth="800"[^>]*\bheight="300"/);
+assert.match(html, /<canvas id="gameCanvas" width="800" height="300" role="img" aria-label="Dashrun game: [^"]+">/);
+assert.match(html, /<div id="status" aria-live="polite"><\/div>/);
 // One bare script; no timers, audio or assets
 assert.equal(html.match(/<script/g).length, 1);
 assert.match(html, /<script>/);
@@ -74,6 +76,7 @@ const peak = (releaseAfter) => {
 const held = peak(-1), tapped = peak(2);
 near(held, 84, 'held peak');
 assert.ok(held > tapped && tapped > 0, `held ${held} vs tapped ${tapped}`);
+near(peak(0), 13.2, 'released before the first tick'); // under the 22 px a 30 px crate needs
 
 // Gravity: one tick is vy += 0.8 then y += vy; landing clamps to the ground with vy 0
 run(`${play}; y = 200; vy = 0; tick()`);
@@ -89,6 +92,11 @@ run('step(16)');
 assert.equal(run('vy'), 0);
 run('step(1)');
 assert.equal(run('vy'), 0.8);
+// time on the ready screen doesn't bank frames for the run
+run('reset(); step(1000)');
+key('Space');
+run('step(16)');
+assert.deepEqual([run('dist'), run('vy')], [0, -12]);
 
 // Duck: Down on the ground gives 40x24; in the air stays 30x44; keyup restores
 run(play);
@@ -129,7 +137,7 @@ const m = load('../dashrun.html', { Math: stubMath });
 // first spawn: gapLeft starts at 400 and drops by the speed each tick
 m.run('reset(); state = "playing"; y = -1e4'); // runner far above, nothing can hit it
 let ticks = 0;
-while (m.run('obs.length') === 0) { m.run('tick()'); ticks++; }
+while (m.run('obs.length') === 0 && ticks < 200) { m.run('tick()'); ticks++; }
 assert.ok(ticks >= 66 && ticks <= 67, `first spawn after ${ticks} ticks`);
 // block: kind 0.5, width index 0.5 -> 30, height 0.99 -> 46; gap roll 0.5; item 0.99 -> none
 seq = [0.5, 0.5, 0.99, 0.5, 0.99];
@@ -218,6 +226,8 @@ run(`${play}; y = 200; airUsed = true; items = [{ x: 90.001, y: 162, kind: "wing
 assert.deepEqual([run('dbl'), run('airUsed'), run('items.length'), run('bonus')], [600, false, 0, 0]);
 run('tick()');
 assert.equal(run('dbl'), 599);
+run(`${play}; y = 200; dbl = 100; airUsed = true; items = [{ x: 90.001, y: 162, kind: "wing" }]; tick()`);
+assert.deepEqual([run('y') < 250, run('dbl'), run('airUsed')], [true, 600, false], 'second wing restarts the timer and re-arms mid-air');
 
 // Double jump: one air jump while dbl > 0, re-armed on landing; none once it runs out
 run(`${play}; dbl = 600`);
@@ -239,7 +249,7 @@ near(run('vy'), -11.2, 'no air jump after the power-up ends');
 // Death mid-step stops the loop
 run(`${play}; obs = [{ x: 90, y: 210, w: 30, h: 40, flyer: false }]; step(100)`);
 assert.equal(run('state'), 'over');
-near(run('dist'), 6.001, 'more than one tick ran');
+near(run('dist'), 6.001, 'exactly one tick ran');
 const distOver = run('dist');
 run('step(1000); overTime = 0');
 assert.equal(run('dist'), distOver, 'scrolled while over');
@@ -266,6 +276,12 @@ listeners.pointerdown({ button: 0 });
 assert.deepEqual([run('state'), run('vy')], ['playing', -12], 'restart by pointer');
 run('acc = 5; overTime = 600; dbl = 3; airUsed = true; gapLeft = 1; speed = 9; reset()');
 assert.deepEqual([run('acc'), run('overTime'), run('dbl'), run('airUsed'), run('gapLeft'), run('speed')], [0, 0, 0, false, 400, 6]);
+// restart after an airborne death starts from the ground
+run(`${play}; y = 200; vy = 3; obs = [{ x: 90, y: 150, w: 30, h: 60, flyer: false }]; tick()`);
+assert.equal(run('state'), 'over');
+run('step(500)');
+key('Space');
+assert.deepEqual([run('state'), run('y'), run('vy')], ['playing', 250, -12]);
 
 // frame() caps dt at 100 ms: a 5 s gap runs ~6 frames, not 300
 run(`${play}; y = 100; last = null; frame(0); frame(5000)`);
@@ -321,18 +337,21 @@ const recCtx = new Proxy({}, {
 });
 const c = load('../dashrun.html', { document: { getElementById: () => ({ getContext: () => recCtx, textContent: '' }), addEventListener() {} } });
 const paint = (code) => { sets.length = rects.length = ops.length = 0; c.run(code + '; render()'); };
+const has = (k, f, ...a) => ops.some(([ok, of, , ...oa]) => ok === k && (f === null || of === f) && JSON.stringify(oa) === JSON.stringify(a));
 const scarf = () => sets.filter(([k, v]) => k === 'strokeStyle' && (v === '#7bdff2' || v === '#e63946')).map(([, v]) => v);
 paint('reset(); state = "playing"; dist = 0; dbl = 0');
 assert.deepEqual(rects[0], ['#ffe9c7', 0, 0, 800, 300], 'day sky');
 assert.deepEqual(scarf(), ['#e63946']);
-paint('dist = 500 * 25; dbl = 5');
+paint('dist = 500 * 25; dbl = 5; obs = [{ x: 300, y: 210, w: 30, h: 40, flyer: false }]');
 assert.deepEqual(rects[0], ['#1b2340', 0, 0, 800, 300], 'night sky');
 assert.deepEqual(scarf(), ['#7bdff2']);
+assert.ok(has('fillRect', '#232a4a', 0, 250, 800, 50), 'night ground');
+assert.ok(has('fillRect', '#8f6a43', 300, 210, 30, 40), 'night crate');
+assert.ok(has('fill', '#2a3560'), 'night far hills');
 paint('dist = 1000 * 25; dbl = 0');
 assert.equal(rects[0][0], '#ffe9c7', 'day again at 1000');
 
 // Objects are drawn where they are (day palette)
-const has = (k, f, ...a) => ops.some(([ok, of, , ...oa]) => ok === k && (f === null || of === f) && JSON.stringify(oa) === JSON.stringify(a));
 paint(`reset(); state = "playing"; dist = 10; y = 200; duck = false;
   obs = [{ x: 300, y: 210, w: 30, h: 40, flyer: false }, { x: 500, y: 200, w: 40, h: 20, flyer: true }];
   items = [{ x: 400, y: 226, kind: "coin" }, { x: 600, y: 162, kind: "wing" }]`);

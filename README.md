@@ -76,10 +76,10 @@ Crossline needs a browser from about 2022 or later (it uses `?.`, `aspect-ratio`
 
 | Input | Action |
 |---|---|
-| Space / ↑ / left click / tap | Jump; hold for a higher jump, release early for a short hop; starts a run; from 0.5 s after game over, starts a new run with a jump |
+| Space / ↑ / left click / tap | Jump; hold for a higher jump, release early for a short hop (a press released before the first frame, about 17 ms, lifts only about 13 px and clears no crate); starts a run; from 0.5 s after game over, starts a new run with a jump |
 | ↓ (hold) | Duck while on the ground |
 
-The runner stays in place while the ground, crates and drones scroll left. The speed starts at 6 px per frame and rises slowly to 13; the gap between obstacles grows with it. Jump over crates; duck under or jump over drones. Crate and drone hit boxes, and the runner's box against them, are shrunk 4 px on every side; coins and wings are picked up on any touch of the full boxes. The score is the distance run (1 point per 25 px) plus 50 per coin. A blue wing diamond gives 10 s of double jump: one extra jump in the air, re-armed each landing (the scarf turns blue and a `Double jump Ns` countdown shows at the top while it lasts). Day and night swap every 500 points. The best score is kept in `localStorage` and shown on every screen. Ducking needs a keyboard.
+The runner stays in place while the ground, crates and drones scroll left. The speed starts at 6 px per frame and rises slowly to 13; the gap between obstacles grows with it. Jump over crates; duck under or jump over drones. Crate and drone hit boxes, and the runner's box against them, are shrunk 4 px on every side; coins and wings are picked up on any overlap of the full boxes (edge contact does not count). The score is the distance run (1 point per 25 px) plus 50 per coin. A blue wing diamond gives 10 s of double jump: one extra jump in the air, re-armed each landing; another wing picked up while it runs restarts the 10 s and re-arms the air jump, even mid-air (the scarf turns blue and a `Double jump Ns` countdown shows at the top while it lasts). Day and night swap every 500 points. The best score is kept in `localStorage` and shown on every screen. Ducking needs a keyboard.
 
 Dashrun needs a browser from about 2020 or later (it uses optional catch binding, Pointer Events and spread arguments).
 
