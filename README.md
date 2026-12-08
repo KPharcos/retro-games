@@ -7,6 +7,7 @@ Small retro browser games. Each game is one self-contained HTML file with no bui
 | Boxpush | `boxpush.html` | An original box-pushing puzzle: push every box onto a goal across 5 levels, with move and push counters, full undo, restart, level select and a saved best move count per level (keyboard, or mouse / touch for the buttons) |
 | Bricklash | `bricklash.html` | An original brick-breaker: bounce the ball off the paddle to clear a 6x10 wall, with faster levels, wide-paddle and multi-ball power-ups and a saved best score (mouse, touch or keyboard) |
 | Crossline | `crossline.html` | An original noughts-and-crosses game on a 3x3 board against a computer that never loses a round played entirely with Easy off, with a Computer starts toggle, an Easy mode and a wins / losses / draws tally (mouse, touch or keyboard) |
+| Dashrun | `dashrun.html` | An original endless runner: jump crates (hold for higher) and duck under drones as the ground speeds up, with coins, a double-jump wing power-up, day and night every 500 points and a saved best score (keyboard; mouse and touch can only jump) |
 | Deepdelve | `deepdelve.html` | An original turn-based dungeon crawler on a 60x30 map: explore rooms by line of sight, bump monsters to fight, pick up potions, scrolls, swords and armor and take the stairs to harder floors; a seed replays the same dungeon (keyboard, or mouse / touch for the buttons) |
 | Driftrock | `driftrock.html` | An original line-art space shooter: steer a drifting ship on a wrapping screen and shoot rocks that split as they break, with growing waves, hyperspace, a shooting saucer and a saved best score (keyboard only) |
 | Dropfour | `dropfour.html` | An original four-in-a-row game on a 7x6 board against a computer that looks ahead with alpha-beta minimax, with three difficulties, a move history and undo (mouse, touch or keyboard) |
@@ -28,9 +29,9 @@ Small retro browser games. Each game is one self-contained HTML file with no bui
 
 ## Play
 
-Play online: [Boxpush](https://kpharcos.github.io/retro-games/boxpush.html) · [Bricklash](https://kpharcos.github.io/retro-games/bricklash.html) · [Crossline](https://kpharcos.github.io/retro-games/crossline.html) · [Deepdelve](https://kpharcos.github.io/retro-games/deepdelve.html) · [Driftrock](https://kpharcos.github.io/retro-games/driftrock.html) · [Dropfour](https://kpharcos.github.io/retro-games/dropfour.html) · [Echopad](https://kpharcos.github.io/retro-games/echopad.html) · [Gapwing](https://kpharcos.github.io/retro-games/gapwing.html) · [Glowgrid](https://kpharcos.github.io/retro-games/glowgrid.html) · [Hangman](https://kpharcos.github.io/retro-games/hangman.html) · [Lanehop](https://kpharcos.github.io/retro-games/lanehop.html) · [Letterlock](https://kpharcos.github.io/retro-games/letterlock.html) · [Minefield](https://kpharcos.github.io/retro-games/minefield.html) · [Molebop](https://kpharcos.github.io/retro-games/molebop.html) · [Pairflip](https://kpharcos.github.io/retro-games/pairflip.html) · [Pathguard](https://kpharcos.github.io/retro-games/pathguard.html) · [Rallyline](https://kpharcos.github.io/retro-games/rallyline.html) · [Snake](https://kpharcos.github.io/retro-games/snake.html) · [Stackfall](https://kpharcos.github.io/retro-games/stackfall.html) · [Twofold](https://kpharcos.github.io/retro-games/twofold.html) · [Wordfall](https://kpharcos.github.io/retro-games/wordfall.html)
+Play online: [Boxpush](https://kpharcos.github.io/retro-games/boxpush.html) · [Bricklash](https://kpharcos.github.io/retro-games/bricklash.html) · [Crossline](https://kpharcos.github.io/retro-games/crossline.html) · [Dashrun](https://kpharcos.github.io/retro-games/dashrun.html) · [Deepdelve](https://kpharcos.github.io/retro-games/deepdelve.html) · [Driftrock](https://kpharcos.github.io/retro-games/driftrock.html) · [Dropfour](https://kpharcos.github.io/retro-games/dropfour.html) · [Echopad](https://kpharcos.github.io/retro-games/echopad.html) · [Gapwing](https://kpharcos.github.io/retro-games/gapwing.html) · [Glowgrid](https://kpharcos.github.io/retro-games/glowgrid.html) · [Hangman](https://kpharcos.github.io/retro-games/hangman.html) · [Lanehop](https://kpharcos.github.io/retro-games/lanehop.html) · [Letterlock](https://kpharcos.github.io/retro-games/letterlock.html) · [Minefield](https://kpharcos.github.io/retro-games/minefield.html) · [Molebop](https://kpharcos.github.io/retro-games/molebop.html) · [Pairflip](https://kpharcos.github.io/retro-games/pairflip.html) · [Pathguard](https://kpharcos.github.io/retro-games/pathguard.html) · [Rallyline](https://kpharcos.github.io/retro-games/rallyline.html) · [Snake](https://kpharcos.github.io/retro-games/snake.html) · [Stackfall](https://kpharcos.github.io/retro-games/stackfall.html) · [Twofold](https://kpharcos.github.io/retro-games/twofold.html) · [Wordfall](https://kpharcos.github.io/retro-games/wordfall.html)
 
-You can also clone the repo and open `boxpush.html`, `bricklash.html`, `crossline.html`, `deepdelve.html`, `driftrock.html`, `dropfour.html`, `echopad.html`, `gapwing.html`, `glowgrid.html`, `hangman.html`, `lanehop.html`, `letterlock.html`, `minefield.html`, `molebop.html`, `pairflip.html`, `pathguard.html`, `rallyline.html`, `snake.html`, `stackfall.html`, `twofold.html` or `wordfall.html` in a browser.
+You can also clone the repo and open `boxpush.html`, `bricklash.html`, `crossline.html`, `dashrun.html`, `deepdelve.html`, `driftrock.html`, `dropfour.html`, `echopad.html`, `gapwing.html`, `glowgrid.html`, `hangman.html`, `lanehop.html`, `letterlock.html`, `minefield.html`, `molebop.html`, `pairflip.html`, `pathguard.html`, `rallyline.html`, `snake.html`, `stackfall.html`, `twofold.html` or `wordfall.html` in a browser.
 
 ### Boxpush controls
 
@@ -70,6 +71,17 @@ You are X, the computer is O. Three marks in a row, column or diagonal win the r
 Crossline is DOM-based and turn-based: each cell is a `<button>`, there is no canvas and no animation loop. Each cell has a label with its row, column, mark and, when it is part of the winning line, that too, and `#status` names the computer's move and the result.
 
 Crossline needs a browser from about 2022 or later (it uses `?.`, `aspect-ratio`, `min()` and `:focus-visible`).
+
+### Dashrun controls
+
+| Input | Action |
+|---|---|
+| Space / ↑ / left click / tap | Jump; hold for a higher jump, release early for a short hop; starts a run; from 0.5 s after game over, starts a new run with a jump |
+| ↓ (hold) | Duck while on the ground |
+
+The runner stays in place while the ground, crates and drones scroll left. The speed starts at 6 px per frame and rises slowly to 13; the gap between obstacles grows with it. Jump over crates; duck under or jump over drones. Hit boxes are shrunk 4 px on every side. The score is the distance run (1 point per 25 px) plus 50 per coin. A blue wing diamond gives 10 s of double jump: one extra jump in the air, re-armed each landing (the scarf turns blue while it lasts). Day and night swap every 500 points. The best score is kept in `localStorage` and shown on every screen. Ducking needs a keyboard.
+
+Dashrun needs a browser from about 2020 or later (it uses optional catch binding, Pointer Events and spread arguments).
 
 ### Deepdelve controls
 
@@ -336,7 +348,7 @@ Wordfall needs a browser from about 2020 or later (it uses `??` and Unicode prop
 The tests need Node 18+ and nothing else:
 
 ```sh
-node tests/test-boxpush.mjs && node tests/test-bricklash.mjs && node tests/test-crossline.mjs && node tests/test-deepdelve.mjs && node tests/test-driftrock.mjs && node tests/test-dropfour.mjs && node tests/test-echopad.mjs && node tests/test-gapwing.mjs && node tests/test-glowgrid.mjs && node tests/test-hangman.mjs && node tests/test-lanehop.mjs && node tests/test-letterlock.mjs && node tests/test-minefield.mjs && node tests/test-molebop.mjs && node tests/test-pairflip.mjs && node tests/test-pathguard.mjs && node tests/test-rallyline.mjs && node tests/test-snake.mjs && node tests/test-stackfall.mjs && node tests/test-twofold.mjs && node tests/test-wordfall.mjs
+node tests/test-boxpush.mjs && node tests/test-bricklash.mjs && node tests/test-crossline.mjs && node tests/test-dashrun.mjs && node tests/test-deepdelve.mjs && node tests/test-driftrock.mjs && node tests/test-dropfour.mjs && node tests/test-echopad.mjs && node tests/test-gapwing.mjs && node tests/test-glowgrid.mjs && node tests/test-hangman.mjs && node tests/test-lanehop.mjs && node tests/test-letterlock.mjs && node tests/test-minefield.mjs && node tests/test-molebop.mjs && node tests/test-pairflip.mjs && node tests/test-pathguard.mjs && node tests/test-rallyline.mjs && node tests/test-snake.mjs && node tests/test-stackfall.mjs && node tests/test-twofold.mjs && node tests/test-wordfall.mjs
 ```
 
 `tests/harness.mjs` loads a game's inline `<script>` into `node:vm` with a stub DOM, so the tests can drive game state and key presses directly. GitHub Actions (`.github/workflows/test.yml`) runs every `tests/test-*.mjs` on pushes to `main` and on pull requests.

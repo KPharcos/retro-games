@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashrun</title>
+    <style>
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            background-color: #1c1a24;
+            font-family: Arial, sans-serif;
+            touch-action: manipulation;
+            user-select: none;
+        }
+        canvas {
+            box-sizing: border-box;
+            border: 2px solid #333;
+            background-color: #ffe9c7;
+            max-width: 100%;
+            max-height: 80vh;
+        }
+        #game-container {
+            text-align: center;
+        }
+        #status {
+            color: white;
+            font-size: 16px;
+            min-height: 20px;
+            margin-top: 8px;
+        }
+        #hint {
+            color: #aaa;
+            font-size: 14px;
+            margin-top: 8px;
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <canvas id="gameCanvas" width="800" height="300" role="img" aria-label="Dashrun game: a runner dashes right, jumping crates and ducking under drones"></canvas>
+        <div id="status" aria-live="polite"></div>
+        <div id="hint">Space / Up / click / tap: jump (hold for higher) · Down: duck</div>
+    </div>
+
+<script>
+const W = 800, H = 300, GROUND = 250, RUN_X = 80, FRAME = 1000 / 60;
+const GRAVITY = 0.8, JUMP_VY = -12, JUMP_CUT = -5;            // per frame
+const SPEED0 = 6, ACCEL = 0.001, SPEED_MAX = 13;
+const MIN_GAP_FRAMES = 36, GAP_RAND = 360, HIT_INSET = 4;
+const ITEM = 16, DBL_FRAMES = 600, RESTART_MS = 500;
+const BEST_KEY = 'dashrun-best';
+
+let state, y, vy, speed, dist, bonus, obs, items, gapLeft, dbl, airUsed, acc, overTime;
+let duck = false; // mirrors the Down key, so it survives a restart while held
+let best = 0;
+try { best = Number(localStorage.getItem(BEST_KEY)) || 0; } catch {} // blocked or missing storage: best stays 0
+
+function reset() {
+  state = 'ready';
+  y = GROUND; vy = 0;
+  speed = SPEED0; dist = 0; bonus = 0;
+  obs = []; items = []; gapLeft = 400;
+  dbl = 0; airUsed = false;
+  acc = 0; overTime = 0;
+}
+
+const score = () => Math.floor(dist / 25) + bonus;
+const isNight = () => Math.floor(score() / 500) % 2 === 1;
+const ducked = () => duck && y === GROUND;
+
+// Runner box: x, top, w, h (feet at y).
+function runnerBox() {
+  const [w, h] = ducked() ? [40, 24] : [30, 44];
+  return [RUN_X, y - h, w, h];
+}
+
+function overlap(ax, ay, aw, ah, bx, by, bw, bh, inset = 0) {
+  return ax + inset < bx + bw - inset && bx + inset < ax + aw - inset
+      && ay + inset < by + bh - inset && by + inset < ay + ah - inset;
+}
+
+function spawn() {
+  const flyer = Math.random() < 0.3;
+  const w = flyer ? 40 : [20, 30, 44][Math.floor(Math.random() * 3)];
+  const h = flyer ? 20 : 30 + Math.floor(Math.random() * 17); // 30..46
+  obs.push({ x: W, y: (flyer ? GROUND - 30 : GROUND) - h, w, h, flyer });
+  gapLeft = w + speed * MIN_GAP_FRAMES + Math.random() * GAP_RAND;
+  const r = Math.random();
+  if (r >= 0.4) return;
+  const cy = Math.random() < 0.5 ? GROUND - 16 : GROUND - 80;
+  items.push({ x: W + (w + gapLeft) / 2 - ITEM / 2, y: cy - ITEM / 2, kind: r < 0.06 ? 'wing' : 'coin' });
+}
+
+function die() {
+  state = 'over'; overTime = 0;
+  try { best = Math.max(best, Number(localStorage.getItem(BEST_KEY)) || 0); } catch {} // another tab may have raised it since load
+  if (score() > best) {
+    best = score();
+    try { localStorage.setItem(BEST_KEY, String(best)); } catch {}
+  }
+}
+
+function tick() {
+  speed = Math.min(SPEED_MAX, speed + ACCEL);
+  dist += speed;
+  if (dbl > 0) dbl--;
+  vy += GRAVITY;
+  y += vy;
+  if (y >= GROUND) { y = GROUND; vy = 0; airUsed = false; }
+
+  for (const o of obs) o.x -= speed;
+  for (const it of items) it.x -= speed;
+  obs = obs.filter(o => o.x + o.w > 0);
+  items = items.filter(it => it.x + ITEM > 0);
+  gapLeft -= speed;
+  if (gapLeft <= 0) spawn();
+
+  const b = runnerBox();
+  items = items.filter(it => {
+    if (!overlap(...b, it.x, it.y, ITEM, ITEM)) return true;
+    if (it.kind === 'coin') bonus += 50;
+    else { dbl = DBL_FRAMES; airUsed = false; }
+    return false;
+  });
+  if (obs.some(o => overlap(...b, o.x, o.y, o.w, o.h, HIT_INSET))) die();
+}
+
+function step(dt) {
+  if (state === 'over') { overTime += dt; return; }
+  if (state !== 'playing') return;
+  acc += dt;
+  while (state === 'playing' && acc >= FRAME) { acc -= FRAME; tick(); }
+}
+
+function press() {
+  if (state === 'over') { if (overTime < RESTART_MS) return; reset(); }
+  state = 'playing';
+  if (y === GROUND) vy = JUMP_VY;
+  else if (dbl > 0 && !airUsed) { vy = JUMP_VY; airUsed = true; }
+}
+
+function release() {
+  if (state === 'playing') vy = Math.max(vy, JUMP_CUT);
+}
+
+const JUMP_KEYS = ['Space', 'ArrowUp'];
+
+function onKey(e) {
+  if (JUMP_KEYS.includes(e.code)) { e.preventDefault(); if (!e.repeat) press(); }
+  else if (e.code === 'ArrowDown') { e.preventDefault(); duck = true; }
+}
+
+function onKeyUp(e) {
+  if (JUMP_KEYS.includes(e.code)) { e.preventDefault(); release(); }
+  else if (e.code === 'ArrowDown') { e.preventDefault(); duck = false; }
+}
+
+// ---- rendering (reads state only) ----
+const ctx = document.getElementById('gameCanvas').getContext('2d');
+
+const DAY = {
+  sky: '#ffe9c7', orb: '#ffb347', far: '#efc39a', cloud: 'rgba(255,255,255,0.75)', near: '#dc9a70',
+  ground: '#8a5a3c', stripe: '#6e4630', text: '#3b2416', crate: '#c98b3e', crateEdge: '#7a4f1d',
+  drone: '#4f5d75', rotor: '#2d3142', eye: '#2d3142', body: '#2e86ab', skin: '#f6d5b0', legs: '#1f4e6b',
+};
+const NIGHT = {
+  sky: '#1b2340', orb: '#e8ecf5', far: '#2a3560', cloud: 'rgba(180,190,230,0.25)', near: '#34407a',
+  ground: '#232a4a', stripe: '#1a2038', text: '#e8ecf5', crate: '#8f6a43', crateEdge: '#4d3520',
+  drone: '#8d99ae', rotor: '#c9d1e0', eye: '#1b2340', body: '#4aa3c9', skin: '#e9c9a6', legs: '#2c6c8f',
+};
+const WING = '#7bdff2', COIN = '#ffd23f', SCARF = '#e63946';
+
+function setText(id, v) { const el = document.getElementById(id); if (el.textContent !== v) el.textContent = v; }
+
+// Draws a repeating layer scrolled by `off`, calling draw(x) once per visible tile.
+function layer(off, tile, draw) {
+  for (let x = -(off % tile); x < W; x += tile) draw(x);
+}
+
+function circle(x, cy, r) { ctx.beginPath(); ctx.arc(x, cy, r, 0, Math.PI * 2); ctx.fill(); }
+
+function drawRunner(p) {
+  const x = RUN_X, d = ducked(), air = y < GROUND;
+  const swing = air ? 0.6 : Math.sin(dist * 0.12) * 0.7;
+  const hipX = x + (d ? 12 : 15), hipY = y - (d ? 8 : 16), leg = d ? 9 : 16;
+  ctx.strokeStyle = p.legs; ctx.lineWidth = 5; ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(hipX, hipY); ctx.lineTo(hipX + Math.sin(swing) * leg, hipY + Math.cos(swing) * leg);
+  ctx.moveTo(hipX, hipY); ctx.lineTo(hipX - Math.sin(swing) * leg, hipY + Math.cos(swing) * leg);
+  ctx.stroke();
+  const [headX, headY] = d ? [x + 31, y - 14] : [x + 17, y - 36];
+  ctx.fillStyle = p.body;
+  if (d) ctx.fillRect(x + 4, y - 20, 22, 12);
+  else ctx.fillRect(x + 8, y - 30, 14, 16);
+  ctx.strokeStyle = dbl > 0 ? WING : SCARF; ctx.lineWidth = 4; // scarf turns wing-blue while double jump runs
+  const flap = Math.sin(dist * 0.3) * 3;
+  ctx.beginPath(); ctx.moveTo(headX - 4, headY + 7); ctx.lineTo(headX - 18, headY + 6 + flap); ctx.stroke();
+  ctx.fillStyle = p.skin; circle(headX, headY, 8);
+  ctx.fillStyle = p.eye; circle(headX + 4, headY - 1, 1.6);
+}
+
+function drawObstacle(o, p) {
+  if (!o.flyer) {
+    ctx.fillStyle = p.crate; ctx.fillRect(o.x, o.y, o.w, o.h);
+    ctx.strokeStyle = p.crateEdge; ctx.lineWidth = 3;
+    ctx.strokeRect(o.x + 1.5, o.y + 1.5, o.w - 3, o.h - 3);
+    ctx.beginPath(); ctx.moveTo(o.x + 3, o.y + 3); ctx.lineTo(o.x + o.w - 3, o.y + o.h - 3); ctx.stroke();
+    return;
+  }
+  const cx = o.x + o.w / 2, spin = Math.abs(Math.sin(dist * 0.4)) * 10 + 2;
+  ctx.strokeStyle = p.rotor; ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(o.x + 8, o.y + 6); ctx.lineTo(o.x + 8, o.y + 1);
+  ctx.moveTo(o.x + o.w - 8, o.y + 6); ctx.lineTo(o.x + o.w - 8, o.y + 1);
+  ctx.moveTo(o.x + 8 - spin, o.y + 1); ctx.lineTo(o.x + 8 + spin, o.y + 1);
+  ctx.moveTo(o.x + o.w - 8 - spin, o.y + 1); ctx.lineTo(o.x + o.w - 8 + spin, o.y + 1);
+  ctx.stroke();
+  ctx.fillStyle = p.drone; ctx.fillRect(o.x + 4, o.y + 6, o.w - 8, o.h - 8);
+  ctx.fillStyle = SCARF; circle(cx - 6, o.y + 12, 2.5);
+}
+
+function drawItem(it) {
+  const cx = it.x + ITEM / 2, cy = it.y + ITEM / 2;
+  if (it.kind === 'coin') {
+    ctx.fillStyle = COIN; circle(cx, cy, 8);
+    ctx.fillStyle = '#c99a00'; ctx.fillRect(cx - 1.5, cy - 4, 3, 8);
+    return;
+  }
+  ctx.fillStyle = WING;
+  ctx.beginPath(); ctx.moveTo(cx, cy - 9); ctx.lineTo(cx + 9, cy); ctx.lineTo(cx, cy + 9); ctx.lineTo(cx - 9, cy); ctx.fill();
+}
+
+function render() {
+  const p = isNight() ? NIGHT : DAY, s = score();
+  ctx.fillStyle = p.sky; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = p.orb; circle(690, 60, 24);
+  if (p === NIGHT) { ctx.fillStyle = p.sky; circle(700, 54, 20); } // crescent
+
+  ctx.fillStyle = p.far;
+  layer(dist * 0.1, 300, (x) => { ctx.beginPath(); ctx.arc(x + 150, GROUND + 60, 160, Math.PI, 0); ctx.fill(); });
+  ctx.fillStyle = p.cloud;
+  layer(dist * 0.25, 340, (x) => { circle(x + 60, 70, 16); circle(x + 82, 62, 22); circle(x + 106, 72, 14); });
+  ctx.fillStyle = p.near;
+  layer(dist * 0.4, 220, (x) => { ctx.beginPath(); ctx.arc(x + 110, GROUND + 30, 80, Math.PI, 0); ctx.fill(); });
+
+  ctx.fillStyle = p.ground; ctx.fillRect(0, GROUND, W, H - GROUND);
+  ctx.fillStyle = p.stripe;
+  layer(dist, 48, (x) => ctx.fillRect(x, GROUND + 6, 22, 4));
+
+  for (const it of items) drawItem(it);
+  for (const o of obs) drawObstacle(o, p);
+  drawRunner(p);
+
+  ctx.fillStyle = p.text;
+  if (state === 'playing') {
+    ctx.font = 'bold 20px Arial';
+    ctx.textAlign = 'right';
+    ctx.fillText('Score: ' + s, W - 20, 32);
+    ctx.textAlign = 'left';
+    ctx.fillText('Best: ' + best, 20, 32);
+  } else if (state === 'ready') {
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 40px Arial';
+    ctx.fillText('Dashrun', W / 2, 90);
+    ctx.font = '20px Arial';
+    ctx.fillText('Space / Up to jump, Down to duck', W / 2, 130);
+    ctx.fillText('Best: ' + best, W / 2, 160);
+  } else {
+    ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#fff';
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 36px Arial';
+    ctx.fillText('Game Over', W / 2, 90);
+    ctx.font = '22px Arial';
+    ctx.fillText('Score: ' + s, W / 2, 130);
+    ctx.fillText('Best: ' + best, W / 2, 162);
+    if (overTime >= RESTART_MS) ctx.fillText('Space / Up or tap to run again', W / 2, 200);
+  }
+
+  setText('status', state === 'ready' ? 'Ready. Press Space or Up, or tap, to run.'
+    : state === 'playing' ? 'Running.'
+    : 'Game Over. Score: ' + s + '. Best: ' + best + '. Press Space or Up, or tap, to run again.');
+}
+
+let last = null;
+function frame(t) {
+  if (last !== null) step(Math.min(t - last, 100)); // cap: a backgrounded tab resumes with at most about 6 frames, not hundreds
+  last = t;
+  render();
+  requestAnimationFrame(frame);
+}
+
+document.addEventListener('keydown', onKey);
+document.addEventListener('keyup', onKeyUp);
+document.addEventListener('pointerdown', (e) => { if (e.button === 0) press(); }); // primary button; touch and pen report 0 too
+document.addEventListener('pointerup', (e) => { if (e.button === 0) release(); });
+onblur = () => { duck = false; }; // a Down released while unfocused sends no keyup
+reset();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
