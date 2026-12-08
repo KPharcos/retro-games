@@ -18,7 +18,8 @@ assert.match(html, /<div id="status" aria-live="polite"><\/div>/);
 assert.match(html, /<button id="new">New game<\/button>/);
 assert.match(html, /<button id="next" hidden>Next level<\/button>/);
 assert.match(html, /:focus-visible \{ outline/);
-assert.match(html, /#game-container \{ width: min\(452px, 96vw, max\(220px, calc\(100vh - 190px\)\)\); width: min\(452px, 96vw, max\(220px, calc\(100dvh - 190px\)\)\);/);
+assert.match(html, /#game-container \{ width: min\(452px, 96vw, max\(220px, calc\(100vh - 210px\)\)\); width: min\(452px, 96vw, max\(220px, calc\(100dvh - 210px\)\)\);/);
+assert.match(html, /#hud \{ min-height: 40px; line-height: 20px;/); // two lines kept, so a wrap on a narrow phone doesn't move the board
 assert.match(html, /touch-action: none;/); // a touch drag swaps gems instead of scrolling the page
 
 // ---- Stubs ----
@@ -203,7 +204,8 @@ assert.equal(queue.length, 0);
 // ---- shuffle: the same gems, specials kept, no run and a valid move; a fresh board after 100 failures ----
 const tally = (b) => JSON.stringify(b.map(x => `${x.c}${x.k}`).sort());
 // six colours, (c + 2r) % 6, with two specials of the colour they replace: no run, no move, no bomb
-const unmovable = edit(Array.from({ length: 64 }, (_, i) => gem((i % 8 + 2 * Math.floor(i / 8)) % 6)), [[3, 3, gem(3, 'h')], [4, 4, gem(0, 'v')]]);
+const six = () => Array.from({ length: 64 }, (_, i) => gem((i % 8 + 2 * Math.floor(i / 8)) % 6));
+const unmovable = edit(six(), [[3, 3, gem(3, 'h')], [4, 4, gem(0, 'v')]]);
 assert.equal(findMove(unmovable), null);
 const sh = g.json(`shuffle(${JSON.stringify(unmovable)}, Math.random)`);
 assert.equal(tally(sh), tally(unmovable));
@@ -408,10 +410,10 @@ queue = colours(0, 1, 2);
 g.settle();
 assert.deepEqual(g.json('[phase, score, best]'), ['over', 30, 30]);
 assert.equal(store['gemswap-best'], '30');
-assert.equal(g.status(), 'Out of moves. Score: 30. Best: 30. Press N for a new game.');
+assert.equal(g.status(), 'Out of moves. Score: 30. Best: 30. Press N or New game.');
 g.calls.length = 0;
 g.run('render()');
-assert.ok(g.calls.some(([k, , t]) => k === 'fillText' && t === 'Best 30 · N for a new game'), 'best on the game-over screen');
+assert.ok(g.calls.some(([k, , t]) => k === 'fillText' && t === 'Best 30 · N or New game'), 'best on the game-over screen');
 g.tap(6, 2);
 g.key('Space');
 assert.deepEqual(g.json('[phase, sel]'), ['over', null]);
@@ -621,5 +623,167 @@ g.settle();
 const w = { ...g.writes };
 g.run('render(); render()');
 assert.deepEqual([g.writes.status, g.writes.hud], [w.status, w.hud]);
+
+// ---- Review cases ----
+const X0 = 10 + 3 * 28 + 14, Y0 = 5 + 3 * 28 + 14; // centre of cell (3, 3) on the half-size canvas
+// browser shortcuts pass through; a held arrow is still kept from scrolling but does nothing
+g = game();
+g.put(three());
+prevented = 0;
+const count = { preventDefault: () => prevented++ };
+g.key('ArrowLeft', { altKey: true, ...count });
+g.key('ArrowLeft', { metaKey: true, ...count });
+g.key('Enter', { ctrlKey: true, ...count });
+assert.equal(prevented, 0);
+g.key('ArrowRight', { repeat: true, ...count });
+assert.deepEqual([prevented, g.run('cur')], [1, 0]);
+// Space / Enter / NumpadEnter on a button are left to the button
+prevented = 0;
+for (const code of ['Space', 'Enter', 'NumpadEnter']) g.key(code, { target: g.document.getElementById('new'), ...count });
+assert.equal(prevented, 0);
+// an arrow that acts on the board takes focus off a focused button
+g.els.new.focus();
+g.key('ArrowRight', { target: g.els.new });
+assert.deepEqual([g.focused.el, g.run('cur')], [null, 1]);
+// KeyN held or with a modifier doesn't reset
+g.run('score = 500');
+for (const o of [{ repeat: true }, { ctrlKey: true }, { metaKey: true }, { altKey: true }]) g.key('KeyN', o);
+assert.equal(g.run('score'), 500);
+// reset clears a selection and a showing hint
+g.tap(0, 0);
+g.step(5000);
+assert.deepEqual(g.json('[sel, !!hint]'), [0, true]);
+g.key('KeyN');
+assert.deepEqual(g.json('[sel, hint]'), [null, null]);
+
+// board input empties #status: a tap after a hint
+g = game();
+g.put(three());
+g.step(5000);
+assert.match(g.status(), /^Hint: /);
+g.tap(0, 0);
+assert.deepEqual([g.status(), g.run('hint')], ['', null]);
+// releasing a held, selected gem deselects it and dismisses a hint that came up meanwhile
+g.ptr('pointerdown', 0, 0);
+g.step(5000);
+assert.ok(g.json('hint'));
+g.ptr('pointerup', 0, 0);
+assert.deepEqual([g.run('sel'), g.run('hint'), g.status()], [null, null, '']);
+
+// a settled move announces score, moves and reds; combos prefix it; one move is singular
+g = game();
+g.put(three());
+g.tap(6, 2);
+g.tap(7, 2);
+queue = colours(0, 1, 2);
+g.settle();
+assert.equal(g.status(), 'Score 30. 29 moves left, red 3 of 12.');
+g = game();
+g.put(edit(three(), [[5, 2, 1], [6, 3, 1], [6, 4, 1]]), 'moves = 2');
+g.tap(6, 2);
+g.tap(7, 2);
+queue = colours(0, 1, 2, 0, 1, 2);
+g.settle();
+assert.equal(g.status(), 'Combo x2! Score 90. 1 move left, red 3 of 12.');
+
+// reds alone don't clear a level
+g = game();
+g.put(three(), 'reds = 20');
+g.tap(6, 2);
+g.tap(7, 2);
+queue = colours(0, 1, 2);
+g.settle();
+assert.deepEqual(g.json('[phase, reds]'), ['idle', 23]);
+
+// a coloured gem picked first, then a bomb: valid, and the bomb clears the gem's colour
+g = game();
+g.put(edit(base(), [[7, 1, BOMB]]));
+g.tap(7, 0);
+g.tap(7, 1);
+assert.equal(g.json('swap.valid'), true);
+g.step(150);
+const fours = g.json('board.map((x, i) => x.c === 4 ? i : -1).filter(i => i >= 0)');
+assert.deepEqual(sorted(g.json('[...pending.set]')), sorted([56, ...fours]));
+assert.ok(fours.includes(57));
+// bomb + a colour-X line gem whose row crosses the bomb: the line fires, the swapped bomb doesn't fire again
+// (colour 1 is the most common, so a bomb hit would take (2, 2), (4, 4) and (5, 5) too)
+const crossed = sparse([[7, 0, gem(2, 'h')], [7, 1, BOMB], [0, 0, 2], [3, 3, 2], [7, 5, 1], [2, 2, 1], [4, 4, 1], [5, 5, 1]]);
+assert.deepEqual(bombClear(crossed, 56, 57), [0, 27, 56, 57, 61]);
+
+// cascades: a 4-run still makes a line gem (second cell), and a line gem still fires; a cleared red line gem counts
+g = game();
+g.put(edit(base(), [[7, 0, 0], [7, 1, 0], [7, 2, 0], [7, 3, 0]]), "phase = 'falling'; from = Array(64).fill(0); cascade = 1");
+g.step(250);
+assert.deepEqual(g.json('[phase, cascade, pending.made]'), ['clearing', 2, [[57, gem(0, 'h')]]]);
+g = game();
+g.put(edit(base(), [[7, 0, 0], [7, 1, 0], [7, 2, gem(0, 'v')]]), "phase = 'falling'; from = Array(64).fill(0); cascade = 1");
+g.step(250);
+assert.deepEqual(sorted(g.json('[...pending.set]')), sorted([56, 57, 2, 10, 18, 26, 34, 42, 50, 58]));
+g.step(200);
+assert.deepEqual(g.json('[reds, score]'), [3, 10 * 10 * 2]);
+
+// drags left, right and up pick that neighbour; a non-primary pointer is ignored; a selected gem can be dragged
+for (const [dx, dy, j] of [[-14, 0, 26], [14, 0, 28], [0, -14, 19]]) {
+  g = game();
+  g.put(three());
+  g.ptr('pointerdown', 3, 3);
+  g.ptr('pointermove', 3, 3, { clientX: X0 + dx, clientY: Y0 + dy });
+  assert.deepEqual(g.json('[swap.a, swap.b]'), [27, j]);
+}
+g = game();
+g.put(three());
+g.ptr('pointerdown', 3, 3, { isPrimary: false });
+assert.deepEqual(g.json('[sel, drag]'), [null, null]);
+g.tap(6, 2);
+g.ptr('pointerdown', 6, 2);
+g.ptr('pointermove', 6, 2, { clientY: 5 + 6 * 28 + 14 + 14 });
+assert.deepEqual(g.json('[phase, swap.a, swap.b, swap.valid]'), ['swapping', 50, 58, true]);
+
+// out of moves on a board with no move: game over, not a reshuffle
+g = game();
+g.put(unmovable, "phase = 'falling'; from = Array(64).fill(0); moves = 0");
+g.step(250);
+assert.equal(g.run('phase'), 'over');
+assert.deepEqual(g.json('board'), unmovable);
+
+// makeBoard and shuffle reject a first attempt with no valid move
+queue = six().map(x => (x.c + 0.5) / 6); // makeBoard's first try draws exactly the no-move board
+let made = g.json('makeBoard(Math.random)');
+assert.equal(queue.length, 0);
+assert.notDeepEqual(made, six());
+assert.ok(findMove(made));
+queue = Array(63).fill(0.99999); // shuffle's first try is the identity: no run, but no move
+made = g.json(`shuffle(${JSON.stringify(six())}, Math.random)`);
+assert.equal(queue.length, 0);
+assert.notDeepEqual(made, six());
+assert.equal(tally(made), tally(six()));
+assert.ok(findMove(made));
+assert.deepEqual(findRuns(made), []);
+
+// drawing: six different shapes, stripes along their line in the dark edge colour, the bomb's ring, cursor, selection, banner
+const drawn = (code) => { g.calls.length = 0; g.run(code); return g.calls.map(([k, pen, ...a]) => ({ k, pen, a })); };
+const shapes = [0, 1, 2, 3, 4, 5].map(c => JSON.stringify(drawn(`drawGem({ c: ${c}, k: '' }, 100, 100, 1)`).filter(x => ['arc', 'moveTo', 'lineTo'].includes(x.k)).map(x => [x.k, ...x.a])));
+assert.equal(new Set(shapes).size, 6);
+for (const k of ['h', 'v']) {
+  const calls = drawn(`drawGem({ c: 2, k: '${k}' }, 100, 100, 1)`);
+  const stripe = calls.slice(calls.map(x => x.k).lastIndexOf('beginPath') + 1);
+  assert.deepEqual(stripe.map(x => x.k), ['moveTo', 'lineTo', 'moveTo', 'lineTo', 'stroke']);
+  for (const n of [0, 2]) {
+    const [from, to] = [stripe[n].a, stripe[n + 1].a];
+    if (k === 'h') assert.ok(from[1] === to[1] && from[0] !== to[0], 'h stripes run across');
+    else assert.ok(from[0] === to[0] && from[1] !== to[1], 'v stripes run down');
+  }
+  assert.equal(stripe[4].pen.strokeStyle, '#0b0e13');
+}
+const bombCalls = drawn('drawGem({ c: -1, k: "b" }, 100, 100, 1)');
+assert.ok(bombCalls.some(x => x.k === 'fill' && x.pen.fillStyle === '#f4f4f4'));
+const ringAt = bombCalls.findIndex(x => x.k === 'arc' && x.a[2] === 11);
+assert.ok(ringAt > 0 && bombCalls[ringAt + 1].k === 'stroke' && bombCalls[ringAt + 1].pen.strokeStyle === '#0b0e13' && bombCalls[ringAt + 1].pen.lineWidth === 4);
+g = game();
+g.put(three(), 'cur = 9; sel = 20');
+const boxes = drawn('render()').filter(x => x.k === 'strokeRect').map(x => [x.pen.strokeStyle, ...x.a]);
+assert.deepEqual(boxes, [['#ff9f1c', 59, 59, 50, 50], ['#ffffff', 225.5, 113.5, 53, 53]]);
+const banner = drawn("phase = 'next'; render()").filter(x => x.k === 'fillText').map(x => x.a[0]);
+assert.deepEqual(banner, ['Level 1 cleared', 'Score 0', 'Enter or click for the next level']);
 
 console.log('all gemswap tests passed');

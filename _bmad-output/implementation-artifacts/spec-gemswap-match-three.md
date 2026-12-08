@@ -5,7 +5,8 @@ created: '2026-12-08'
 status: 'done'
 baseline_revision: '92075a7df6b897729233f9ff00332c10553bce33'
 review_loop_iteration: 0
-followup_review_recommended: true
+followup_review_recommended: false
+followup_pass: true
 context: ['{project-root}/CLAUDE.md']
 warnings: ['oversized']
 deferred:
@@ -22,6 +23,13 @@ deferred:
       Blind review. Sibling gotchas (Dropfour, Echopad) list the names tests read and the browser-only limits. Same agent-context doc as above, so deferred; a cartographer re-map covers it.
     location: >-
       docs/CODEBASE_MAP.md (Gemswap gotchas)
+    severity: low
+  - summary: >-
+      docs/CODEBASE_MAP.md tree line calls the Gemswap spec "built, not yet reviewed"; it is done after two review passes.
+    evidence: |-
+      Follow-up review pass. The line was written before review. The map is cartographer output linked from CLAUDE.md, an agent-context doc, so it is deferred; a cartographer re-map covers it.
+    location: >-
+      docs/CODEBASE_MAP.md:222
     severity: low
 ---
 
@@ -139,24 +147,86 @@ Resolving a move (inside `step` when `clearing` ends): `runs = findRuns(board)`;
   - `[low]` `[reject]` (blind) Test gaps: no shell-level 5-run bomb, cascade bomb hit, `forced-colors`, or `setItem`-only throw — the pure rules cover the first two, storage access is all in try/catch; adding tests for unlikely paths was not worth it.
   - `[low]` `[reject]` (blind) Cumulative target lets a big surplus pre-meet the next score goal — the spec chose a cumulative target; the red goal still has to be met; difficulty is a residual risk.
 
+### 2026-12-08 — Review pass (follow-up)
+- verdicts: 45 findings — high 0, medium 4, low 36, false 5, maybe-false 0
+- findings:
+  - `[low]` `[patch]` (edge-case) Ctrl/Meta/Alt with arrows, Space or Enter was `preventDefault`ed, blocking Back — `onKey` returns on modifiers first; tests added; Alt+Right and Ctrl+Right not prevented in Chrome.
+  - `[medium]` `[patch]` (edge-case) A button holding keyboard focus lets arrows move the board cursor, then Space/Enter clicks New game and wipes the run — an arrow that acts on the board now blurs the button; test added; checked in Chrome. Medium, not high: the button shows a focus ring and activating a focused button is standard.
+  - `[low]` `[reject]` (edge-case) Lost `pointerup` lets a hover swap — carried: needs a missed pointerup plus a hover of half a cell; the fix is an extra `buttons` guard.
+  - `[low]` `[reject]` (edge-case) Space deselects a gem the pointer still holds, then a move swaps it — needs a held button and Space on the same gem; the fix adds a guard.
+  - `[false]` `[reject]` (edge-case) A press next to the selected gem swaps at once, ignoring the drag direction — carried: that is the click-click rule the intent asks for (a drag does not start from a neighbour of the selection).
+  - `[low]` `[patch]` (edge-case) Board input left "Hint: …" or an old failure note in `#status`, so a repeat was not announced — `touch()` clears the note; test added; checked in Chrome.
+  - `[low]` `[reject]` (edge-case) A score surplus can meet the next target at the start — carried: the spec chose a cumulative target; the red goal still has to be met.
+  - `[low]` `[reject]` (edge-case) A tap landing as the level clears skips the banner — nothing is lost (new board, full moves, level note in `#status`); a lock needs new timer state.
+  - `[false]` `[reject]` (intent) The "key a non-adjacent gem" half of that matrix row cannot happen — with a gem selected, arrows swap, as the spec's Tasks say, so no keyboard input is lost.
+  - `[low]` `[reject]` (intent) The kept cell differs from the matrix text when the preferred cell is already special — that is the last pass's medium fix; the literal text would delete a special unfired, and the only other fix is a spec edit.
+  - `[low]` `[reject]` (intent) The red goal stays 12 from level 1 to 2 — matches the matrix (goal = 10 + 2n, n the cleared level); changing it is a spec edit.
+  - `[false]` `[reject]` (intent) Drag from a neighbour of the selected gem swaps with the selection — carried: the click-click rule, as above.
+  - `[low]` `[reject]` (intent) Stored `Infinity`, `-5` or `1.5` load as the best — only tampered storage; same one-line read as the other games; validating adds a guard.
+  - `[low]` `[patch]` (intent) Hint text stays after a tap, and a hint that appears while the selected gem is held survives the release — `touch()` clears the note and the deselecting `pointerup` calls it; tests added.
+  - `[medium]` `[patch]` (intent) A focused button takes Space/Enter after keyboard use — same fix as the focus row.
+  - `[low]` `[patch]` (intent) Drawing breakages pass the tests — drawing cases added; the motion part is carried below.
+  - `[false]` `[reject]` (intent) The map says every matrix row is covered but the keyboard half is not — every behaviour that can happen is tested.
+  - `[low]` `[defer]` (intent) `docs/CODEBASE_MAP.md` totals stale — carried: already a deferred item.
+  - `[low]` `[patch]` (verification-gap) Level clear on reds alone not pinned — case added.
+  - `[low]` `[patch]` (verification-gap) Coloured gem picked first, bomb second, untested — case added.
+  - `[low]` `[patch]` (verification-gap) Bomb swap with line gems on the board not pinned — exact-set case added.
+  - `[low]` `[patch]` (verification-gap) Specials in cascade steps not pinned — case added.
+  - `[low]` `[patch]` (verification-gap) Red special gems counting toward the goal not pinned — case added.
+  - `[low]` `[patch]` (verification-gap) Drag tested only downward — left, right and up added.
+  - `[low]` `[patch]` (verification-gap) Second-finger rejection not pinned — case added.
+  - `[low]` `[patch]` (verification-gap) Focused button keeping native Space/Enter not pinned — `preventDefault` count added.
+  - `[low]` `[patch]` (verification-gap) Held or modified N not pinned — cases added.
+  - `[low]` `[patch]` (verification-gap) Reset with a live selection or hint not pinned — case added.
+  - `[low]` `[patch]` (verification-gap) "Regenerate until a move exists" never exercised — `makeBoard` and `shuffle` cases added.
+  - `[low]` `[patch]` (verification-gap) Shapes, stripes, bomb, boxes and banner drawing unchecked — drawing cases added.
+  - `[low]` `[reject]` (verification-gap) Swap, clear and fall motion unchecked — carried: motion needs a person in a browser (frozen mid-phase frames were checked in Chrome this pass).
+  - `[low]` `[defer]` (verification-gap) Map calls the spec "built, not yet reviewed" — new deferred item.
+  - `[medium]` `[patch]` (blind) A focused New game button wipes the run — same fix as the focus row.
+  - `[low]` `[patch]` (blind) Browser shortcuts swallowed — same fix as the modifier row.
+  - `[low]` `[patch]` (blind) Old hint text stays and the next hint is silent — same fix as the status-note row.
+  - `[medium]` `[patch]` (blind) A successful move announced nothing to a screen reader — `settle()` writes score, moves left, red count and any combo to `#status`; tests added.
+  - `[false]` `[reject]` (blind) The level 1 goal is never told — `#hud` shows "Score 0 / 1000 · 30 moves · Red 0 / 12" from load and at game over.
+  - `[low]` `[patch]` (blind) Game over named only the N key — status and banner now say N or New game.
+  - `[low]` `[reject]` (blind) Stray input skips the level-cleared screen — same reason as the banner-tap row.
+  - `[low]` `[patch]` (blind) `#hud` wraps on 360-390 px phones and moves the board 10 px — confirmed in Chrome; two lines reserved, height cap 210px; re-measured, no move.
+  - `[low]` `[patch]` (blind) White stripes 1.59:1 on yellow — confirmed; stripes use the dark edge colour (4.9:1 or more on all six).
+  - `[low]` `[patch]` (blind) Bomb with a crossing line gem untested — covered by the exact-set case.
+  - `[low]` `[patch]` (blind) Selected-gem drag, `isPrimary` and moves-0-before-reshuffle unpinned — cases added.
+  - `[low]` `[patch]` (blind) Drawing untested — covered by the drawing cases; motion part carried.
+  - `[low]` `[defer]` (blind) Map says the spec is unreviewed — same deferred item.
+
 ## Auto Run Result
 
-- **Summary:** Gemswap is built: an original match-three game on an 8x8 canvas with six coloured shapes, click-click / drag / keyboard swaps, swap-back on no match, cascades scored 10 x gems x cascade number, line gems (4) and colour bombs (5+), 30-move levels with a cumulative target and a red-gem goal, reshuffle when stuck, a 5 s hint and a saved best under `gemswap-best`. The phases are `idle`, `swapping`, `clearing`, `falling`, `next` and `over`, all timed in `step(dt)`.
-- **Files changed:**
-  - `gemswap.html` -- the game.
-  - `tests/test-gemswap.mjs` -- node self-check for every I/O matrix row plus wiring, focus, announcements and the frame loop.
-  - `README.md` -- game table, play links, clone list, Gemswap controls section, test command.
-  - `CLAUDE.md` -- game count and lists, test list and command.
-  - `docs/CODEBASE_MAP.md` -- diagram nodes, tree, module section, test notes, gotchas, navigation, test command.
-  - `_bmad-output/implementation-artifacts/spec-gemswap-match-three.md` -- this spec.
-- **Review findings:** 24 — high 1, medium 6, low 15, false 2.
-  - Patched: 9 root causes, 14 rows (1 high, 3 medium entries, 5 low entries).
-  - Deferred: 2 low map-doc items.
-  - Rejected: 8 rows; the reasons are in the triage log.
-- **Follow-up review recommended:** true. A high (the focus trap) was patched. Its fix was checked only against a stub DOM. Browsers differ on whether a mouse click focuses a button (Safari does not), and the blur-on-hide path was never run in a real browser.
-- **Verification:** `node tests/test-gemswap.mjs` passes, and the loop over every `tests/test-*.mjs` passes after the patches. The implementer took headless Chrome screenshots of static frames and ran a 3,000-swap bot in Node with no crash or bad board.
+- **Summary:** Gemswap is built and has had two review passes: an original match-three game on an 8x8 canvas with six coloured shapes, click-click / drag / keyboard swaps, swap-back on no match, cascades scored 10 x gems x cascade number, line gems (4) and colour bombs (5+), 30-move levels with a cumulative target and a red-gem goal, reshuffle, a 5 s hint and a saved best under `gemswap-best`.
+- **Files changed in the follow-up pass:**
+  - `gemswap.html` -- modifier chords left to the browser; an arrow blurs a focused button; board input clears the old note; each settled move is announced; game-over text names New game; two-line `#hud`; dark line-gem stripes.
+  - `tests/test-gemswap.mjs` -- cases for the fixes and for the unpinned rules, input paths and drawing.
+  - `README.md`, `docs/CODEBASE_MAP.md` -- wording for the changes above.
+  - `_bmad-output/implementation-artifacts/spec-gemswap-match-three.md` -- this record.
+- **Review findings, follow-up pass:** 45 — high 0, medium 4, low 36, false 5.
+  - Patched: 28 rows, 19 entries (2 medium, 17 low).
+  - Deferred: 3 rows (one new item for the map's spec status line; the totals row was already deferred).
+  - Rejected: 14 rows:
+    - Lost `pointerup` hover swap (carried): the fix is an extra guard.
+    - Space on a gem the pointer holds: contrived; extra guard.
+    - A press next to the selection swaps (2 rows, carried): the click-click rule.
+    - Score surplus meets the next target (carried): the spec's cumulative target.
+    - A tap skips the level banner (2 rows): nothing is lost; needs timer state.
+    - Keyboard half of the non-adjacent row: it cannot happen.
+    - Kept cell vs matrix text: the literal text would delete a special unfired.
+    - Flat red goal at level 2: matches the matrix.
+    - Tampered best values: needs a guard.
+    - Map's "every row covered": true for every behaviour that can happen.
+    - Motion unchecked (carried): needs a person in a browser.
+    - Goal "never told": `#hud` shows it.
+- **First pass:** 24 findings; 1 high, 3 medium and 5 low entries patched, 2 low deferred, 8 rows rejected. Details in the triage log.
+- **Follow-up review recommended:** false. No high was found or patched in this pass.
+- **Verification:**
+  - `node tests/test-gemswap.mjs` and every `tests/test-*.mjs` (23 suites) pass after the patches. The implementer broke five of the fixes on purpose and each break failed the suite.
+  - Headless Chrome 158 with real mouse and key events: focus after New game and Next level (mouse and keyboard), arrow-then-Space with a focused button, modifier chords, click-click, drag, hint dismissal, frozen mid-swap / clear / fall / swap-back frames, stripes, and board position at 360x740, 390x844, 844x390 and 320x568. No page exceptions. Headless Chrome there slows rAF to about 1 per second after a few seconds on any canvas page (a bare static canvas and three other games too), so the script called `render()` itself.
 - **Residual risks:**
-  - Nobody has watched the animations in motion.
-  - Nobody has playtested the difficulty.
-  - The next-level rule reads `n` as the level just cleared, so level 2 keeps the red goal at 12.
-  - The map header and gotcha are stale (deferred).
+  - Nobody has watched the animations in motion or playtested the difficulty.
+  - Firefox, Safari, a screen reader and a real touch device were not run.
+  - Two rules a player might read differently: a new special moves one cell over when its cell already holds a special (the old one fires; the matrix names the swapped cell), and the red goal is 12 on both level 1 and level 2.
+  - The map's totals, spec status line and Gemswap gotcha are stale (deferred).
