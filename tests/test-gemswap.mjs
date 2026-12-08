@@ -20,7 +20,7 @@ assert.match(html, /<button id="next" hidden>Next level<\/button>/);
 assert.match(html, /:focus-visible \{ outline/);
 assert.match(html, /#game-container \{ width: min\(452px, 96vw, max\(220px, calc\(100vh - 210px\)\)\); width: min\(452px, 96vw, max\(220px, calc\(100dvh - 210px\)\)\);/);
 assert.match(html, /#hud \{ min-height: 40px; line-height: 20px;/); // two lines kept, so a wrap on a narrow phone doesn't move the board
-assert.match(html, /touch-action: none;/); // a touch drag swaps gems instead of scrolling the page
+assert.match(html, /\n        canvas \{[^}]*touch-action: none;[^}]*\}/); // in the canvas rule: a touch drag swaps gems instead of scrolling the page
 
 // ---- Stubs ----
 // one persistent element per id (every id must exist in the markup); the canvas context records calls
@@ -174,7 +174,7 @@ assert.deepEqual(clearSet(edit(base(), [[2, 4, gem(3, 'h')]]), [idx(2, 4)]), [16
 assert.deepEqual(clearSet(edit(base(), [[2, 4, gem(3, 'v')]]), [idx(2, 4)]), [4, 12, 20, 28, 36, 44, 52, 60]);
 assert.deepEqual(clearSet(edit(base(), [[2, 4, gem(3, 'h')], [2, 6, gem(5, 'v')]]), [idx(2, 4)]),
   sorted([16, 17, 18, 19, 20, 21, 22, 23, 6, 14, 30, 38, 46, 54, 62]));
-// bomb hit: colours 3-5 in base are 22 / 21 / 21; one 4 turned to 3 makes 3 clearly most common
+// bomb hit: base has 21 / 22 / 21 of colours 3 / 4 / 5; with a 5 turned red and a 4 turned bomb, 3 and 4 tie at 21 and the lower index, 3, wins
 const hit = edit(base(), [[2, 0, gem(0, 'h')], [2, 5, BOMB]]);
 const common = (b) => b.map((x, i) => (x && x.c === g.run(`commonColour(${JSON.stringify(b)})`) ? i : -1)).filter(i => i >= 0);
 assert.equal(g.run(`commonColour(${JSON.stringify(hit)})`), 3);
@@ -262,8 +262,8 @@ assert.deepEqual(g.json('board'), before);
 g.tap(2, 2);
 g.tap(4, 2);
 assert.deepEqual(g.json('[phase, sel]'), ['idle', idx(4, 2)]);
-g.tap(4, 3 + 2);
-assert.equal(g.run('sel'), idx(4, 5)); // same row, two apart
+g.tap(4, 5);
+assert.equal(g.run('sel'), idx(4, 5)); // same row, three apart
 g.tap(4, 5);
 assert.equal(g.run('sel'), null);
 g.tap(3, 3);
@@ -354,7 +354,7 @@ for (const go of ['Space', 'Enter', 'tap', 'next']) {
   queue = colours(0, 1, 2);
   g.settle();
   assert.deepEqual(g.json('[phase, score, reds]'), ['next', 1020, 12]);
-  assert.equal(g.status(), 'Level 1 cleared! Press Enter, click the board or Next level.');
+  assert.equal(g.status(), 'Level 1 cleared! Press Space, Enter, click the board or Next level.');
   assert.equal(g.els.next.hidden, false);
   g.key('ArrowLeft');
   assert.equal(g.run('phase'), 'next');
@@ -636,7 +636,7 @@ g.key('ArrowLeft', { metaKey: true, ...count });
 g.key('Enter', { ctrlKey: true, ...count });
 assert.equal(prevented, 0);
 g.key('ArrowRight', { repeat: true, ...count });
-assert.deepEqual([prevented, g.run('cur')], [1, 0]);
+assert.deepEqual([prevented, g.run('cur')], [1, 1]); // a held arrow is kept from scrolling and keeps moving the cursor
 // Space / Enter / NumpadEnter on a button are left to the button
 prevented = 0;
 for (const code of ['Space', 'Enter', 'NumpadEnter']) g.key(code, { target: g.document.getElementById('new'), ...count });
@@ -644,7 +644,7 @@ assert.equal(prevented, 0);
 // an arrow that acts on the board takes focus off a focused button
 g.els.new.focus();
 g.key('ArrowRight', { target: g.els.new });
-assert.deepEqual([g.focused.el, g.run('cur')], [null, 1]);
+assert.deepEqual([g.focused.el, g.run('cur')], [null, 2]);
 // KeyN held or with a modifier doesn't reset
 g.run('score = 500');
 for (const o of [{ repeat: true }, { ctrlKey: true }, { metaKey: true }, { altKey: true }]) g.key('KeyN', o);
@@ -784,6 +784,97 @@ g.put(three(), 'cur = 9; sel = 20');
 const boxes = drawn('render()').filter(x => x.k === 'strokeRect').map(x => [x.pen.strokeStyle, ...x.a]);
 assert.deepEqual(boxes, [['#ff9f1c', 59, 59, 50, 50], ['#ffffff', 225.5, 113.5, 53, 53]]);
 const banner = drawn("phase = 'next'; render()").filter(x => x.k === 'fillText').map(x => x.a[0]);
-assert.deepEqual(banner, ['Level 1 cleared', 'Score 0', 'Enter or click for the next level']);
+assert.deepEqual(banner, ['Level 1 cleared', 'Score 0', 'Space, Enter or click for the next level']);
+
+// ---- Review cases, round 3 ----
+// the labelled N on any layout: e.key 'n' / 'N' resets whatever e.code is; a held one doesn't
+g = game();
+g.put(three());
+for (const [code, key] of [['KeyB', 'n'], ['KeyL', 'N']]) {
+  g.run('score = 500');
+  g.key(code, { key });
+  assert.equal(g.run('score'), 0, `${code} as ${key}`);
+}
+g.run('score = 500');
+g.key('KeyB', { key: 'n', repeat: true });
+assert.equal(g.run('score'), 500);
+
+// an arrow into the wall keeps #status, the hint and its clock
+g = game();
+g.put(three());
+g.step(5000);
+const hinted = g.status();
+g.key('ArrowLeft');
+g.key('ArrowUp');
+assert.deepEqual([g.status(), !!g.json('hint'), g.run('idleMs'), g.run('cur')], [hinted, true, 5000, 0]);
+
+// an arrow during a swap still takes focus off a focused button, and does nothing else
+g = game();
+g.put(three());
+g.tap(6, 2);
+g.tap(7, 2);
+g.document.getElementById('new').focus();
+g.key('ArrowRight', { target: g.els.new });
+assert.deepEqual([g.focused.el, g.run('phase'), g.run('cur')], [null, 'swapping', 58]);
+
+// after a keyboard swap the cursor is on the moved-to cell
+g = game();
+g.put(three());
+g.run('cur = 50');
+g.key('Space');
+g.key('ArrowDown');
+assert.deepEqual(g.json('[phase, swap.a, swap.b, cur]'), ['swapping', 50, 58, 58]);
+
+// a tap moves the cursor, so Space acts on the tapped gem, never swapping it with the old cursor cell; New game and N put it back at 0
+g = game();
+g.put(three());
+g.tap(0, 1);
+assert.deepEqual(g.json('[cur, sel]'), [1, 1]);
+g.key('Space');
+assert.deepEqual(g.json('[phase, sel, cur]'), ['idle', null, 1]);
+g.tap(3, 3);
+g.tap(3, 3); // deselected on release
+g.key('Space');
+assert.deepEqual(g.json('[phase, sel, cur]'), ['idle', 27, 27]);
+g.click('new');
+assert.equal(g.run('cur'), 0);
+g.tap(3, 3);
+g.key('KeyN');
+assert.equal(g.run('cur'), 0);
+
+// mid-phase drawing: the slide back, the clear shrink, the eased fall, the hint pulse
+const redArcs = () => drawn('render()').filter(x => x.k === 'arc' && x.pen.fillStyle === '#e5484d').map(x => x.a.slice(0, 3));
+g = game();
+g.put(three());
+g.tap(7, 0);
+g.tap(6, 0); // the red at (7, 0) up into row 6 makes no line
+assert.equal(g.json('swap.valid'), false);
+g.step(150);
+g.step(75); // halfway back: between rows 6 and 7
+assert.deepEqual(redArcs().filter(([x]) => x === 28), [[28, 6.5 * 56 + 28, 20]]);
+g.step(45); // 80% of the way back
+const [[, yBack]] = redArcs().filter(([x]) => x === 28);
+assert.ok(Math.abs(yBack - (6.8 * 56 + 28)) < 1e-9, `back-leg y ${yBack}`);
+g = game();
+g.put(three());
+g.tap(6, 2);
+g.tap(7, 2);
+g.step(150);
+g.step(100); // halfway through clearing: the three reds at half size
+assert.deepEqual(redArcs(), [[28, 420, 10], [84, 420, 10], [140, 420, 10]]);
+queue = colours(0, 1, 2);
+g.step(100);
+g.step(125); // halfway through the fall: the new red at (0, 0), from row -1, has eased a quarter of the way (linear would be half)
+assert.deepEqual(redArcs(), [[28, -0.75 * 56 + 28, 20]]);
+g = game();
+g.put(three());
+g.step(5000);
+const rings = () => drawn('render()').filter(x => x.k === 'arc' && x.pen.strokeStyle === '#7ee0ff').map(x => x.a[2]);
+const ringsA = rings();
+g.step(100);
+const ringsB = rings();
+assert.deepEqual([ringsA.length, ringsB.length], [2, 2]);
+assert.notEqual(ringsA[0], ringsB[0], 'the hint ring pulses');
+assert.ok([...ringsA, ...ringsB].every(r => r >= 22 && r <= 26));
 
 console.log('all gemswap tests passed');

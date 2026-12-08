@@ -31,6 +31,13 @@ deferred:
     location: >-
       docs/CODEBASE_MAP.md:222
     severity: low
+  - summary: >-
+      Gemswap tweens (swap slide, clear shrink, fall) and the pulsing hint ring ignore prefers-reduced-motion; no canvas game in this repo honours it either.
+    evidence: |-
+      Blind review, third pass. Only the DOM games Letterlock, Pairflip and Twofold read prefers-reduced-motion, through CSS; the canvas games do not. A reduced-motion path needs a zero-duration branch, because step() returns early on a zero phase length and would freeze the state machine, so the fix is not a one-line change. A project-wide decision for the canvas games, so it is deferred rather than patched here.
+    location: >-
+      gemswap.html (step, render, hint ring)
+    severity: medium
 ---
 
 <intent-contract>
@@ -196,37 +203,65 @@ Resolving a move (inside `step` when `clearing` ends): `runs = findRuns(board)`;
   - `[low]` `[patch]` (blind) Drawing untested — covered by the drawing cases; motion part carried.
   - `[low]` `[defer]` (blind) Map says the spec is unreviewed — same deferred item.
 
+### 2026-12-08 — Review pass (follow-up 3)
+- verdicts: 35 findings — high 0, medium 5, low 28, false 2, maybe-false 0
+- findings:
+  - `[low]` `[reject]` Best not saved on N or New game — the spec's Always saves the best at game over, as CLAUDE.md does for every game; an abandoned run is not a finished game in any sibling; a save on reset reverses the spec.
+  - `[low]` `[reject]` Status line and keys fall below the fold on a 390 px-tall landscape phone — the board is already at its 220 px floor, so a bigger reserve changes nothing; a lower floor shrinks cells below a tappable size; Dropfour has the same board-only cap; the page scrolls.
+  - `[low]` `[reject]` HUD wraps to three lines on a 220 px board at level 10 and up, moving the board once — rare (smallest board, late level); the fix trades HUD text or a permanent blank line.
+  - `[low]` `[reject]` Banner text is small on a 220 px board — the same information is in `#status` at 16 px.
+  - `[low]` `[patch]` Held arrow moves the cursor once — `if (e.repeat) return;` ran before the arrow branch; patched: repeats pass for arrows only, Space, Enter and N still act once; test added.
+  - `[low]` `[patch]` Cursor stays on the origin after a keyboard swap while a mouse swap leaves it on the second gem — patched: `cur = j` after the swap; test added. The bundled claim that a selection cannot move by keys is the spec's keyboard rule (README table) — rejected.
+  - `[low]` `[patch]` A press into a wall empties `#status` and restarts the hint clock — `touch()` ran before the `j < 0` return; patched: `touch()` moved after it; test added.
+  - `[low]` `[patch]` A focused `#new` keeps focus when an arrow is pressed during a swap, so Space clicks it — the blur sat in the idle-only branch; patched: any arrow blurs a focused BUTTON, board action stays idle-only; test added. Reachable only by Tab during an animation.
+  - `[low]` `[patch]` Level-cleared text omits Space, which also advances — patched the settle note and banner to name Space, matching the spec's Enter/Space wording; tests updated.
+  - `[low]` `[patch]` README says each further line raises the multiplier, but the code raises it once per refill round, so lines in one round share it — patched README wording to "each further round of falls that makes a line raises the multiplier"; code kept, it matches "cascade".
+  - `[medium]` `[defer]` No reduced-motion path for the tweens and the pulsing hint ring — the canvas games do not honour prefers-reduced-motion either (only the DOM games Letterlock, Pairflip and Twofold do); a project-wide decision; deferred with severity medium (new item in frontmatter).
+  - `[low]` `[patch]` Canvas ignores devicePixelRatio, and the limit is not marked in code — patched: `shortcut:` comment above `const canvas`.
+  - `[low]` `[defer]` `[carried]` Map totals stale (76 tracked, now 79) — same claim as the first-pass deferred item; carried.
+  - `[low]` `[defer]` `[carried]` Map says the spec is unreviewed — same claim as the second-pass deferred item; carried.
+  - `[low]` `[reject]` Spec status shown in three states — the status is this run's workflow state, set to `done` at finalize and committed; the spec sits outside the review diff by design.
+  - `[low]` `[defer]` `[carried]` Gemswap map gotcha is thinner than its siblings — same claim as the first-pass deferred item; carried.
+  - `[low]` `[patch]` Bomb-hit test comment calls colour 3 "clearly most common" on a tie, and "two apart" for a three-apart move — comment-only patch. The majority-path gap in the report is refuted: a count-ignoring `commonColour` already fails the suite; the tie path is what the test pins.
+  - `[low]` `[reject]` No random-play invariant test — no defect found; 27.5k fuzzed moves held every invariant; a new seeded suite beyond the matrix is more than a correction.
+  - `[low]` `[patch]` Phase durations written twice — patched: one `DUR` table used by `step()` and `render()`; no behaviour change.
+  - `[low]` `[reject]` `[carried]` Target is a running total and the surplus carries over — same claim as the first-pass rejected row; the spec chose a cumulative target and the red goal still applies.
+  - `[medium]` `[patch]` N resets only on `e.code` `KeyN`, so on Dvorak or Colemak the labelled N does nothing and another key resets the run — patched: also reset on `e.key` `n` / `N`, as CLAUDE.md allows for a letter key (Boxpush does the same for Z and R); test added.
+  - `[low]` `[reject]` NumLock-off numpad arrows send `Numpad8` and do nothing — rare (a separate numpad with NumLock off); the main arrow keys work; the fix changes the arrow key rule and needs a new test.
+  - `[low]` `[reject]` `[carried]` A lost `pointerup` lets a hover swap — same claim as the second-pass rejected row; the fix is an extra guard.
+  - `[low]` `[reject]` `[carried]` Tampered storage (`Infinity`) loads as the best — same claim as the second-pass rejected row; only tampered storage.
+  - `[medium]` `[patch]` Animation terms unasserted (swap-back slide, clear shrink, fall ease, hint pulse) — dropping the clear shrink passes the suite (checked); patched: mid-phase draw asserts for the back leg, the clear, the fall and two ring radii.
+  - `[medium]` `[patch]` Cursor not asserted after a tap or New game — dropping `cur = i` in `pick()` passes the suite (checked); the harm: Space after a tap can swap the tapped gem with the stale cursor neighbour; patched: asserts added.
+  - `[low]` `[patch]` `touch-action` pinned by a regex that matches anywhere in the page — patched: the regex matches only inside the canvas rule; moving the declaration to `#hud` now fails (checked).
+  - `[low]` `[defer]` `[carried]` Map totals stale — same claim as the first-pass deferred item; carried.
+  - `[low]` `[defer]` `[carried]` Map says the spec is unreviewed — same claim as the second-pass deferred item; carried.
+  - `[false]` `[reject]` Swapped bomb does not re-fire — the matrix's "Bomb swap" row names exactly this outcome (clears the bomb and every gem of colour X); the "caught in a line clear" row covers other bombs; pinned by a test.
+  - `[medium]` `[patch]` `[carried]` A special at the kept cell fires and the next cell is kept, while the matrix text names the swapped cell — same claim as the first-pass patched row; not patched again. The matrix sits inside the intent-contract, which may not be edited; residual risk, reported.
+  - `[false]` `[reject]` Pointer filtering applies only to `pointerdown` — `pointermove`, `pointerup` and `pointercancel` act only while a drag that began on the canvas is live, so the outcome matches the literal wording.
+  - `[low]` `[reject]` The review diff omits the spec, and the working-tree status differs from the committed one — the spec is outside the review diff by design; the status is this run's state.
+  - `[low]` `[defer]` `[carried]` 76 tracked files in the map — same claim as the first-pass deferred item; carried.
+  - `[low]` `[reject]` Browser-only expectations (real focus, real events, rAF timing, pixels, touch) have no executable check at their own surface — the parts the harness can see are covered by the animation and touch-action rows; the rest is a residual risk the node harness cannot reach.
+
 ## Auto Run Result
 
-- **Summary:** Gemswap is built and has had two review passes: an original match-three game on an 8x8 canvas with six coloured shapes, click-click / drag / keyboard swaps, swap-back on no match, cascades scored 10 x gems x cascade number, line gems (4) and colour bombs (5+), 30-move levels with a cumulative target and a red-gem goal, reshuffle, a 5 s hint and a saved best under `gemswap-best`.
-- **Files changed in the follow-up pass:**
-  - `gemswap.html` -- modifier chords left to the browser; an arrow blurs a focused button; board input clears the old note; each settled move is announced; game-over text names New game; two-line `#hud`; dark line-gem stripes.
-  - `tests/test-gemswap.mjs` -- cases for the fixes and for the unpinned rules, input paths and drawing.
-  - `README.md`, `docs/CODEBASE_MAP.md` -- wording for the changes above.
+- **Summary:** Gemswap is built and has had three review passes: an original match-three game on an 8x8 canvas with six coloured shapes, click-click / drag / keyboard swaps, swap-back on no match, cascades scored 10 x gems x cascade number, line gems (4) and colour bombs (5+), 30-move levels with a cumulative target and a red-gem goal, reshuffle, a 5 s hint and a saved best under `gemswap-best`. The third pass fixed the N key on other layouts, the held-arrow, wall-press, focus and cursor paths, the level-cleared text and the README wording, and added the tests that pinned those gaps.
+- **Files changed in the third pass:**
+  - `gemswap.html` -- `e.key` N; held arrows move the cursor; a wall press keeps the note and hint; any arrow blurs a focused button; the cursor follows a keyboard swap; Space named in the level-cleared text; one `DUR` table; a `shortcut:` comment above the canvas.
+  - `tests/test-gemswap.mjs` -- mid-phase drawing, cursor and focus cases, N on other codes, the wall press, held arrows; the touch-action pin sits inside the canvas rule; comment fixes.
+  - `README.md` -- the arrow and N rows; the multiplier sentence.
+  - `docs/CODEBASE_MAP.md` -- the Input row, the test notes, the N key in the `e.key` list.
   - `_bmad-output/implementation-artifacts/spec-gemswap-match-three.md` -- this record.
-- **Review findings, follow-up pass:** 45 — high 0, medium 4, low 36, false 5.
-  - Patched: 28 rows, 19 entries (2 medium, 17 low).
-  - Deferred: 3 rows (one new item for the map's spec status line; the totals row was already deferred).
-  - Rejected: 14 rows:
-    - Lost `pointerup` hover swap (carried): the fix is an extra guard.
-    - Space on a gem the pointer holds: contrived; extra guard.
-    - A press next to the selection swaps (2 rows, carried): the click-click rule.
-    - Score surplus meets the next target (carried): the spec's cumulative target.
-    - A tap skips the level banner (2 rows): nothing is lost; needs timer state.
-    - Keyboard half of the non-adjacent row: it cannot happen.
-    - Kept cell vs matrix text: the literal text would delete a special unfired.
-    - Flat red goal at level 2: matches the matrix.
-    - Tampered best values: needs a guard.
-    - Map's "every row covered": true for every behaviour that can happen.
-    - Motion unchecked (carried): needs a person in a browser.
-    - Goal "never told": `#hud` shows it.
-- **First pass:** 24 findings; 1 high, 3 medium and 5 low entries patched, 2 low deferred, 8 rows rejected. Details in the triage log.
+- **Review findings, third pass:** 35 — high 0, medium 5, low 28, false 2.
+  - Patched: 13 rows, one per patch item; one carried patch from the first pass was not patched again.
+  - Deferred: 1 new item (reduced motion, medium); 6 carried rows.
+  - Rejected: 14 rows (2 of them false), with reasons in the triage log.
 - **Follow-up review recommended:** false. No high was found or patched in this pass.
 - **Verification:**
-  - `node tests/test-gemswap.mjs` and every `tests/test-*.mjs` (23 suites) pass after the patches. The implementer broke five of the fixes on purpose and each break failed the suite.
-  - Headless Chrome 158 with real mouse and key events: focus after New game and Next level (mouse and keyboard), arrow-then-Space with a focused button, modifier chords, click-click, drag, hint dismissal, frozen mid-swap / clear / fall / swap-back frames, stripes, and board position at 360x740, 390x844, 844x390 and 320x568. No page exceptions. Headless Chrome there slows rAF to about 1 per second after a few seconds on any canvas page (a bare static canvas and three other games too), so the script called `render()` itself.
+  - `node tests/test-gemswap.mjs` and all 23 `tests/test-*.mjs` pass after the patches.
+  - Eight mutants that re-introduce fixed or unpinned behaviour each fail the suite; the unmutated file passes.
+  - Headless Chrome 158 with real mouse and key events: focus after New game and Next level, arrows with a focused button then Space, modifier chords reaching the browser, a tap clearing the hint text. No page exceptions.
 - **Residual risks:**
-  - Nobody has watched the animations in motion or playtested the difficulty.
-  - Firefox, Safari, a screen reader and a real touch device were not run.
-  - Two rules a player might read differently: a new special moves one cell over when its cell already holds a special (the old one fires; the matrix names the swapped cell), and the red goal is 12 on both level 1 and level 2.
-  - The map's totals, spec status line and Gemswap gotcha are stale (deferred).
+  - Reduced motion is not honoured (deferred; the canvas games in this repo don't honour it either).
+  - A special at the kept cell fires and the next cell is kept, while the matrix text names the swapped cell (carried from the first pass; the matrix sits inside the intent-contract).
+  - No person has watched the animations, tried real touch, or checked focus in other browsers or with a screen reader; difficulty is unplaytested.
+  - NumLock-off numpad arrows do nothing (rejected as rare).

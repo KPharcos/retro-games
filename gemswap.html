@@ -60,6 +60,7 @@
 <script>
 const N = 8, COLOURS = 6, MOVES = 30;
 const SWAP_MS = 150, CLEAR_MS = 200, FALL_MS = 250, HINT_MS = 5000;
+const DUR = { swapping: SWAP_MS, clearing: CLEAR_MS, falling: FALL_MS }; // the animating phases
 const BEST_KEY = 'gemswap-best';
 const START = 'Click two neighbouring gems or drag one to swap them and line up 3. Keys: arrows move, Space selects, then an arrow swaps.';
 
@@ -256,7 +257,7 @@ function settle() {
   note = `${cascade > 1 ? `Combo x${cascade}! ` : ''}Score ${score}. ${moves} move${moves === 1 ? '' : 's'} left, red ${reds} of ${goal}.`; // #hud is not live
   if (score >= target && reds >= goal) {
     phase = 'next';
-    note = `Level ${level} cleared! Press Enter, click the board or Next level.`;
+    note = `Level ${level} cleared! Press Space, Enter, click the board or Next level.`;
   } else if (moves === 0) {
     phase = 'over';
     try { best = Math.max(best, Number(localStorage.getItem(BEST_KEY)) || 0); } catch {} // another tab may have raised it since load
@@ -280,7 +281,7 @@ function step(dt) {
     }
     return;
   }
-  const dur = { swapping: SWAP_MS, clearing: CLEAR_MS, falling: FALL_MS }[phase];
+  const dur = DUR[phase];
   if (!dur) return;
   t += dt;
   if (t < dur) return;
@@ -322,19 +323,21 @@ function onKey(e) {
   const select = (e.code === 'Space' || e.code === 'Enter' || e.code === 'NumpadEnter') && e.target?.tagName !== 'BUTTON'; // a focused button keeps its own Space / Enter
   if (e.ctrlKey || e.metaKey || e.altKey) return; // browser shortcuts such as Alt+Left stay the browser's
   if (dir || select) e.preventDefault(); // no page scroll, even on a held key
-  if (e.repeat) return;
-  if (e.code === 'KeyN') { reset(); return; }
+  if (e.repeat && !dir) return; // a held arrow keeps moving the cursor; held Space, Enter and N act once
+  if (e.code === 'KeyN' || e.key === 'n' || e.key === 'N') { reset(); return; } // e.key too: the labelled N on any layout
   if (select) {
     const was = sel;
     pick(cur);
     if (phase === 'idle' && sel !== was) note = `${describe(cur)}, ${sel === null ? 'deselected' : 'selected'}`;
-  } else if (dir && phase === 'idle') {
-    if (e.target?.tagName === 'BUTTON') e.target.blur(); // else the next Space / Enter would click the focused button
-    touch();
+  } else if (dir) {
+    if (e.target?.tagName === 'BUTTON') e.target.blur(); // in any phase: else the next Space / Enter would click the focused button
+    if (phase !== 'idle') return;
     const j = neighbour(sel ?? cur, ...dir);
-    if (j < 0) return;
+    if (j < 0) return; // into the wall: nothing changes, not even the hint
+    touch();
     if (sel !== null) trySwap(sel, j);
-    else { cur = j; note = describe(cur); }
+    else note = describe(j);
+    cur = j; // after a swap the cursor follows the moved gem, as a click-click swap does
   }
 }
 
@@ -347,6 +350,7 @@ const gemName = (g) => (g.k === 'b' ? 'colour bomb' : g.k ? `${NAMES[g.c]} line 
 const describe = (i) => `Row ${row(i) + 1}, column ${col(i) + 1}: ${gemName(board[i])}`; // for screen readers, through #status
 
 const $ = (id) => document.getElementById(id);
+// shortcut: 448 px backing store ignores devicePixelRatio, so it blurs on high-DPI phones; upgrade if that looks soft
 const canvas = $('board'), ctx = canvas.getContext('2d');
 
 function setText(id, v) { const el = $(id); if (el.textContent !== v) el.textContent = v; }
@@ -408,7 +412,7 @@ function render() {
     ctx.fillStyle = (row(i) + col(i)) % 2 ? COL.dark : COL.light;
     ctx.fillRect(col(i) * CELL, row(i) * CELL, CELL, CELL);
   }
-  const dur = { swapping: SWAP_MS, clearing: CLEAR_MS, falling: FALL_MS }[phase];
+  const dur = DUR[phase];
   const q = dur ? Math.min(1, t / dur) : 1;
   board.forEach((g, i) => {
     if (!g) return;
@@ -442,7 +446,7 @@ function render() {
     ctx.fillText(phase === 'next' ? `Level ${level} cleared` : 'Out of moves', W / 2, W / 2 - 30);
     ctx.font = '18px Arial';
     ctx.fillText(`Score ${score}`, W / 2, W / 2 + 6);
-    ctx.fillText(phase === 'next' ? 'Enter or click for the next level' : `Best ${best} · N or New game`, W / 2, W / 2 + 36);
+    ctx.fillText(phase === 'next' ? 'Space, Enter or click for the next level' : `Best ${best} · N or New game`, W / 2, W / 2 + 36);
   }
 
   setText('hud', `Level ${level} · Score ${score} / ${target} · ${moves} move${moves === 1 ? '' : 's'} · Red ${reds} / ${goal}`);
