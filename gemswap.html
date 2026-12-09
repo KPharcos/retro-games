@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gemswap</title>
+    <style>
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            background-color: #151a21;
+            color: #e6e9ef;
+            font-family: Arial, sans-serif;
+            user-select: none;
+        }
+        #game-container { width: min(452px, 96vw, max(220px, calc(100vh - 210px))); width: min(452px, 96vw, max(220px, calc(100dvh - 210px))); padding: 12px 0; } /* height cap: whole board on screen on landscape phones; dvh, where supported, leaves out the area behind mobile toolbars */
+        h1 { margin: 0 0 10px; font-size: 28px; letter-spacing: 2px; color: #ff9f1c; }
+        .buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+        button { font: inherit; cursor: pointer; }
+        .buttons button {
+            font-size: 14px; color: #151a21; background: #f1ece0;
+            border: 0; border-radius: 6px; padding: 6px 14px;
+        }
+        button:focus-visible { outline: 3px solid #ff9f1c; outline-offset: 2px; }
+        @media (forced-colors: active) {
+            .buttons button { border: 1px solid ButtonText; }
+            button:focus-visible { outline-color: CanvasText; }
+        }
+        #hud { min-height: 40px; line-height: 20px; margin-bottom: 6px; font-size: 16px; } /* two lines kept: on narrow phones it wraps as the numbers grow, and the board must not jump */
+        canvas {
+            display: block;
+            width: 100%;
+            height: auto;
+            box-sizing: border-box;
+            border: 2px solid #4a4f45;
+            background-color: #151a21;
+            touch-action: none;
+            cursor: pointer;
+        }
+        #status { min-height: 60px; line-height: 20px; margin-top: 8px; font-size: 16px; } /* three lines kept, so a wrap doesn't re-centre the page */
+        #keys { font-size: 14px; color: #a9b0bc; }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <h1>Gemswap</h1>
+        <div class="buttons">
+            <button id="new">New game</button>
+            <button id="next" hidden>Next level</button>
+        </div>
+        <div id="hud"></div>
+        <canvas id="board" width="448" height="448" role="img" aria-label="Board of 8 by 8 gems: red circles, orange squares, yellow diamonds, green triangles, blue hexagons and purple stars. Striped gems clear their row or column, a white disc clears a colour. The status line names each event"></canvas>
+        <div id="status" aria-live="polite"></div>
+        <div id="keys">Click two neighbouring gems or drag one · Arrows: move the cursor · Space / Enter: select, then an arrow swaps · N: new game</div>
+    </div>
+
+<script>
+const N = 8, COLOURS = 6, MOVES = 30;
+const SWAP_MS = 150, CLEAR_MS = 200, FALL_MS = 250, HINT_MS = 5000;
+const DUR = { swapping: SWAP_MS, clearing: CLEAR_MS, falling: FALL_MS }; // the animating phases
+const BEST_KEY = 'gemswap-best';
+const START = 'Click two neighbouring gems or drag one to swap them and line up 3. Keys: arrows move, Space selects, then an arrow swaps.';
+
+// ---- pure rules: a board is 64 cells, index r*8+c, row 0 on top; a cell is null or a gem { c, k }:
+// c colour 0-5 (-1 for a bomb), k '' plain, 'h' row-clearer, 'v' column-clearer, 'b' bomb.
+// Nothing here touches the DOM or state; randomness comes in as `rand`; no input is mutated ----
+const row = (i) => Math.floor(i / N), col = (i) => i % N;
+const adjacent = (a, b) => Math.abs(row(a) - row(b)) + Math.abs(col(a) - col(b)) === 1;
+const isBomb = (g) => !!g && g.k === 'b';
+
+function neighbour(i, dr, dc) {
+  const r = row(i) + dr, c = col(i) + dc;
+  return r >= 0 && r < N && c >= 0 && c < N ? r * N + c : -1;
+}
+
+function swapCells(board, a, b) {
+  const s = board.slice();
+  [s[a], s[b]] = [s[b], s[a]];
+  return s;
+}
+
+// every straight run of 3+ same-coloured gems: { dir: 'h' | 'v', c, cells } with cells left to right / top to bottom
+function findRuns(board) {
+  const runs = [];
+  for (const dir of ['h', 'v']) for (let a = 0; a < N; a++) {
+    const at = (x) => (dir === 'h' ? a * N + x : x * N + a);
+    let start = 0;
+    for (let x = 1; x <= N; x++) {
+      const g0 = board[at(start)], g = x < N ? board[at(x)] : null;
+      if (g && g0 && g.c === g0.c) continue;
+      if (x - start >= 3 && g0 && g0.c >= 0) runs.push({ dir, c: g0.c, cells: Array.from({ length: x - start }, (_, k) => at(start + k)) });
+      start = x;
+    }
+  }
+  return runs;
+}
+
+// first valid swap [a, b], scanning row-major and trying right then down; a bomb makes any swap valid
+function findMove(board) {
+  for (let i = 0; i < N * N; i++) for (const j of [neighbour(i, 0, 1), neighbour(i, 1, 0)]) {
+    if (j < 0 || !board[i] || !board[j]) continue;
+    if (isBomb(board[i]) || isBomb(board[j]) || findRuns(swapCells(board, i, j)).length) return [i, j];
+  }
+  return null;
+}
+
+// most common colour on the board, the lowest index on a tie
+function commonColour(board) {
+  const n = Array(COLOURS).fill(0);
+  for (const g of board) if (g && g.c >= 0) n[g.c]++;
+  return n.indexOf(Math.max(...n));
+}
+
+// the cells cleared when `cells` clear: line gems pull in their row or column, a bomb the most common colour, chaining;
+// cells in `keep` are never taken
+function clearSet(board, cells, keep = []) {
+  const set = new Set(), todo = [...cells];
+  while (todo.length) {
+    const i = todo.pop();
+    if (set.has(i) || keep.includes(i) || !board[i]) continue;
+    set.add(i);
+    const k = board[i].k;
+    if (k === 'h') for (let x = 0; x < N; x++) todo.push(row(i) * N + x);
+    else if (k === 'v') for (let y = 0; y < N; y++) todo.push(y * N + col(i));
+    else if (k === 'b') { const top = commonColour(board); board.forEach((g, j) => { if (g && g.c === top) todo.push(j); }); }
+  }
+  return set;
+}
+
+// what the runs on `board` do: { set, made } where made lists [cell, special] for runs of 4 (line gem) and 5+ (bomb);
+// the kept cell is a swapped cell in the run, else the run's second cell, moving on to the next free one if taken or already special
+function resolve(board, swapped = []) {
+  const runs = findRuns(board), made = new Map();
+  for (const { dir, c, cells } of runs) {
+    if (cells.length < 4) continue;
+    const s = cells.findIndex(i => swapped.includes(i));
+    for (let k = 0; k < cells.length; k++) {
+      const i = cells[((s >= 0 ? s : 1) + k) % cells.length];
+      if (made.has(i) || board[i].k) continue; // a gem that is already special stays in the clear and fires
+      made.set(i, cells.length >= 5 ? { c: -1, k: 'b' } : { c, k: dir });
+      break;
+    }
+  }
+  return { set: clearSet(board, runs.flatMap(r => r.cells), [...made.keys()]), made: [...made] };
+}
+
+// a bomb swapped with a gem (board already swapped): bomb + bomb clears all, else the bomb and every gem of the other's colour
+function bombClear(board, a, b) {
+  if (isBomb(board[a]) && isBomb(board[b])) return { set: new Set(board.keys()), made: [] };
+  const bomb = isBomb(board[a]) ? a : b, colour = board[bomb === a ? b : a].c;
+  const set = clearSet(board, [...board.keys()].filter(i => board[i]?.c === colour), [bomb]);
+  set.add(bomb);
+  return { set, made: [] };
+}
+
+// gravity and refill: gems keep their order in each column; from[i] is the row the gem now at i starts from
+// (negative for new gems, which start above the board)
+function collapse(board, rand) {
+  const out = Array(N * N).fill(null), from = Array(N * N).fill(0);
+  for (let c = 0; c < N; c++) {
+    let r = N - 1;
+    for (let y = N - 1; y >= 0; y--) if (board[y * N + c]) { out[r * N + c] = board[y * N + c]; from[r * N + c] = y; r--; }
+    for (let k = 1; r >= 0; r--, k++) { out[r * N + c] = { c: Math.floor(rand() * COLOURS), k: '' }; from[r * N + c] = -k; }
+  }
+  return { board: out, from };
+}
+
+// a board of plain gems with no run and at least one valid swap
+function makeBoard(rand) {
+  for (;;) {
+    const b = [];
+    for (let i = 0; i < N * N; i++) {
+      const no = [];
+      if (col(i) >= 2 && b[i - 1].c === b[i - 2].c) no.push(b[i - 1].c);
+      if (row(i) >= 2 && b[i - N].c === b[i - 2 * N].c) no.push(b[i - N].c);
+      const ok = [...Array(COLOURS).keys()].filter(x => !no.includes(x));
+      b.push({ c: ok[Math.floor(rand() * ok.length)], k: '' });
+    }
+    if (findMove(b)) return b;
+  }
+}
+
+// the same gems in a new order with no run and a valid swap; a fresh board after 100 failed tries
+function shuffle(board, rand) {
+  for (let n = 0; n < 100; n++) {
+    const b = board.slice();
+    for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; }
+    if (!findRuns(b).length && findMove(b)) return b;
+  }
+  return makeBoard(rand);
+}
+
+// ---- game shell ----
+// phase: idle, swapping, clearing, falling, next (level cleared, waiting), over; t: ms into the current phase
+let board, phase, t, swap, pending, from, cascade, sel, cur, hint, idleMs, drag;
+let level, score, target, reds, goal, moves, note;
+let best = 0;
+try { best = Number(localStorage.getItem(BEST_KEY)) || 0; } catch {} // blocked or missing storage: best stays 0
+
+function startLevel() {
+  board = makeBoard(Math.random);
+  phase = 'idle';
+  t = idleMs = reds = cascade = 0;
+  swap = pending = from = sel = hint = drag = null;
+  moves = MOVES;
+}
+
+function reset() {
+  startLevel();
+  cur = 0;
+  level = 1;
+  score = 0;
+  target = 1000;
+  goal = 12;
+  note = START;
+}
+
+function nextLevel() {
+  if (phase !== 'next') return;
+  target += 800 + 200 * level; // level is still the one just cleared here
+  goal = 10 + 2 * level;
+  level++;
+  startLevel();
+  note = `Level ${level}: reach ${target} points and clear ${goal} red gems in ${MOVES} moves.`;
+}
+
+function touch() { hint = null; idleMs = 0; note = ''; } // board input clears the hint (ring and text) and restarts its clock, so the same note can be announced again
+
+function trySwap(a, b) {
+  if (phase !== 'idle' || !adjacent(a, b)) return;
+  touch();
+  sel = drag = null; // a live drag must not swap a stale cell later
+  const valid = isBomb(board[a]) || isBomb(board[b]) || findRuns(swapCells(board, a, b)).length > 0;
+  swap = { a, b, valid, back: false };
+  phase = 'swapping';
+  t = 0;
+  if (!valid) note = 'No line there, so the gems swap back.';
+}
+
+// click-click: select, deselect, swap with a neighbour, or move the selection to a gem further away
+function pick(i) {
+  if (phase === 'next') return nextLevel();
+  if (phase !== 'idle') return;
+  touch();
+  cur = i;
+  if (sel === null || sel === i) sel = sel === i ? null : i;
+  else if (adjacent(sel, i)) trySwap(sel, i);
+  else sel = i;
+}
+
+function settle() {
+  phase = 'idle';
+  idleMs = 0;
+  note = `${cascade > 1 ? `Combo x${cascade}! ` : ''}Score ${score}. ${moves} move${moves === 1 ? '' : 's'} left, red ${reds} of ${goal}.`; // #hud is not live
+  if (score >= target && reds >= goal) {
+    phase = 'next';
+    note = `Level ${level} cleared! Press Space, Enter, click the board or Next level.`;
+  } else if (moves === 0) {
+    phase = 'over';
+    try { best = Math.max(best, Number(localStorage.getItem(BEST_KEY)) || 0); } catch {} // another tab may have raised it since load
+    if (score > best) {
+      best = score;
+      try { localStorage.setItem(BEST_KEY, String(best)); } catch {}
+    }
+    note = `Out of moves. Score: ${score}. Best: ${best}. Press N or New game.`;
+  } else if (!findMove(board)) {
+    board = shuffle(board, Math.random);
+    note = 'No moves left, so the board was reshuffled.';
+  }
+}
+
+function step(dt) {
+  if (phase === 'idle') {
+    idleMs += dt;
+    if (idleMs >= HINT_MS && !hint) {
+      hint = findMove(board);
+      note = `Hint: try row ${row(hint[0]) + 1}, column ${col(hint[0]) + 1} with the gem ${hint[1] === hint[0] + 1 ? 'to its right' : 'below'}.`;
+    }
+    return;
+  }
+  const dur = DUR[phase];
+  if (!dur) return;
+  t += dt;
+  if (t < dur) return;
+  t = 0;
+  if (phase === 'swapping') {
+    if (!swap.valid) {
+      if (swap.back) { swap = null; phase = 'idle'; } else swap.back = true;
+      return;
+    }
+    board = swapCells(board, swap.a, swap.b);
+    moves--;
+    cascade = 1;
+    pending = isBomb(board[swap.a]) || isBomb(board[swap.b]) ? bombClear(board, swap.a, swap.b) : resolve(board, [swap.a, swap.b]);
+    swap = null;
+    phase = 'clearing';
+  } else if (phase === 'clearing') {
+    const b = board.slice();
+    for (const i of pending.set) { if (b[i].c === 0) reds++; b[i] = null; }
+    for (const [i, g] of pending.made) b[i] = g;
+    score += 10 * pending.set.size * cascade;
+    ({ board, from } = collapse(b, Math.random));
+    pending = null;
+    phase = 'falling';
+  } else {
+    from = null;
+    if (findRuns(board).length) {
+      cascade++;
+      pending = resolve(board);
+      phase = 'clearing';
+      note = `Combo x${cascade}!`;
+    } else settle();
+  }
+}
+
+const ARROWS = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
+
+function onKey(e) {
+  const dir = Object.hasOwn(ARROWS, e.code) ? ARROWS[e.code] : null;
+  const select = (e.code === 'Space' || e.code === 'Enter' || e.code === 'NumpadEnter') && e.target?.tagName !== 'BUTTON'; // a focused button keeps its own Space / Enter
+  if (e.ctrlKey || e.metaKey || e.altKey) return; // browser shortcuts such as Alt+Left stay the browser's
+  if (dir || select) e.preventDefault(); // no page scroll, even on a held key
+  if (e.repeat && !dir) return; // a held arrow keeps moving the cursor; held Space, Enter and N act once
+  if (e.code === 'KeyN' || e.key === 'n' || e.key === 'N') { reset(); return; } // e.key too: the labelled N on any layout
+  if (select) {
+    const was = sel;
+    pick(cur);
+    if (phase === 'idle' && sel !== was) note = `${describe(cur)}, ${sel === null ? 'deselected' : 'selected'}`;
+  } else if (dir) {
+    if (e.target?.tagName === 'BUTTON') e.target.blur(); // in any phase: else the next Space / Enter would click the focused button
+    if (phase !== 'idle') return;
+    const j = neighbour(sel ?? cur, ...dir);
+    if (j < 0) return; // into the wall: nothing changes, not even the hint
+    touch();
+    if (sel !== null) trySwap(sel, j);
+    else note = describe(j);
+    cur = j; // after a swap the cursor follows the moved gem, as a click-click swap does
+  }
+}
+
+// ---- rendering (reads game state; writes only the canvas and the DOM) ----
+const W = 448, CELL = 56, R = 20;
+const COL = { bg: '#151a21', light: '#1d232c', dark: '#181d25', edge: '#0b0e13', sel: '#ffffff', cur: '#ff9f1c', hint: '#7ee0ff' };
+const GEM = ['#e5484d', '#f5872a', '#f2c94c', '#3fb950', '#3b82f6', '#a371f7']; // red, orange, yellow, green, blue, purple
+const NAMES = ['red circle', 'orange square', 'yellow diamond', 'green triangle', 'blue hexagon', 'purple star'];
+const gemName = (g) => (g.k === 'b' ? 'colour bomb' : g.k ? `${NAMES[g.c]} line gem, clears its ${g.k === 'h' ? 'row' : 'column'}` : NAMES[g.c]);
+const describe = (i) => `Row ${row(i) + 1}, column ${col(i) + 1}: ${gemName(board[i])}`; // for screen readers, through #status
+
+const $ = (id) => document.getElementById(id);
+// shortcut: 448 px backing store ignores devicePixelRatio, so it blurs on high-DPI phones; upgrade if that looks soft
+const canvas = $('board'), ctx = canvas.getContext('2d');
+
+function setText(id, v) { const el = $(id); if (el.textContent !== v) el.textContent = v; }
+
+function poly(x, y, pts) {
+  ctx.beginPath();
+  pts.forEach(([px, py], k) => (k ? ctx.lineTo(x + px, y + py) : ctx.moveTo(x + px, y + py)));
+  ctx.closePath();
+}
+
+const ring = (n, r, turn = 0) => Array.from({ length: n }, (_, k) => [r * Math.cos(turn + 2 * Math.PI * k / n), r * Math.sin(turn + 2 * Math.PI * k / n)]);
+const STAR = Array.from({ length: 10 }, (_, k) => { const a = -Math.PI / 2 + Math.PI * k / 5, r = k % 2 ? 0.45 : 1.1; return [r * Math.cos(a), r * Math.sin(a)]; });
+
+// one shape per colour, so colour is never the only cue
+function shape(c, x, y, r) {
+  if (c === 0) { ctx.beginPath(); ctx.arc(x, y, r, 0, 2 * Math.PI); }
+  else if (c === 1) poly(x, y, [[-0.85, -0.85], [0.85, -0.85], [0.85, 0.85], [-0.85, 0.85]].map(([a, b]) => [a * r, b * r]));
+  else if (c === 2) poly(x, y, [[0, -1.15 * r], [r, 0], [0, 1.15 * r], [-r, 0]]);
+  else if (c === 3) poly(x, y, [[0, -1.1 * r], [1.05 * r, 0.8 * r], [-1.05 * r, 0.8 * r]]);
+  else if (c === 4) poly(x, y, ring(6, 1.05 * r));
+  else poly(x, y, STAR.map(([a, b]) => [a * r, b * r]));
+}
+
+function drawGem(g, x, y, s) {
+  const r = R * s;
+  ctx.strokeStyle = COL.edge;
+  if (g.k === 'b') {
+    ctx.fillStyle = '#f4f4f4';
+    ctx.beginPath(); ctx.arc(x, y, r, 0, 2 * Math.PI); ctx.fill();
+    ctx.lineWidth = 4 * s;
+    ctx.beginPath(); ctx.arc(x, y, r * 0.55, 0, 2 * Math.PI); ctx.stroke();
+    return;
+  }
+  ctx.fillStyle = GEM[g.c];
+  shape(g.c, x, y, r);
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  if (g.k === 'h' || g.k === 'v') { // stripes along the line the gem clears
+    ctx.strokeStyle = COL.edge; // dark: white was under 3:1 on yellow, orange and green
+    ctx.lineWidth = 3 * s;
+    ctx.beginPath();
+    for (const o of [-5 * s, 5 * s]) {
+      if (g.k === 'h') { ctx.moveTo(x - 0.8 * r, y + o); ctx.lineTo(x + 0.8 * r, y + o); }
+      else { ctx.moveTo(x + o, y - 0.8 * r); ctx.lineTo(x + o, y + 0.8 * r); }
+    }
+    ctx.stroke();
+  }
+}
+
+function box(i, colour, width, inset) {
+  ctx.strokeStyle = colour;
+  ctx.lineWidth = width;
+  ctx.strokeRect(col(i) * CELL + inset, row(i) * CELL + inset, CELL - 2 * inset, CELL - 2 * inset);
+}
+
+function render() {
+  for (let i = 0; i < N * N; i++) {
+    ctx.fillStyle = (row(i) + col(i)) % 2 ? COL.dark : COL.light;
+    ctx.fillRect(col(i) * CELL, row(i) * CELL, CELL, CELL);
+  }
+  const dur = DUR[phase];
+  const q = dur ? Math.min(1, t / dur) : 1;
+  board.forEach((g, i) => {
+    if (!g) return;
+    let r = row(i), c = col(i), s = 1;
+    if (swap && (i === swap.a || i === swap.b)) {
+      const o = i === swap.a ? swap.b : swap.a, k = swap.back ? 1 - q : q;
+      r += (row(o) - r) * k;
+      c += (col(o) - c) * k;
+    } else if (pending && pending.set.has(i)) s = 1 - q;
+    else if (from) r = from[i] + (r - from[i]) * q * q; // eases in, like a fall
+    if (s > 0) drawGem(g, c * CELL + CELL / 2, r * CELL + CELL / 2, s);
+  });
+  if (phase === 'idle') {
+    box(cur, COL.cur, 2, 3);
+    if (sel !== null) box(sel, COL.sel, 3, 1.5);
+    for (const i of hint || []) {
+      ctx.strokeStyle = COL.hint;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(col(i) * CELL + CELL / 2, row(i) * CELL + CELL / 2, R + 4 + 2 * Math.sin(idleMs / 150), 0, 2 * Math.PI);
+      ctx.stroke();
+    }
+  }
+  if (phase === 'next' || phase === 'over') {
+    ctx.fillStyle = 'rgba(21, 26, 33, 0.8)';
+    ctx.fillRect(0, W / 2 - 70, W, 140);
+    ctx.fillStyle = '#e6e9ef';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = 'bold 28px Arial';
+    ctx.fillText(phase === 'next' ? `Level ${level} cleared` : 'Out of moves', W / 2, W / 2 - 30);
+    ctx.font = '18px Arial';
+    ctx.fillText(`Score ${score}`, W / 2, W / 2 + 6);
+    ctx.fillText(phase === 'next' ? 'Space, Enter or click for the next level' : `Best ${best} · N or New game`, W / 2, W / 2 + 36);
+  }
+
+  setText('hud', `Level ${level} · Score ${score} / ${target} · ${moves} move${moves === 1 ? '' : 's'} · Red ${reds} / ${goal}`);
+  setText('status', note);
+  const nextOff = phase !== 'next';
+  if ($('next').hidden !== nextOff) {
+    if (nextOff && document.activeElement === $('next')) $('next').blur(); // focus left on a button would make the next Space click it
+    $('next').hidden = nextOff;
+  }
+}
+
+let last = null;
+function frame(time) {
+  if (last !== null) step(Math.min(time - last, 100)); // cap: a backgrounded tab resumes with one short step, not a jump
+  last = time;
+  render();
+  requestAnimationFrame(frame);
+}
+
+function cellAt(e) {
+  const r = canvas.getBoundingClientRect(); // canvas may be shrunk by CSS; border included, so up to 2 px off
+  const at = (v, from, size) => Math.min(N - 1, Math.max(0, Math.floor((v - from) / size * N)));
+  return { i: at(e.clientY, r.top, r.height) * N + at(e.clientX, r.left, r.width), half: r.width / N / 2 };
+}
+
+document.addEventListener('keydown', onKey);
+document.addEventListener('pointerdown', (e) => {
+  if (e.target !== canvas || e.button !== 0 || !e.isPrimary) return; // primary button; touch and pen report 0 too
+  const { i, half } = cellAt(e);
+  const again = phase === 'idle' && sel === i; // pressing the selected gem deselects it on release, unless it is dragged
+  if (again) touch();
+  else pick(i);
+  drag = phase === 'idle' && sel === i ? { id: e.pointerId, i, x: e.clientX, y: e.clientY, half, again } : null;
+});
+document.addEventListener('pointermove', (e) => {
+  if (!drag || e.pointerId !== drag.id) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < drag.half) return; // half a cell; the larger component picks the axis
+  const j = Math.abs(dx) > Math.abs(dy) ? neighbour(drag.i, 0, Math.sign(dx)) : neighbour(drag.i, Math.sign(dy), 0);
+  const i = drag.i;
+  drag = null;
+  if (j >= 0) trySwap(i, j);
+});
+document.addEventListener('pointerup', (e) => {
+  if (!drag || e.pointerId !== drag.id) return;
+  if (drag.again && phase === 'idle' && sel === drag.i) { sel = null; touch(); }
+  drag = null;
+});
+document.addEventListener('pointercancel', (e) => { if (drag && e.pointerId === drag.id) drag = null; });
+document.addEventListener('click', (e) => {
+  const id = e.target?.id;
+  if (id !== 'new' && id !== 'next') return;
+  if (e.detail > 0) e.target.blur(); // a mouse click; keyboard activation keeps focus. Else Space, skipped by onKey on a button, would click it again
+  if (id === 'new') reset();
+  else nextLevel();
+});
+reset();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
