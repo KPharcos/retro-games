@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Skyguard</title>
+    <style>
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            background-color: #0b1026;
+            color: #d7e3f4;
+            font-family: Arial, sans-serif;
+            user-select: none;
+        }
+        #game-container { width: min(804px, 96vw, max(280px, calc((100vh - 142px) * 4 / 3))); width: min(804px, 96vw, max(280px, calc((100dvh - 142px) * 4 / 3))); padding: 12px 0; text-align: center; } /* height cap: heading, 4:3 board and status on screen on short windows; dvh, where supported, leaves out the area behind mobile toolbars */
+        h1 { margin: 0 0 10px; font-size: 28px; letter-spacing: 2px; color: #7fd0f2; }
+        canvas {
+            display: block;
+            width: 100%;
+            height: auto;
+            box-sizing: border-box;
+            border: 2px solid #2a3a55;
+            background-color: #0b1026;
+            touch-action: none;
+            cursor: crosshair;
+        }
+        #status { min-height: 40px; line-height: 20px; margin-top: 8px; font-size: 16px; } /* two lines kept, so a wrap doesn't re-centre the page */
+        #hint { margin-top: 8px; font-size: 14px; color: #8fa3bd; }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <h1>Skyguard</h1>
+        <canvas id="board" width="800" height="600" role="img" aria-label="Missile defense: six cities and three interceptor bases in a row along the bottom, missiles falling from the top edge toward them. Click or tap to fire an interceptor from the nearest base with ammo, or steer a crosshair with the arrow keys and fire with Space. Each blast grows, shrinks and sets off the missiles it touches. The status line names each wave, each loss and each bonus city"></canvas>
+        <div id="status" aria-live="polite"></div>
+        <div id="hint">Click or tap: fire · Arrows / WASD: aim · Space: fire at the crosshair, start, play again</div>
+    </div>
+
+<script>
+const W = 800, H = 600, TICK = 1000 / 60, HZ = 60, RESTART_MS = 500;
+const GROUND = 560, SLOT0 = 60, SLOT_STEP = 85, BASE_SLOTS = [2, 4, 6], BASE_NAMES = ['West', 'Mid', 'East'];
+const MUZZLE_Y = GROUND - 36, ROOF_Y = GROUND - 18; // shots leave the barrel tip; missiles burst inside a standing target, not under it
+const AIM_MAX_Y = GROUND - 60; // above the tallest tower and the barrels
+const SPEED = 60, SPEED_UP = 6, SPEED_MAX = 150, COUNT = 6, COUNT_UP = 2, COUNT_MAX = 30;
+const GAP = 1.1, GAP_DOWN = 0.08, GAP_MIN = 0.35, FIRST_GAP = 0.6;
+const SHOT_SPEED = 480, BLAST_R = 46, BLAST_LIFE = 1.1, AMMO_MAX = 10, CROSS_SPEED = 420;
+const SPLIT_WAVE = 3, SPLIT_Y = 260, SPLIT_P = 0.3;
+const KILL_POINTS = 25, CHAIN_MAX = 4, AMMO_POINTS = 5, CITY_POINTS = 100, BONUS_EVERY = 10000;
+const INTERMISSION = 2.5, FX_LIFE = 0.7, POP_LIFE = 0.9, POP_RISE = 30;
+const EMPTY = 'All bases empty.';
+const BEST_KEY = 'skyguard-best';
+
+let state, score, wave, reserve, gap, acc, overTime;
+let cities, bases, missiles, blasts, shots, fx, pops, spawnLeft, spawnTimer, payout, aim, aimOn, note, news;
+const held = new Set(); // held keys survive a restart
+let best = 0;
+try { best = Number(localStorage.getItem(BEST_KEY)) || 0; } catch {} // blocked or missing storage: best stays 0
+
+const $ = (id) => document.getElementById(id);
+const canvas = $('board'), ctx = canvas.getContext('2d');
+
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const pick = (list) => list[Math.floor(Math.random() * list.length)];
+const standing = () => cities.filter((c) => c.alive);
+const targets = () => [...cities, ...bases].filter((t) => t.alive);
+const blastR = (b) => BLAST_R * Math.sin((Math.PI * b.t) / BLAST_LIFE);
+
+function reset() {
+  state = 'ready'; score = 0; wave = 0; reserve = 0; gap = 0; acc = 0; overTime = 0;
+  missiles = []; blasts = []; shots = []; fx = []; pops = [];
+  spawnLeft = 0; spawnTimer = 0; payout = [];
+  aim = { x: W / 2, y: H / 2 }; aimOn = false;
+  cities = []; bases = [];
+  for (let i = 0; i < 9; i++) {
+    const x = SLOT0 + i * SLOT_STEP, b = BASE_SLOTS.indexOf(i);
+    if (b >= 0) bases.push({ x, name: BASE_NAMES[b], ammo: AMMO_MAX, alive: true });
+    else cities.push({ x, alive: true });
+  }
+  news = new Set();
+  note = `Ready. Best: ${best}. Press Space or click to start.`;
+}
+
+// Queues a message for #status; step() joins everything queued since the last one, so no event overwrites another.
+function say(text) { news.add(text); }
+
+function press() { // Space or a click outside play
+  if (state === 'ready' || (state === 'over' && overTime >= RESTART_MS)) { reset(); state = 'play'; nextWave(); }
+}
+
+function nextWave() {
+  wave++;
+  for (const b of bases) { b.alive = true; b.ammo = AMMO_MAX; }
+  spawnLeft = Math.min(COUNT + COUNT_UP * wave, COUNT_MAX);
+  spawnTimer = FIRST_GAP;
+  say(`Wave ${wave}. ${spawnLeft} missiles incoming.`);
+}
+
+// path holds the corners the trail runs through before it reaches the head
+function missile(x, y, target, speed, path) {
+  const dx = target.x - x, dy = ROOF_Y - y, k = speed / Math.hypot(dx, dy);
+  return { x, y, vx: dx * k, vy: dy * k, target, path, split: false, dead: false };
+}
+
+function spawnMissile() {
+  const x = 40 + Math.random() * (W - 80);
+  const m = missile(x, 0, pick(targets()), Math.min(SPEED + SPEED_UP * (wave - 1), SPEED_MAX), [[x, 0]]);
+  m.split = wave >= SPLIT_WAVE && Math.random() < SPLIT_P;
+  missiles.push(m);
+}
+
+function splitMissile(m) {
+  const a = pick(targets()), b = pick(targets().filter((t) => t !== a)) || a; // one target left: both halves aim at it
+  for (const t of [a, b]) missiles.push(missile(m.x, m.y, t, Math.hypot(m.vx, m.vy), [...m.path, [m.x, m.y]]));
+  m.dead = true;
+}
+
+function land(m) {
+  const t = m.target;
+  m.dead = true;
+  fx.push({ x: m.x, y: m.y, t: 0, big: t.alive });
+  if (!t.alive) return; // already gone: a burst on the ground, nothing more
+  if (bases.includes(t)) {
+    t.alive = false; t.ammo = 0;
+    say(`${t.name} base knocked out.`);
+    warnEmpty();
+    return;
+  }
+  const spare = reserve > 0;
+  if (spare) reserve--; else t.alive = false; // a reserve city takes this one's place at once
+  const n = standing().length;
+  if (n) say(`City lost. ${n} ${n === 1 ? 'city' : 'cities'} left.${spare ? ` A reserve city took its place, ${reserve} left in reserve.` : ''}`); // none left: gameOver() says so
+}
+
+function gameOver() {
+  state = 'over'; overTime = 0;
+  missiles = [];
+  try { best = Math.max(best, Number(localStorage.getItem(BEST_KEY)) || 0); } catch {} // another tab may have raised it since load
+  if (score > best) {
+    best = score;
+    try { localStorage.setItem(BEST_KEY, String(best)); } catch {}
+  }
+  say(`Game over. Score: ${score}. Best: ${best}. Press Space or click to play again.`);
+}
+
+function addScore(n) {
+  const earned = Math.floor((score + n) / BONUS_EVERY) - Math.floor(score / BONUS_EVERY);
+  score += n;
+  for (let i = 0; i < earned; i++) {
+    const ruin = cities.find((c) => !c.alive);
+    if (ruin) ruin.alive = true; else reserve++;
+    say(ruin ? 'Bonus city rebuilt.' : 'Bonus city held in reserve.');
+  }
+}
+
+// A rising score label. All rise at one speed, so labels placed clear of each other stay clear; one with no free spot is dropped.
+function popup(x, y, text) {
+  const p = { x: clamp(x, 30, W - 30), y: clamp(y - 10, 90, 530), t: 0, text }, dir = p.y > H / 2 ? -20 : 20;
+  while (pops.some((o) => Math.abs(o.x - p.x) < 50 && Math.abs(o.y - p.y) < 20)) p.y += dir;
+  if (p.y >= 90 && p.y <= 530) pops.push(p);
+}
+
+function warnEmpty() { if (bases.every((b) => b.ammo === 0)) say(EMPTY); }
+
+function fire(x, y) {
+  if (gap > 0) return; // intermission
+  const tx = clamp(x, 0, W), ty = clamp(y, 0, AIM_MAX_Y), dist = (b) => Math.hypot(b.x - tx, MUZZLE_Y - ty);
+  const b = bases.filter((o) => o.ammo > 0).sort((p, q) => dist(p) - dist(q))[0];
+  if (b) {
+    b.ammo--;
+    shots.push({ x: b.x, y: MUZZLE_Y, sx: b.x, tx, ty });
+  }
+  warnEmpty();
+}
+
+function moveAim() {
+  const on = (a, b) => held.has(a) || held.has(b);
+  const dx = on('ArrowRight', 'KeyD') - on('ArrowLeft', 'KeyA'), dy = on('ArrowDown', 'KeyS') - on('ArrowUp', 'KeyW');
+  if (!dx && !dy) return;
+  const k = CROSS_SPEED / HZ / Math.hypot(dx, dy);
+  aim.x = clamp(aim.x + dx * k, 0, W); aim.y = clamp(aim.y + dy * k, 0, AIM_MAX_Y);
+  aimOn = true;
+}
+
+function moveShots() {
+  shots = shots.filter((s) => {
+    const dx = s.tx - s.x, dy = s.ty - s.y, d = Math.hypot(dx, dy), stepLen = SHOT_SPEED / HZ;
+    if (d <= stepLen) { blasts.push({ x: s.tx, y: s.ty, t: 0, link: 1 }); return false; }
+    s.x += (stepLen * dx) / d; s.y += (stepLen * dy) / d;
+    return true;
+  });
+}
+
+function moveMissiles() {
+  for (const m of [...missiles]) { // a copy: halves born this tick move on the next one
+    m.x += m.vx / HZ; m.y += m.vy / HZ;
+    if (m.split && m.y >= SPLIT_Y) { if (targets().length) splitMissile(m); } // no target left: this tick ends the game
+    else if (m.y >= (m.target.alive ? ROOF_Y : GROUND)) land(m);
+  }
+  missiles = missiles.filter((m) => !m.dead);
+}
+
+function updateBlasts() {
+  for (const b of [...blasts]) { // a copy: bursts born this tick act from the next one
+    b.t += 1 / HZ;
+    const r = blastR(b);
+    if (r <= 0) continue;
+    for (const m of missiles) {
+      if (m.dead || Math.hypot(m.x - b.x, m.y - b.y) > r) continue;
+      m.dead = true;
+      const points = KILL_POINTS * Math.min(b.link, CHAIN_MAX);
+      addScore(points);
+      if (b.link > 1) popup(m.x, m.y, `+${points}`);
+      blasts.push({ x: m.x, y: m.y, t: 0, link: b.link + 1 });
+    }
+  }
+  missiles = missiles.filter((m) => !m.dead);
+  blasts = blasts.filter((b) => b.t < BLAST_LIFE);
+}
+
+function clearWave() {
+  const ammo = bases.reduce((s, b) => s + b.ammo, 0), n = standing().length, before = n + reserve;
+  const ammoPay = ammo * AMMO_POINTS, cityPay = n * CITY_POINTS;
+  gap = INTERMISSION;
+  say(`Wave ${wave} cleared. Plus ${ammoPay} for interceptors, plus ${cityPay} for cities.`);
+  addScore(ammoPay + cityPay);
+  payout = [`Interceptors: ${ammo} × ${AMMO_POINTS} = ${ammoPay}`, `Cities: ${n} × ${CITY_POINTS} = ${cityPay}`];
+  if (standing().length + reserve > before) payout.push('Bonus city!');
+}
+
+function tick() { // in play, and in 'over' so that shots, blasts and bursts play out
+  if (state === 'play') {
+    moveAim();
+    if (gap > 0) {
+      gap -= 1 / HZ;
+      if (gap <= 0) nextWave();
+    } else if (spawnLeft > 0) {
+      spawnTimer -= 1 / HZ;
+      if (spawnTimer <= 0) {
+        spawnMissile(); spawnLeft--;
+        spawnTimer = Math.max(GAP_MIN, GAP - GAP_DOWN * (wave - 1)) * (0.5 + Math.random()); // uneven, so missiles bunch up
+      }
+    }
+  }
+  moveShots();
+  moveMissiles();
+  if (state === 'play' && !standing().length) gameOver(); // decided once, after every missile has moved
+  updateBlasts();
+  for (const f of fx) f.t += 1 / HZ;
+  for (const p of pops) { p.t += 1 / HZ; p.y -= POP_RISE / HZ; }
+  fx = fx.filter((f) => f.t < FX_LIFE);
+  pops = pops.filter((p) => p.t < POP_LIFE);
+  if (state === 'play' && gap <= 0 && spawnLeft === 0 && missiles.length === 0) clearWave(); // gap <= 0: not in the intermission, else the payout would re-fire every tick
+}
+
+function step(dt) {
+  if (state === 'ready') return;
+  if (state === 'over') overTime += dt;
+  acc += dt;
+  while (acc >= TICK) { acc -= TICK; tick(); }
+  if (news.size) {
+    const text = [...news].join(' ');
+    if (text !== EMPTY) note = text;
+    else if (!note.includes(EMPTY)) note += ` ${EMPTY}`; // added to the last message, so a click can't wipe a loss
+    news.clear();
+  }
+}
+
+let last = null;
+function frame(t) {
+  if (last !== null) step(Math.min(t - last, 100)); // cap: a backgrounded tab resumes with at most 100 ms of play
+  last = t;
+  render();
+  requestAnimationFrame(frame);
+}
+
+// ---- scenery, built once ----
+const STARS = Array.from({ length: 110 }, () => ({ x: Math.random() * W, y: Math.random() * 440, r: 1 + Math.random(), a: 0.25 + 0.6 * Math.random() }));
+// six skylines, each a row of [width, height] towers 60 px wide in all
+const SKYLINES = [
+  [[12, 22], [14, 42], [10, 28], [14, 34], [10, 16]],
+  [[18, 30], [10, 46], [18, 24], [14, 18]],
+  [[10, 16], [12, 24], [14, 32], [12, 46], [12, 28]],
+  [[12, 46], [16, 28], [12, 40], [20, 20]],
+  [[20, 22], [8, 34], [16, 46], [16, 26]],
+  [[14, 34], [12, 18], [10, 26], [12, 44], [12, 30]],
+].map((towers) => {
+  let x = -30;
+  return towers.map(([w, h]) => {
+    const lit = [];
+    for (let wy = 5; wy < h - 4; wy += 7) for (let wx = 2; wx < w - 3; wx += 5) if (Math.random() < 0.65) lit.push([x + wx, wy - h]);
+    const tower = { x, w, h, lit };
+    x += w;
+    return tower;
+  });
+});
+const TOWER_COL = ['#3d6fa8', '#5b5fb0', '#2f8296', '#7a5ba8', '#3f7f86', '#5a71b8'];
+const RUIN = [[-30, 0], [-29, -8], [-23, -5], [-20, -13], [-14, -4], [-7, -7], [-3, -16], [2, -5], [9, -4], [13, -11], [18, -9], [21, -3], [28, -6], [30, 0]];
+const BLAST_COL = ['255, 209, 102', '255, 150, 80', '255, 110, 140', '200, 130, 255']; // by chain link, as "r, g, b"
+
+// ---- rendering (reads state only) ----
+function setText(id, v) { const el = $(id); if (el.textContent !== v) el.textContent = v; }
+function disc(x, y, r) { ctx.beginPath(); ctx.arc(x, y, r, 0, 2 * Math.PI); ctx.fill(); }
+function lines(pts) { ctx.beginPath(); pts.forEach(([x, y], i) => { if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); }); }
+function text(s, x, y, size, color, align = 'center') {
+  ctx.font = `bold ${size}px Arial`; ctx.fillStyle = color; ctx.textAlign = align;
+  ctx.fillText(s, x, y);
+}
+
+function drawSky() {
+  const g = ctx.createLinearGradient(0, 0, 0, GROUND);
+  g.addColorStop(0, '#050817'); g.addColorStop(0.6, '#121a40'); g.addColorStop(1, '#3a2a58');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, GROUND);
+  ctx.fillStyle = '#ffffff';
+  for (const s of STARS) { ctx.globalAlpha = s.a; ctx.fillRect(s.x, s.y, s.r, s.r); }
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = '#17142a';
+  ctx.fillRect(0, GROUND, W, H - GROUND);
+  ctx.fillStyle = '#4d4470';
+  ctx.fillRect(0, GROUND, W, 2);
+}
+
+function drawCity(c, i) {
+  if (!c.alive) {
+    ctx.fillStyle = '#0e0b16'; ctx.strokeStyle = '#6b5563'; ctx.lineWidth = 1.5;
+    lines(RUIN.map(([x, y]) => [c.x + x, GROUND + y])); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#e0562f'; // embers
+    for (const [x, y] of [[-19, -5], [-4, -7], [14, -5]]) ctx.fillRect(c.x + x, GROUND + y, 3, 3);
+    return;
+  }
+  for (const t of SKYLINES[i]) {
+    ctx.fillStyle = TOWER_COL[i];
+    ctx.fillRect(c.x + t.x, GROUND - t.h, t.w - 1, t.h);
+    ctx.fillStyle = '#ffe9a8';
+    for (const [x, y] of t.lit) ctx.fillRect(c.x + x, GROUND + y, 3, 3);
+  }
+}
+
+function drawBase(b) {
+  ctx.fillStyle = b.ammo ? '#b9c7d9' : '#5d6678';
+  if (b.alive) {
+    ctx.fillRect(b.x - 4, MUZZLE_Y, 8, 20);
+    ctx.beginPath(); ctx.arc(b.x, GROUND, 25, Math.PI, 0); ctx.fill();
+    ctx.fillStyle = b.ammo ? '#66e0ff' : '#2b3040';
+    ctx.fillRect(b.x - 12, GROUND - 9, 24, 4);
+  } else { // knocked out: a cracked, burnt shell
+    ctx.fillStyle = '#0e0b16'; ctx.strokeStyle = '#8a5a50'; ctx.lineWidth = 1.5;
+    lines([[-25, 0], [-22, -11], [-14, -19], [-8, -9], [-2, -15], [5, -6], [12, -20], [21, -12], [25, 0]].map(([x, y]) => [b.x + x, GROUND + y])); ctx.fill(); ctx.stroke();
+  }
+  for (let i = 0; i < AMMO_MAX; i++) { // two rows of five, spent ones left as dark sockets
+    ctx.fillStyle = i < b.ammo ? '#ffd166' : '#383252';
+    ctx.fillRect(b.x - 27 + (i % 5) * 12, GROUND + 9 + Math.floor(i / 5) * 14, 6, 10);
+  }
+}
+
+function drawMissile(m) {
+  const [r, g, b] = m.split ? [205, 130, 255] : [255, 92, 110];
+  const [sx, sy] = m.path[0], fade = ctx.createLinearGradient(sx, sy, m.x, m.y);
+  fade.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0.12)`); fade.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0.95)`);
+  ctx.strokeStyle = fade; ctx.lineWidth = m.split ? 3 : 2;
+  lines([...m.path, [m.x, m.y]]); ctx.stroke();
+  ctx.fillStyle = `rgba(${r}, ${g}, ${b}, 0.3)`;
+  disc(m.x, m.y, m.split ? 11 : 7);
+  ctx.fillStyle = '#ffffff';
+  if (m.split) { lines([[m.x, m.y - 8], [m.x + 7, m.y], [m.x, m.y + 8], [m.x - 7, m.y]]); ctx.fill(); } // a diamond: this one will split
+  else disc(m.x, m.y, 3);
+}
+
+function drawShot(s) {
+  const fade = ctx.createLinearGradient(s.sx, MUZZLE_Y, s.x, s.y);
+  fade.addColorStop(0, 'rgba(102, 224, 255, 0.05)'); fade.addColorStop(1, 'rgba(102, 224, 255, 0.9)');
+  ctx.strokeStyle = fade; ctx.lineWidth = 2;
+  lines([[s.sx, MUZZLE_Y], [s.x, s.y]]); ctx.stroke();
+  ctx.fillStyle = '#ffffff'; disc(s.x, s.y, 2.5);
+  ctx.strokeStyle = '#66e0ff'; // target marker
+  lines([[s.tx - 5, s.ty - 5], [s.tx + 5, s.ty + 5]]); ctx.stroke();
+  lines([[s.tx + 5, s.ty - 5], [s.tx - 5, s.ty + 5]]); ctx.stroke();
+}
+
+function drawBlast(b) {
+  const r = blastR(b);
+  if (r <= 0) return;
+  const rgb = BLAST_COL[Math.min(b.link, CHAIN_MAX) - 1], g = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, r);
+  g.addColorStop(0, 'rgba(255, 255, 255, 0.95)'); g.addColorStop(0.45, `rgba(${rgb}, 0.8)`); g.addColorStop(1, `rgba(${rgb}, 0.25)`);
+  ctx.fillStyle = g; disc(b.x, b.y, r);
+}
+
+function drawImpact(f) { // a ring and flying sparks: unlike a blast, it touches nothing
+  const k = f.t / FX_LIFE, r = (f.big ? 42 : 18) * Math.sqrt(k);
+  ctx.globalAlpha = 1 - k;
+  ctx.fillStyle = 'rgba(255, 120, 50, 0.45)'; disc(f.x, f.y, r * 0.7);
+  ctx.strokeStyle = '#ffb060'; ctx.lineWidth = 3;
+  for (let i = 0; i <= 8; i++) {
+    const c = Math.cos((i * Math.PI) / 8), s = -Math.sin((i * Math.PI) / 8);
+    lines([[f.x + c * r * 0.75, f.y + s * r * 0.75], [f.x + c * r * 1.2, f.y + s * r * 1.2]]); ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawCrosshair() {
+  const { x, y } = aim;
+  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(x, y, 10, 0, 2 * Math.PI); ctx.stroke();
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { lines([[x + dx * 6, y + dy * 6], [x + dx * 16, y + dy * 16]]); ctx.stroke(); }
+}
+
+// The centre panel as [text, size] rows; none during a wave
+function panelRows() {
+  if (state === 'ready') return [['Skyguard', 56], ['Shoot down the missiles before they hit your cities', 22], [`Best: ${best}`, 24], ['Press Space or click to start', 26]];
+  if (state === 'over') return [['Game over', 48], [`Score: ${score}`, 28], [`Best: ${best}`, 28], [overTime >= RESTART_MS ? 'Press Space or click to play again' : '', 24]];
+  if (gap > 0) return [[`Wave ${wave} cleared`, 34], ...payout.map((s) => [s, 24])];
+  return [];
+}
+
+function render() {
+  drawSky();
+  cities.forEach(drawCity);
+  bases.forEach(drawBase);
+  if (state !== 'ready') {
+    ctx.fillStyle = 'rgba(8, 11, 30, 0.75)';
+    ctx.fillRect(0, 0, W, 42);
+    text(`Score ${score}`, 16, 29, 22, '#e6ecff', 'left');
+    text(`Wave ${wave}`, 310, 29, 22, '#e6ecff');
+    text(`Reserve ${reserve}`, 470, 29, 22, reserve ? '#ffd166' : '#a9b4d0');
+    text(`Best ${best}`, W - 16, 29, 22, '#e6ecff', 'right');
+  }
+  missiles.forEach(drawMissile);
+  shots.forEach(drawShot);
+  blasts.forEach(drawBlast);
+  fx.forEach(drawImpact);
+  if (aimOn && state === 'play') drawCrosshair();
+
+  const rows = panelRows(), top = 90, bottom = top + 24 + rows.reduce((s, r) => s + r[1] * 1.5, 0);
+  for (const p of pops) {
+    if (rows.length && p.y < bottom + 20 && Math.abs(p.x - W / 2) < 330) continue; // the panel covers it
+    ctx.globalAlpha = 1 - (p.t / POP_LIFE) ** 2;
+    text(p.text, p.x, p.y, 18, '#ffffff');
+  }
+  ctx.globalAlpha = 1;
+  if (rows.length) {
+    ctx.fillStyle = 'rgba(8, 11, 30, 0.8)';
+    ctx.fillRect(W / 2 - 300, top, 600, bottom - top);
+    let y = top + 12;
+    rows.forEach(([s, size], i) => { y += size * 1.5; text(s, W / 2, y - size * 0.4, size, i ? '#e6ecff' : '#7fd0f2'); });
+  }
+  setText('status', note);
+}
+
+// ---- input ----
+function onKey(e) {
+  if (e.metaKey) held.clear(); // macOS sends no keyup for a key released while Cmd is down
+  if (e.ctrlKey || e.metaKey || e.altKey) return; // browser shortcuts
+  const code = String(e.code); // String(): synthetic events may lack code
+  if (code === 'Space' || code.startsWith('Arrow')) e.preventDefault();
+  if (code !== 'Space') held.add(code);
+  else if (e.repeat) return;
+  else if (state === 'play') { aimOn = true; fire(aim.x, aim.y); }
+  else press();
+}
+
+function onPointer(e) {
+  if (e.target !== canvas || e.button !== 0) return; // the primary button on the board only
+  if (state !== 'play') { press(); return; }
+  const b = canvas.getBoundingClientRect(); // canvas may be shrunk by CSS; map from the content box, inside the 2 px border
+  if (gap <= 0) aimOn = false; // an intermission tap fires nothing, so it leaves the crosshair
+  fire(((e.clientX - b.left - canvas.clientLeft) * W) / canvas.clientWidth, ((e.clientY - b.top - canvas.clientTop) * H) / canvas.clientHeight);
+}
+
+document.addEventListener('keydown', onKey);
+document.addEventListener('keyup', (e) => { held.delete(e.code); });
+document.addEventListener('pointerdown', onPointer);
+// keyup never arrives if the window loses focus mid-hold; bare global so the harness (no window) can load it
+onblur = () => { held.clear(); };
+reset();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
