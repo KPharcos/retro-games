@@ -16,7 +16,7 @@
             font-family: Arial, sans-serif;
             user-select: none;
         }
-        #game-container { width: min(804px, 96vw, max(280px, calc((100vh - 142px) * 4 / 3))); width: min(804px, 96vw, max(280px, calc((100dvh - 142px) * 4 / 3))); padding: 12px 0; text-align: center; } /* height cap: heading, 4:3 board and status on screen on short windows; dvh, where supported, leaves out the area behind mobile toolbars */
+        #game-container { width: min(804px, 96vw, max(280px, calc((100vh - 146px) * 4 / 3))); width: min(804px, 96vw, max(280px, calc((100dvh - 146px) * 4 / 3))); container-type: inline-size; padding: 12px 0; text-align: center; } /* height cap: heading, 4:3 board and status on screen on short windows; dvh, where supported, leaves out the area behind mobile toolbars */
         h1 { margin: 0 0 10px; font-size: 28px; letter-spacing: 2px; color: #7fd0f2; }
         canvas {
             display: block;
@@ -29,6 +29,7 @@
             cursor: crosshair;
         }
         #status { min-height: 40px; line-height: 20px; margin-top: 8px; font-size: 16px; } /* two lines kept, so a wrap doesn't re-centre the page */
+        @container (max-width: 520px) { #status { min-height: 80px; } } /* four on a narrow board, where joined messages wrap further */
         #hint { margin-top: 8px; font-size: 14px; color: #8fa3bd; }
     </style>
 </head>
@@ -118,11 +119,11 @@ function splitMissile(m) {
   m.dead = true;
 }
 
-function land(m) {
+function land(m, hit) {
   const t = m.target;
   m.dead = true;
-  fx.push({ x: m.x, y: m.y, t: 0, big: t.alive });
-  if (!t.alive) return; // already gone: a burst on the ground, nothing more
+  fx.push({ x: m.x, y: m.y, t: 0, big: hit });
+  if (!hit) return; // a burst on the ground, nothing more
   if (bases.includes(t)) {
     t.alive = false; t.ammo = 0;
     say(`${t.name} base knocked out.`);
@@ -174,6 +175,7 @@ function fire(x, y) {
     shots.push({ x: b.x, y: MUZZLE_Y, sx: b.x, tx, ty });
   }
   warnEmpty();
+  return b; // undefined: nothing fired
 }
 
 function moveAim() {
@@ -196,9 +198,11 @@ function moveShots() {
 
 function moveMissiles() {
   for (const m of [...missiles]) { // a copy: halves born this tick move on the next one
+    const above = m.y < ROOF_Y;
     m.x += m.vx / HZ; m.y += m.vy / HZ;
     if (m.split && m.y >= SPLIT_Y) { if (targets().length) splitMissile(m); } // no target left: this tick ends the game
-    else if (m.y >= (m.target.alive ? ROOF_Y : GROUND)) land(m);
+    else if (above && m.y >= ROOF_Y && m.target.alive) land(m, true);
+    else if (m.y >= GROUND) land(m, false); // fell past the roof line over a ruin: harmless, even if the city was rebuilt since
   }
   missiles = missiles.filter((m) => !m.dead);
 }
@@ -260,6 +264,7 @@ function step(dt) {
   if (state === 'ready') return;
   if (state === 'over') overTime += dt;
   acc += dt;
+  if (Math.abs(acc - TICK) < 0.5) acc = TICK; // rAF jitter on a 60 Hz display: one tick per frame, not 0 then 2
   while (acc >= TICK) { acc -= TICK; tick(); }
   if (news.size) {
     const text = [...news].join(' ');
@@ -426,7 +431,7 @@ function render() {
     text(`Score ${score}`, 16, 29, 22, '#e6ecff', 'left');
     text(`Wave ${wave}`, 310, 29, 22, '#e6ecff');
     text(`Reserve ${reserve}`, 470, 29, 22, reserve ? '#ffd166' : '#a9b4d0');
-    text(`Best ${best}`, W - 16, 29, 22, '#e6ecff', 'right');
+    text(`Best ${Math.max(best, score)}`, W - 16, 29, 22, '#e6ecff', 'right'); // live: best is only saved at game over
   }
   missiles.forEach(drawMissile);
   shots.forEach(drawShot);
@@ -466,8 +471,7 @@ function onPointer(e) {
   if (e.target !== canvas || e.button !== 0) return; // the primary button on the board only
   if (state !== 'play') { press(); return; }
   const b = canvas.getBoundingClientRect(); // canvas may be shrunk by CSS; map from the content box, inside the 2 px border
-  if (gap <= 0) aimOn = false; // an intermission tap fires nothing, so it leaves the crosshair
-  fire(((e.clientX - b.left - canvas.clientLeft) * W) / canvas.clientWidth, ((e.clientY - b.top - canvas.clientTop) * H) / canvas.clientHeight);
+  if (fire(((e.clientX - b.left - canvas.clientLeft) * W) / canvas.clientWidth, ((e.clientY - b.top - canvas.clientTop) * H) / canvas.clientHeight)) aimOn = false; // only a shot hides the crosshair
 }
 
 document.addEventListener('keydown', onKey);

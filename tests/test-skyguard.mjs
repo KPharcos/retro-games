@@ -15,6 +15,9 @@ assert.match(html, /<title>Skyguard<\/title>/);
 assert.match(html, /<canvas id="board" width="800" height="600" role="img" aria-label="[^"]+"><\/canvas>/);
 assert.match(html, /<div id="status" aria-live="polite"><\/div>/);
 assert.match(html, /<div id="hint">[^<]*Click or tap: fire[^<]*Arrows \/ WASD: aim[^<]*Space: fire[^<]*<\/div>/);
+assert.match(html, /#game-container \{ width: min\(804px, 96vw, max\(280px, calc\(\(100vh - 146px\) \* 4 \/ 3\)\)\); width: min\(804px, 96vw, max\(280px, calc\(\(100dvh - 146px\) \* 4 \/ 3\)\)\); container-type: inline-size;/);
+assert.match(html, /\n        canvas \{[^}]*touch-action: none;[^}]*\}/); // in the canvas rule: a pan on the board must not scroll the page
+assert.match(html, /#status \{ min-height: 40px; line-height: 20px;[^\n]*\n\s*@container \(max-width: 520px\) \{ #status \{ min-height: 80px; \} \}/); // after the base rule, or it loses to it
 
 // ---- Stubs: seeded Math.random, one element per id, a recording ctx, a canvas shrunk to half size inside a 2 px border ----
 function rng(a) { // mulberry32
@@ -88,12 +91,22 @@ function checkTexts(calls, where) {
   });
 }
 
+// Defect 8: every row of the centre panel is centred by textAlign, not by a guessed offset
+function checkPanel(t, rows) {
+  const calls = t.draw().filter((c) => c.k === 'fillText');
+  for (const row of rows) {
+    const c = calls.find((o) => o.a[0] === row);
+    assert.ok(c, `${row} not drawn`);
+    assert.deepEqual([c.align, c.a[1]], ['center', 400], row);
+  }
+}
+
 { // Start: six cities, three bases x 10 at slots 2, 4, 6; only Space or a primary click on the canvas starts, and that click fires nothing
   const t = game({ store: { 'skyguard-best': '70' } });
   assert.deepEqual(t.json('[state, cities.map(c => c.x), bases.map(b => [b.name, b.x, b.ammo])]'),
     ['ready', [60, 145, 315, 485, 655, 740], [['West', 230, 10], ['Mid', 400, 10], ['East', 570, 10]]]);
   assert.equal(t.status(), 'Ready. Best: 70. Press Space or click to start.');
-  for (const s of ['Skyguard', 'Best: 70', 'Press Space or click to start']) assert.ok(t.texts().includes(s), s);
+  checkPanel(t, ['Skyguard', 'Shoot down the missiles before they hit your cities', 'Best: 70', 'Press Space or click to start']);
   checkTexts(t.draw(), 'ready');
   const { writes } = t.els.status;
   t.draw();
@@ -131,6 +144,10 @@ function checkTexts(calls, where) {
   assert.ok(t.draw().some((c) => c.k === 'moveTo' && c.a[0] === 295 && c.a[1] === 295), 'no target marker');
   t.adv(20);
   near(t.run('Math.hypot(shots[0].x - 230, shots[0].y - MUZZLE_Y)'), 160, '480 px/s');
+  const [sx, sy] = t.json('[shots[0].x, shots[0].y]'), inFlight = t.draw();
+  const seq = (i, n) => JSON.stringify(inFlight.slice(i, i + n).map((c) => [c.k, ...c.a.slice(0, 2)]));
+  assert.ok(inFlight.some((_, i) => seq(i, 3) === JSON.stringify([['moveTo', 230, t.run('MUZZLE_Y')], ['lineTo', sx, sy], ['stroke']])), 'no trail from the muzzle');
+  assert.ok(inFlight.some((_, i) => seq(i, 2) === JSON.stringify([['arc', sx, sy], ['fill']])), 'no head');
   t.run('bases[0].ammo = 0');
   t.tap(100, 300);
   assert.deepEqual(t.json('bases.map(b => b.ammo)'), [0, 9, 10], 'not the next nearest');
@@ -151,6 +168,13 @@ function checkTexts(calls, where) {
     assert.equal(t.status(), 'City lost. 5 cities left. All bases empty.');
   }
   assert.equal(t.els.status.writes, 4, 'status rewritten'); // wave, empty, loss, loss + empty
+  // the last interceptor leaving says so too
+  const u = calm();
+  u.run('bases[0].ammo = 0; bases[1].ammo = 1; bases[2].ammo = 0');
+  u.tap(400, 300);
+  u.adv(1);
+  assert.equal(u.run('shots.length'), 1);
+  assert.equal(u.status(), 'Wave 1. 8 missiles incoming. All bases empty.');
   // the ammo drawn is the ammo left
   t.run('bases[0].ammo = 3; bases[1].ammo = 7; bases[2].ammo = 0');
   assert.equal(t.draw().filter((c) => c.k === 'fillRect' && c.fill === '#ffd166').length, 10, 'pips');
@@ -205,6 +229,7 @@ function checkTexts(calls, where) {
   t.still(60, 535); // beside the impact: the burst must not touch it
   t.adv(3);
   assert.deepEqual(t.json('[cities.map(c => c.alive), fx.length, blasts.length, missiles.length, score, state]'), [[false, true, true, true, true, true], 1, 0, 1, 0, 'play']);
+  assert.equal(t.run('fx[0].big'), true, 'a small burst on a city');
   assert.equal(t.status(), 'City lost. 5 cities left.');
   t.adv(60);
   assert.deepEqual(t.json('[fx.length, missiles.length, score]'), [0, 1, 0], 'the burst hit a missile or never ended');
@@ -220,6 +245,13 @@ function checkTexts(calls, where) {
   t.adv(20);
   assert.deepEqual(t.json('[missiles.length, fx.at(-1).big, fx.at(-1).y >= GROUND, standing().length, state]'), [0, false, true, 1, 'play']);
   assert.equal(t.status(), 'City lost. 1 city left.');
+  // a missile already under the roof line of a ruin does not hit the city a bonus rebuilds there
+  t.run('cities[0].alive = false; missiles = [{ ...missile(60, 0, cities[0], 60, [[60, 0]]), x: 60, y: GROUND - 10, vx: 0, vy: 60 }]; addScore(10000)');
+  t.adv(1);
+  assert.deepEqual(t.json('[cities[0].alive, missiles.length]'), [true, 1]);
+  t.adv(10);
+  assert.deepEqual(t.json('[cities[0].alive, missiles.length, fx.at(-1).big]'), [true, 0, false]);
+  assert.equal(t.status(), 'Bonus city rebuilt.');
   // two losses on one tick are both told
   const u = calm();
   u.drop('cities[2]', 19); u.drop('bases[0]', 19);
@@ -231,7 +263,7 @@ function checkTexts(calls, where) {
   const t = calm();
   t.drop('bases[1]', 19);
   t.adv(3);
-  assert.deepEqual(t.json('[bases.map(b => b.ammo), standing().length]'), [[10, 0, 10], 6]);
+  assert.deepEqual(t.json('[bases.map(b => b.ammo), standing().length, fx.map(f => f.big)]'), [[10, 0, 10], 6, [true]]);
   assert.equal(t.status(), 'Mid base knocked out.');
   t.tap(400, 300);
   assert.equal(t.run('bases[1].ammo'), 0, 'a knocked-out base fired');
@@ -284,7 +316,7 @@ const end = (t, score = 0) => { t.run(`score = ${score}; cities.forEach((c, i) =
   assert.ok(!t.texts().includes('Press Space or click to play again'));
   checkTexts(t.draw(), 'over, locked');
   t.run('step(1)');
-  assert.ok(t.texts().includes('Press Space or click to play again'));
+  checkPanel(t, ['Game over', 'Score: 40', 'Best: 40', 'Press Space or click to play again']);
   checkTexts(t.draw(), 'over');
   assert.equal(t.key('Space', { repeat: true }), 1, 'a held Space would scroll the page');
   assert.equal(t.run('state'), 'over', 'restarted by a held Space');
@@ -308,7 +340,7 @@ const end = (t, score = 0) => { t.run(`score = ${score}; cities.forEach((c, i) =
   t.adv(1);
   assert.equal(t.run('score'), 28 * 5 + 5 * 100);
   assert.equal(t.status(), 'Wave 1 cleared. Plus 140 for interceptors, plus 500 for cities.');
-  for (const s of ['Wave 1 cleared', 'Interceptors: 28 × 5 = 140', 'Cities: 5 × 100 = 500']) assert.ok(t.texts().includes(s), s);
+  checkPanel(t, ['Wave 1 cleared', 'Interceptors: 28 × 5 = 140', 'Cities: 5 × 100 = 500']);
   t.tap(400, 300); t.key('Space');
   t.adv(140);
   assert.deepEqual(t.json('[score, wave, shots.length, blasts.length, bases[0].ammo]'), [640, 1, 0, 0, 8], 'paid twice or fired');
@@ -354,6 +386,8 @@ const end = (t, score = 0) => { t.run(`score = ${score}; cities.forEach((c, i) =
   assert.deepEqual(v.json('[score, standing().length, reserve]'), [9900 + 150 + 600, 6, 1]);
   assert.equal(v.status(), 'Wave 1 cleared. Plus 150 for interceptors, plus 600 for cities. Bonus city held in reserve.');
   assert.ok(v.texts().includes('Bonus city!'));
+  v.adv(151);
+  assert.deepEqual(v.json('[wave, reserve]'), [2, 1], 'the reserve did not survive the next wave');
   // two reserve cities used on one tick are both told
   v.run('gap = 0; spawnLeft = 1; spawnTimer = 1e9; reserve = 2');
   v.drop('cities[0]', 19); v.drop('cities[1]', 19);
@@ -433,7 +467,12 @@ const end = (t, score = 0) => { t.run(`score = ${score}; cities.forEach((c, i) =
   t.up('ArrowLeft');
   t.key('KeyS'); t.adv(200);
   assert.equal(t.run('aim.y'), 500, 'below the clamp');
-  t.up('KeyS'); t.key('KeyD'); t.adv(5);
+  t.up('KeyS'); t.key('KeyD'); t.adv(200); t.up('KeyD');
+  assert.equal(t.run('aim.x'), 800, 'right edge');
+  t.key('KeyW'); t.adv(200); t.up('KeyW');
+  assert.equal(t.run('aim.y'), 0, 'top edge');
+  t.run('aim.x = 0');
+  t.key('KeyD'); t.adv(5);
   const x = t.run('aim.x');
   assert.ok(x > 0);
   t.run('onblur()'); t.adv(5);
@@ -445,7 +484,9 @@ const end = (t, score = 0) => { t.run(`score = ${score}; cities.forEach((c, i) =
   t.run('gap = 1');
   t.tap(300, 200);
   assert.ok(cross(), 'an intermission tap hid it');
-  t.run('gap = 0');
+  t.run('gap = 0; bases.forEach(b => { b.ammo = 0; })');
+  t.tap(300, 200);
+  assert.ok(cross(), 'a click with every base empty hid it');
   // macOS: no keyup for a key released while Cmd is down
   t.key('ArrowRight'); t.key('MetaLeft', { metaKey: true }); t.adv(5);
   assert.equal(t.run('aim.x'), x, 'moved after Meta');
@@ -492,8 +533,17 @@ const end = (t, score = 0) => { t.run(`score = ${score}; cities.forEach((c, i) =
   const bare = t.draw().length;
   t.run('fx = [{ x: 200, y: 200, t: 0.2, big: true }]');
   assert.ok(t.draw().length > bare, 'impact burst not drawn');
+  const reach = (big) => {
+    t.run(`fx[0].big = ${big}`);
+    return Math.max(...t.draw().filter((c) => c.k === 'lineTo').map((c) => Math.hypot(c.a[0] - 200, c.a[1] - 200)).filter((d) => d < 80));
+  };
+  assert.ok(reach(true) > 1.5 * reach(false), 'a hit looks no bigger than a ground burst');
   t.run('fx = []; popup(300, 300, "+75")');
   assert.ok(t.texts().includes('+75'), 'popup not drawn');
+  t.run('pops = []; popup(300, 20, "+50")');
+  assert.deepEqual(t.json('pops.map(p => [p.text, p.y])'), [['+50', 90]], 'a popup under the HUD');
+  t.adv(10);
+  near(t.run('pops[0].y'), 85, 'popup rise');
   t.run('score = 1234; wave = 7; best = 5678');
   t.still(400, 20);
   const all = t.draw();
@@ -502,6 +552,10 @@ const end = (t, score = 0) => { t.run(`score = ${score}; cities.forEach((c, i) =
     assert.ok(i >= 0, `${s} not drawn`);
     assert.ok(i < all.findIndex((c) => c.k === 'arc' && c.a[0] === 400 && c.a[1] === 20), 'HUD painted over a missile');
   }
+  const hud = (s) => { const c = all.find((o) => o.k === 'fillText' && o.a[0] === s); return [c.align, c.a[1]]; };
+  assert.deepEqual([hud('Score 1234'), hud('Best 5678')], [['left', 16], ['right', 784]]);
+  t.run('score = 9999');
+  assert.ok(t.texts().includes('Best 9999'), 'the HUD best lags behind the score');
   // a popup behind the centre panel is skipped
   const u = calm();
   u.run('spawnLeft = 0');
@@ -527,9 +581,16 @@ const end = (t, score = 0) => { t.run(`score = ${score}; cities.forEach((c, i) =
   assert.equal(ticks(), 3);
   frame(10051);
   assert.equal(ticks(), 6, 'a 5 s gap');
+  // a 60 Hz display's jitter: one tick per frame, never 0 then 2
+  t.run('acc = 0');
+  let time = 10051;
+  for (const off of [-0.2, 0.2, -0.2, -0.2, 0.2, 0.2]) {
+    frame(time += 1000 / 60 + off);
+    assert.equal(ticks(), 1, `a frame of TICK ${off}`);
+  }
   t.run('cities.forEach((c, i) => { c.alive = i === 0; })');
   t.still(100, 100); t.drop('cities[0]', 19); t.still(200, 100);
-  for (let i = 1; i <= 60; i++) frame(10051 + i * 17);
+  for (let i = 1; i <= 60; i++) frame(time + i * 17);
   assert.equal(t.run('state'), 'over');
   assert.ok(t.run('overTime') > 500, 'time stopped at game over');
   assert.equal(queue.length, 1, 'the chain died at game over');
@@ -570,7 +631,7 @@ function playGame(seed, { idle = false, render = false } = {}) {
     assert.equal(snap(), before, 'render() changed the state');
   };
   t.tap(400, 300);
-  t.run('missiles.id = 0; let ids = 0');
+  t.run('let ids = 0');
   for (; t.run('state') === 'play'; n++) {
     assert.ok(n < 60 * 60 * 15, `seed ${seed}: still playing after 15 minutes`);
     falling = t.run('missiles.length');

@@ -4,7 +4,7 @@ type: 'feature'
 created: '2026-12-20'
 status: 'done'
 review_loop_iteration: 0
-followup_review_recommended: true
+followup_review_recommended: false
 context: []
 warnings: ['oversized']
 deferred: []
@@ -151,6 +151,43 @@ baseline_revision: '3cedccd5540e6ed115f0b88672487a35b6a05466'
   - `[low]` `[reject]` Gap (other): Run 3 describes the replaced build — fix is a spec edit; Run 4 supersedes it.
   - `[low]` `[patch]` Gap (other): the map says `checkTexts()` covers every text — it now runs on the ready and game-over screens too.
 
+### 2026-12-22 — Follow-up review pass
+- verdicts: 32 findings — high 0, medium 8, low 21, false 2, maybe-false 1
+- review diff: all changes since baseline except this spec, which only the edge-case layer reads
+- findings:
+  - `[low]` `[reject]` Intent: tests run in `node:vm`, not the browser the expectations live in — carried: same claim as "no browser evidence recorded in the diff"; fix is a spec edit, evidence is in Run 4 and Run 5.
+  - `[low]` `[reject]` Intent: no-overlap is checked with an estimated 0.62 em per character — true, but Chrome screenshots at both widths show no overlap, and real font metrics need a browser the repo does not drive.
+  - `[low]` `[reject]` Intent: no assertion on stars, gradient, lit windows or distinct skylines — decoration; pinning it would test art choices, and it was checked by screenshot.
+  - `[low]` `[patch]` Intent: defect 8 has no regression test — centre-panel rows now asserted centred at x 400, HUD left and right.
+  - `[low]` `[reject]` Intent: "would have caught the defects" cannot be checked from the diff — carried: fix is a spec edit; see Run 4.
+  - `[low]` `[reject]` Intent: some chain popups are dropped or hidden — the contract forbids overlapping text; the score still counts, and making room needs a second placement pass.
+  - `[low]` `[patch]` Intent: a click with every base empty hid the crosshair — `fire()` returns the base that fired and only a real shot hides it.
+  - `[false]` `[reject]` Intent: behaviour beyond the request — the reviewer itself finds none on the Never list; each item serves a stated presentation, status or keyboard rule.
+  - `[low]` `[patch]` Blind: README describes chain pay by kill order — reworded to chain step, as the code pays.
+  - `[medium]` `[patch]` Blind: a city rebuilt by a chain bonus is destroyed again by a missile already under its roof line — reproduced; a target is now hit only by crossing the roof line while standing.
+  - `[medium]` `[patch]` Blind: no rAF jitter snap, 60 Hz frames run 0 or 2 ticks — added the `rallyline.html` snap.
+  - `[low]` `[patch]` Blind: HUD Best lags behind a record score — shows `Math.max(best, score)`.
+  - `[false]` `[reject]` Blind: a reserve-covered loss is invisible — `land()` draws the large impact burst on that city and the status says a reserve city took its place and how many remain.
+  - `[low]` `[patch]` Blind: the touch and layout CSS has no test — asserted from the page source.
+  - `[medium]` `[patch]` Blind: long status wraps to 3–4 lines on a narrow board and shifts the page — four lines reserved by a container query at 520 px and below.
+  - `[maybe-false]` `[reject]` Blind: canvas text about 9 px on a portrait phone — whether that is unreadable needs a real device; if true it is low, inherent to the fixed 800×600 canvas the intent asks for.
+  - `[low]` `[reject]` Blind: popups hidden behind the wave-cleared panel — same entry as the intent layer's popup row.
+  - `[low]` `[patch]` Blind: map's spec tree line gives no status — reworded like its neighbours.
+  - `[low]` `[patch]` Blind: dead `missiles.id = 0` in the test bot — deleted.
+  - `[medium]` `[patch]` Gap: a reserve city surviving into the next wave is unpinned — assertion added.
+  - `[low]` `[patch]` Gap: "All bases empty." on the last shot is unpinned — case added.
+  - `[low]` `[patch]` Gap: crosshair stop at the right and top edges unpinned — assertions added.
+  - `[medium]` `[patch]` Gap: interceptor trail and head not asserted as drawn — assertions added.
+  - `[medium]` `[patch]` Gap: large burst on a city or base hit unpinned — assertions added, size compared.
+  - `[low]` `[patch]` Gap: popup clamp and rise unpinned — assertions added.
+  - `[medium]` `[patch]` Edge: a bonus city rebuilds a ruin a missile is falling on and it dies at once — same entry as the blind row; a missile still above the roof line can still hit a rebuilt city, as the contract's "gone when it lands" rule says.
+  - `[low]` `[reject]` Edge: a splitter caught on its split tick pays twice — needs a one-tick coincidence, favours the player, and the fix adds a guard.
+  - `[low]` `[reject]` Edge: a missile lands on the tick a blast first covers it — one 16 ms window; the fix reorders the tick.
+  - `[medium]` `[patch]` Edge: status wraps past two lines on narrow screens — same entry as the blind row.
+  - `[low]` `[reject]` Edge: a stored best of -5 or Infinity is shown as is — only hand-edited storage produces it, and every sibling game parses the same way.
+  - `[low]` `[reject]` Edge: a covered missile can still land (contract claim) — same entry as the 16 ms row.
+  - `[low]` `[patch]` Edge: README chain pay claim — same entry as the blind row.
+
 ## Design Notes
 
 Starting values, free to tune by bot and by eye: interceptor 480 px/s; blast 46 px over 1.1 s, `R * sin(pi * t / life)`; missiles 50 px/s + 6 per wave, capped at 130; count `min(6 + 2 * wave, 30)`; gap 1.1 s - 0.08 per wave, floor 0.35; split chance 0.3 at y 260; intermission 2.5 s; crosshair 420 px/s.
@@ -220,3 +257,26 @@ Status: done. This run supersedes the behaviour described in Run 3.
 - Tuning run by the implementer: a modest bot reaches wave 5 (median), a good one wave 14; an idle player loses by wave 3.
 
 **Residual risks:** no human playtest, real touch device, screen reader or non-Chrome browser. A bot with superhuman aim never lost in 20 simulated minutes, because difficulty is capped. On an 844x390 landscape phone the hint's last line ends about 1 px below the fold.
+
+### Run 5 (2026-12-22, follow-up review)
+
+Status: done
+
+**Summary:** A follow-up review of the committed game found four real defects and several test gaps; all patched.
+
+**Files changed:**
+- `skyguard.html` — a rebuilt city is no longer destroyed by a missile already past its roof line; 60 Hz jitter snap; four status lines reserved on a narrow board (height cap 142 → 146 px to match); HUD Best follows a record score; a click that fires nothing keeps the crosshair.
+- `tests/test-skyguard.mjs` — regression tests for those fixes and for the gaps below; dead statement removed.
+- `README.md` — chain pay described by chain step.
+- `docs/CODEBASE_MAP.md` — Skyguard passages and the spec tree line.
+
+**Review:** 32 findings from four reviewers; 19 rows patched, none deferred, 13 rejected with their reason in the triage log above (2 false, 1 maybe-false, 10 low). Patched entries by verdict: high 0, medium 6, low 10.
+
+**Follow-up review recommendation:** false — this follow-up pass patched no high finding.
+
+**Verification:**
+- All 24 `tests/test-*.mjs` suites pass.
+- Eight bugs planted in a scratch copy (one per fix or new check) were all caught.
+- Headless Chrome, game inside frames of 280x640, 345x700, 360x640, 390x700, 844x390, 1000x450 and 500x800: the board's top stayed put across four messages of different length, and the longest fit the reserved four lines.
+
+**Residual risks:** no human playtest, real touch device, screen reader or non-Chrome browser; canvas text is about 9 px on a 360 px wide phone; difficulty is capped.
